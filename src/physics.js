@@ -380,3 +380,24 @@ export function formatSI(value, unit='', digits=3) {
   if (exp>=-12 && exp<=9) return `${(value/10**exp).toPrecision(digits)} ${prefixes[exp]}${unit}`.trim();
   return `${value.toExponential(digits-1)}${unit?` ${unit}`:''}`;
 }
+
+const ORBIT_STUDY_FACTORS = [0.25, 0.4, 0.55, 0.7, 0.85, 1, 1.15, 1.3, 1.5, 1.75, 2];
+
+/** Calculate a one-variable-at-a-time relation series for classroom exploration. */
+export function orbitStudySeries({kind='radius-speed',m,q,v,B}={}) {
+  const mass=Number(m),charge=Math.abs(Number(q)),speed=Math.abs(Number(v)),field=Math.abs(Number(B));
+  if (!(mass>0) || !(charge>0) || !(field>0) || (kind!=='period-field' && !(speed>0))) {
+    throw new RangeError('圆周运动规律探究要求 m、|q|、B 非零；半径关系还要求 v 非零');
+  }
+  const definitions={
+    'radius-speed':{xLabel:'速度 v（m/s）',yLabel:'轨道半径 r（m）',formula:'r = mv / (|q|B)',conclusion:'保持 m、|q|、B 不变，轨道半径 r 与速度 v 成正比。',base:speed,value:x=>orbitMetrics({m:mass,q:charge,vx:x,vy:0},field).radius},
+    'radius-field':{xLabel:'磁感应强度 B（T）',yLabel:'轨道半径 r（m）',formula:'r = mv / (|q|B)',conclusion:'保持 m、|q|、v 不变，轨道半径 r 与磁感应强度 B 成反比。',base:field,value:x=>orbitMetrics({m:mass,q:charge,vx:speed,vy:0},x).radius},
+    'period-field':{xLabel:'磁感应强度 B（T）',yLabel:'周期 T（s）',formula:'T = 2πm / (|q|B)',conclusion:'保持 m、|q| 不变，回旋周期 T 与磁感应强度 B 成反比，与速度无关。',base:field,value:x=>orbitMetrics({m:mass,q:charge,vx:0,vy:0},x).period},
+    'radius-mass':{xLabel:'质量 m（kg）',yLabel:'轨道半径 r（m）',formula:'r = mv / (|q|B)',conclusion:'保持 v、|q|、B 不变，轨道半径 r 与质量 m 成正比。',base:mass,value:x=>orbitMetrics({m:x,q:charge,vx:speed,vy:0},field).radius},
+    'radius-charge':{xLabel:'电荷量绝对值 |q|（C）',yLabel:'轨道半径 r（m）',formula:'r = mv / (|q|B)',conclusion:'保持 m、v、B 不变，轨道半径 r 与电荷量绝对值 |q| 成反比。',base:charge,value:x=>orbitMetrics({m:mass,q:x,vx:speed,vy:0},field).radius}
+  };
+  const definition=definitions[kind];
+  if(!definition)throw new RangeError('未知的规律探究类型');
+  const points=ORBIT_STUDY_FACTORS.map(factor=>{const x=definition.base*factor;return{x,y:definition.value(x),factor};});
+  return {...definition,kind,points,baseValue:definition.value(definition.base),parameters:{m:mass,q:charge,v:speed,B:field}};
+}

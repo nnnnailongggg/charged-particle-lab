@@ -9,3 +9,27 @@
 @media(max-width:1120px){.lab-grid.controls-collapsed,.mass-grid.controls-collapsed,.cyclotron-grid.controls-collapsed{grid-template-columns:1fr}.lab-grid.controls-collapsed>.insight-panel,.mass-grid.controls-collapsed>.insight-panel,.cyclotron-grid.controls-collapsed>.insight-panel{grid-column:auto}}
 .result-chip{cursor:pointer;color:var(--muted);font-family:inherit}.result-chip.selected{border-color:rgba(89,216,197,.55);background:rgba(89,216,197,.11);color:var(--text)}
 .status-row{width:100%;border:1px solid transparent;text-align:left;font-family:inherit;cursor:pointer}.status-row.selected{border-color:rgba(89,216,197,.4);background:rgba(89,216,197,.08)}
+/* V1.1 classroom relation explorer and beam playback controls */
+.orbit-study-panel{margin-top:14px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(145deg,rgba(15,31,49,.96),rgba(9,20,33,.98));overflow:hidden}
+.orbit-study-panel>summary{min-height:56px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 15px;cursor:pointer;list-style:none;user-select:none}
+.orbit-study-panel>summary::-webkit-details-marker{display:none}
+.orbit-study-panel>summary:after{content:'＋';color:var(--cyan);font-size:15px;margin-left:8px}
+.orbit-study-panel[open]>summary:after{content:'−'}
+.orbit-study-panel>summary span:first-child{display:flex;flex-direction:column;gap:4px}
+.orbit-study-panel>summary b{font-size:12px;color:var(--text)}
+.orbit-study-panel>summary small{font-size:9px;color:var(--dim)}
+.study-summary-tag{font:9px 'DM Mono',monospace;color:var(--cyan);border:1px solid rgba(89,216,197,.25);background:rgba(16,43,50,.7);padding:5px 8px;border-radius:6px;white-space:nowrap}
+.orbit-study-body{padding:0 14px 14px;border-top:1px solid rgba(91,124,157,.16)}
+.orbit-study-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 0;color:var(--dim);font-size:10px}
+.orbit-study-toolbar select{min-width:220px;height:32px;border:1px solid var(--line);border-radius:7px;background:#091625;color:var(--text);padding:0 9px;font:10px 'Noto Sans SC',sans-serif}
+#orbitStudyBase{margin-left:auto;color:#e7c77f;font:9px 'DM Mono',monospace}
+.orbit-study-chart-wrap{height:240px;border:1px solid rgba(80,111,145,.2);border-radius:9px;background:#081421;overflow:hidden}
+#orbitStudyChart{display:block;width:100%;height:100%}
+.orbit-study-conclusion{padding-top:10px;color:#a9c2d8;font-size:10px;line-height:1.8}
+.beam-transport{margin-top:0;border-top:1px solid var(--line);padding:10px 12px;gap:12px}
+.beam-transport .transport-buttons{display:flex;gap:6px}
+.beam-transport .transport-btn{min-width:30px}
+.beam-transport .timeline{min-width:150px}
+.beam-transport .speed-control{min-width:84px}
+@media(max-width:900px){#orbitStudyBase{width:100%;margin-left:0}.orbit-study-chart-wrap{height:210px}}
+@media(max-width:600px){.orbit-study-panel>summary{align-items:flex-start}.study-summary-tag{display:none}.orbit-study-toolbar select{width:100%;min-width:0}.beam-transport{flex-wrap:wrap}.beam-transport .timeline{order:3;flex-basis:100%}}

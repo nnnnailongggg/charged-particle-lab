@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   CONSTANTS, makeField, fieldAt, simulateParticle, stateAt, orbitMetrics,
-  massSpectrometerIon, selectorPasses, selectorTrajectory, simulateCyclotron, helixMetrics,
+  massSpectrometerIon, selectorPasses, selectorTrajectory, simulateCyclotron, helixMetrics, orbitStudySeries,
 } from '../src/physics.js';
 
 const close=(a,b,rel=1e-6)=>{const tol=Math.abs(b)<1e-20?1e-12:Math.max(Math.abs(a),Math.abs(b),1e-30)*rel;assert.ok(Math.abs(a-b)<=tol,`${a} not close to ${b}`);};
@@ -118,4 +118,40 @@ test('non-matching selector speed follows a curved path and can hit a plate',()=
   const path=selectorTrajectory({m:1,q:1,v:.5,E:1,B:1,length:1,gap:.2});
   assert.equal(path.hitPlate,true);
   assert.ok(Math.abs(path.exitY)>=.1-1e-8);
+});
+
+test('orbit study r-v relation is directly proportional',()=>{
+  const s=orbitStudySeries({kind:'radius-speed',m:2,q:3,v:4,B:5});
+  const a=s.points.find(p=>p.factor===1),b=s.points.find(p=>p.factor===2);
+  close(b.y/a.y,2,1e-10);
+});
+
+test('orbit study r-B and T-B relations are inversely proportional',()=>{
+  const r=orbitStudySeries({kind:'radius-field',m:2,q:3,v:4,B:5});
+  const t=orbitStudySeries({kind:'period-field',m:2,q:3,v:4,B:5});
+  close(r.points.find(p=>p.factor===2).y/r.points.find(p=>p.factor===1).y,.5,1e-10);
+  close(t.points.find(p=>p.factor===2).y/t.points.find(p=>p.factor===1).y,.5,1e-10);
+});
+
+test('orbit study r-m and r-|q| relations use the expected proportionalities',()=>{
+  const m=orbitStudySeries({kind:'radius-mass',m:2,q:3,v:4,B:5});
+  const q=orbitStudySeries({kind:'radius-charge',m:2,q:3,v:4,B:5});
+  close(m.points.find(p=>p.factor===2).y/m.points.find(p=>p.factor===1).y,2,1e-10);
+  close(q.points.find(p=>p.factor===2).y/q.points.find(p=>p.factor===1).y,.5,1e-10);
+});
+
+test('orbit study rejects neutral particles and zero field',()=>{
+  assert.throws(()=>orbitStudySeries({kind:'radius-speed',m:1,q:0,v:1,B:1}),RangeError);
+  assert.throws(()=>orbitStudySeries({kind:'period-field',m:1,q:1,v:0,B:0}),RangeError);
+});
+
+test('same q/m particles with different initial directions return to one point after one period in a uniform field',()=>{
+  const m=2,q=3,B=.4,T=2*Math.PI*m/(Math.abs(q)*B),source={x:.2,y:-.1};
+  for(const angle of [-35,-20,0,20,35]){
+    const rad=angle*Math.PI/180;
+    const p={...source,vx:5*Math.cos(rad),vy:5*Math.sin(rad),m,q};
+    const tr=simulateParticle(p,[makeField('plane',{B,direction:'out'})],T);
+    const end=stateAt(tr,T);
+    close(end.x,source.x,1e-8);close(end.y,source.y,1e-8);
+  }
 });
