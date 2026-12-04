@@ -513,15 +513,16 @@ function bindGlobal(){
   window.addEventListener('resize',resizeAll);
 }
 function resizeAll(){
-  runInitStep('二维画布',()=>{drawPlane();drawOrbitStudy();refreshV12();});
-  runInitStep('三维画布',drawHelix);
-  runInitStep('粒子束画布',drawBeam);
+  // Redraw only the visible experiment. Hidden canvases intentionally have no layout size.
+  if(state.magnetMode==='plane'){
+    runInitStep('二维画布',()=>{drawPlane();drawOrbitStudy();refreshV12();});
+  }else if(state.magnetMode==='helix'){
+    runInitStep('三维画布',drawHelix);
+  }else if(state.magnetMode==='beam'){
+    runInitStep('粒子束画布',drawBeam);
+  }
 }
-function drawActiveMode(){
-  if(state.magnetMode==='plane')runInitStep('二维画布',()=>{drawPlane();drawOrbitStudy();refreshV12();});
-  else if(state.magnetMode==='helix')runInitStep('三维画布',drawHelix);
-  else if(state.magnetMode==='beam')runInitStep('粒子束画布',drawBeam);
-}
+function drawActiveMode(){resizeAll();}
 function showRuntimeError(stage,error){
   console.error('[Physics Lab]',stage,error);
   let box=$('runtimeError');
@@ -544,7 +545,7 @@ function activateMagnetMode(mode){
   requestAnimationFrame(()=>requestAnimationFrame(()=>{
     runInitStep('画面绘制',()=>{
       if(mode==='beam'&&!state.beamTrajectories.length)launchBeam();
-      drawActiveMode();
+      resizeAll();
     });
   }));
 }
@@ -572,6 +573,8 @@ function observeCanvasResize(){
   document.querySelectorAll('.canvas-wrap').forEach(wrap=>canvasObserver.observe(wrap));
 }
 function init(){
+  window.addEventListener('error',event=>showRuntimeError('页面脚本',event.error||event.message));
+  window.addEventListener('unhandledrejection',event=>showRuntimeError('异步任务',event.reason));
   // Navigation is installed first so a failure in another panel cannot disable tabs.
   runInitStep('实验导航',bindModeNavigation);
   runInitStep('基础粒子与磁场',()=>{renderFieldList();renderParticleList();rebuildTrajectories();});
@@ -585,7 +588,5 @@ function init(){
   runInitStep('恢复本地实验',()=>{try{const saved=localStorage.getItem('charged-particle-lab-config');if(saved)applyConfig(JSON.parse(saved));}catch(error){console.warn('本地实验配置未能恢复',error);}});
   runInitStep('画布自适应',observeCanvasResize);
   activateMagnetMode(state.magnetMode);
-  window.addEventListener('error',event=>showRuntimeError('页面脚本',event.error||event.message));
-  window.addEventListener('unhandledrejection',event=>showRuntimeError('异步任务',event.reason));
 }
 init();
