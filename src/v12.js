@@ -167,32 +167,32 @@ function drawCriticalCanvas(canvas, scenario) {
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   const ctx = canvas.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0);
   const W = rect.width, H = rect.height, R = scenario.R;
-  ctx.fillStyle = '#081421'; ctx.fillRect(0,0,W,H);
+  ctx.fillStyle = '#f8fafc'; ctx.fillRect(0,0,W,H);
   const scale = Math.min((W-70)/(3.25*R), (H-50)/(2.9*R));
   const cx = W*.57, cy = H*.53;
   const to = p => ({ x:cx + p.x*scale, y:cy - p.y*scale });
   const radius = R*scale;
   ctx.save();
-  ctx.fillStyle = 'rgba(89,216,197,.12)'; ctx.strokeStyle = 'rgba(89,216,197,.82)'; ctx.lineWidth = 1.8;
+  ctx.fillStyle = 'rgba(22,141,141,.10)'; ctx.strokeStyle = 'rgba(22,141,141,.76)'; ctx.lineWidth = 1.8;
   ctx.beginPath(); ctx.arc(cx,cy,radius,0,TAU); ctx.fill(); ctx.stroke();
   ctx.clip();
   for (let x=cx-radius+14; x<cx+radius; x+=24) for (let y=cy-radius+14; y<cy+radius; y+=24) {
     if (Math.hypot(x-cx,y-cy)>radius-5) continue;
-    ctx.fillStyle = scenario.field.direction === 'out' ? 'rgba(120,231,216,.55)' : 'rgba(255,153,163,.65)';
+    ctx.fillStyle = scenario.field.direction === 'out' ? 'rgba(22,141,141,.66)' : 'rgba(200,92,104,.72)';
     if (scenario.field.direction === 'out') { ctx.beginPath(); ctx.arc(x,y,1.6,0,TAU); ctx.fill(); }
-    else { ctx.strokeStyle='rgba(255,153,163,.65)'; ctx.lineWidth=1.2; ctx.beginPath(); ctx.moveTo(x-3,y-3); ctx.lineTo(x+3,y+3); ctx.moveTo(x-3,y+3); ctx.lineTo(x+3,y-3); ctx.stroke(); }
+    else { ctx.strokeStyle='rgba(200,92,104,.72)'; ctx.lineWidth=1.2; ctx.beginPath(); ctx.moveTo(x-3,y-3); ctx.lineTo(x+3,y+3); ctx.moveTo(x-3,y+3); ctx.lineTo(x+3,y-3); ctx.stroke(); }
   }
   ctx.restore();
   const source = to(scenario.particle), top = to({x:0,y:scenario.b});
   ctx.save();
-  ctx.strokeStyle = 'rgba(255,205,120,.8)'; ctx.lineWidth = 1.3; ctx.setLineDash([5,4]);
+  ctx.strokeStyle = 'rgba(201,133,44,.78)'; ctx.lineWidth = 1.3; ctx.setLineDash([5,4]);
   ctx.beginPath(); ctx.moveTo(14,source.y); ctx.lineTo(W-14,source.y); ctx.stroke(); ctx.setLineDash([]);
-  ctx.fillStyle = '#ffcf78'; ctx.font = '10px DM Mono, monospace'; ctx.fillText('b = ' + (scenario.b*100).toFixed(2) + ' cm', 16, source.y-8);
-  ctx.fillStyle = '#9de5d8'; ctx.fillText('R = ' + (R*100).toFixed(2) + ' cm', cx+radius+8, cy+4);
-  ctx.fillStyle = '#ffcf78'; ctx.beginPath(); ctx.arc(source.x,source.y,4,0,TAU); ctx.fill();
+  ctx.fillStyle = '#a96c1d'; ctx.font = '10px DM Mono, monospace'; ctx.fillText('b = ' + (scenario.b*100).toFixed(2) + ' cm', 16, source.y-8);
+  ctx.fillStyle = '#147f80'; ctx.fillText('R = ' + (R*100).toFixed(2) + ' cm', cx+radius+8, cy+4);
+  ctx.fillStyle = '#a96c1d'; ctx.beginPath(); ctx.arc(source.x,source.y,4,0,TAU); ctx.fill();
   ctx.fillText('S',source.x-4,source.y-10);
   ctx.restore();
-  const colors = ['#dce9f5','#6bcfc2','#ffbd66'];
+  const colors = ['#667f98','#168d8d','#c9852c'];
   scenario.trajectory.segments.forEach((seg,index) => {
     const n = Math.max(12,Math.min(220,Math.ceil(Math.abs((seg.omega||0)*seg.duration)/(Math.PI/50))+12));
     ctx.save(); ctx.beginPath();
@@ -204,17 +204,17 @@ function drawCriticalCanvas(canvas, scenario) {
     ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke(); ctx.restore();
   });
   if (scenario.entry) {
-    const p = to(scenario.entry); ctx.fillStyle='#70e0ce'; ctx.beginPath(); ctx.arc(p.x,p.y,3.8,0,TAU); ctx.fill();
-    ctx.fillStyle='#a9eee3'; ctx.font='9px DM Mono'; ctx.fillText('入场',p.x+7,p.y-7);
+    const p = to(scenario.entry); ctx.fillStyle='#168d8d'; ctx.beginPath(); ctx.arc(p.x,p.y,3.8,0,TAU); ctx.fill();
+    ctx.fillStyle='#147f80'; ctx.font='9px DM Mono'; ctx.fillText('入场',p.x+7,p.y-7);
   }
   if (scenario.exit) {
-    const p = to(scenario.exit); ctx.fillStyle='#ffbd66'; ctx.beginPath(); ctx.arc(p.x,p.y,3.8,0,TAU); ctx.fill();
-    ctx.fillStyle='#ffcf91'; ctx.font='9px DM Mono'; ctx.fillText('出场',p.x+7,p.y-7);
+    const p = to(scenario.exit); ctx.fillStyle='#c9852c'; ctx.beginPath(); ctx.arc(p.x,p.y,3.8,0,TAU); ctx.fill();
+    ctx.fillStyle='#a66a21'; ctx.font='9px DM Mono'; ctx.fillText('出场',p.x+7,p.y-7);
   }
   const endSeg = scenario.trajectory.segments.at(-1);
   if (endSeg) {
     const p = to(pointOnSegment(endSeg,endSeg.duration));
-    ctx.fillStyle='#f5f8fc'; ctx.beginPath(); ctx.arc(p.x,p.y,3.2,0,TAU); ctx.fill();
+    ctx.fillStyle='#425b72'; ctx.beginPath(); ctx.arc(p.x,p.y,3.2,0,TAU); ctx.fill();
   }
   ctx.restore();
 }
@@ -260,7 +260,7 @@ export function bindV12(api) {
     if (!field || !particle) {
       $('criticalStatus').textContent = '请先选择一个已启用的圆形磁场区域和一个粒子；也可以加载临界预设。';
       $('criticalMetrics').innerHTML = '';
-      if (canvas) { const r=canvas.getBoundingClientRect(),d=Math.min(window.devicePixelRatio||1,2);canvas.width=Math.max(1,Math.round(r.width*d));canvas.height=Math.max(1,Math.round(r.height*d));const c=canvas.getContext('2d');c.fillStyle='#081421';c.fillRect(0,0,canvas.width,canvas.height); }
+      if (canvas) { const r=canvas.getBoundingClientRect(),d=Math.min(window.devicePixelRatio||1,2);canvas.width=Math.max(1,Math.round(r.width*d));canvas.height=Math.max(1,Math.round(r.height*d));const c=canvas.getContext('2d');c.fillStyle='#f8fafc';c.fillRect(0,0,canvas.width,canvas.height); }
       return;
     }
     const ratio = Number($('criticalImpactRatio').value);
