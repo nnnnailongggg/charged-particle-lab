@@ -29,7 +29,16 @@ function createParticle(preset='proton',values={}){
 }
 function getSelectedParticle(){return state.particles.find(p=>p.id===state.selectedParticle)||state.particles[0]||null;}
 function getSelectedField(){return state.fields.find(f=>f.id===state.selectedField)||state.fields[0]||null;}
-function canvasCtx(canvas){const rect=canvas.getBoundingClientRect();const dpr=Math.min(window.devicePixelRatio||1,2);const w=Math.max(1,Math.round(rect.width*dpr)),h=Math.max(1,Math.round(rect.height*dpr));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);return {ctx,w:rect.width,h:rect.height};}
+function canvasCtx(canvas){
+  const rect=canvas.getBoundingClientRect(),ctx=canvas.getContext('2d');
+  // Hidden tabs have a zero-sized canvas. Do not initialise a 1×1 bitmap;
+  // the tab activation/ResizeObserver will draw it after it becomes visible.
+  if(rect.width<2||rect.height<2)return {ctx,w:0,h:0};
+  const dpr=Math.min(window.devicePixelRatio||1,2),w=Math.max(1,Math.round(rect.width*dpr)),h=Math.max(1,Math.round(rect.height*dpr));
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  return {ctx,w:rect.width,h:rect.height};
+}
 function worldToScreen(p,view,w,h){return {x:w/2+(p.x-view.cx)*view.scale,y:h/2-(p.y-view.cy)*view.scale};}
 function screenToWorld(p,view,w,h){return {x:(p.x-w/2)/view.scale+view.cx,y:-(p.y-h/2)/view.scale+view.cy};}
 function screenArrow(ctx,a,b,color,width=2){ctx.save();ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=width;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();const ang=Math.atan2(b.y-a.y,b.x-a.x),len=7;ctx.beginPath();ctx.moveTo(b.x,b.y);ctx.lineTo(b.x-len*Math.cos(ang-.45),b.y-len*Math.sin(ang-.45));ctx.lineTo(b.x-len*Math.cos(ang+.45),b.y-len*Math.sin(ang+.45));ctx.closePath();ctx.fill();ctx.restore();}
@@ -81,7 +90,7 @@ function drawCircle(ctx,c,r,view,w,h,color,dash=[4,4],width=1){const p=worldToSc
 function drawParticle(ctx,p,ps,view,w,h,selected){const s=worldToScreen(p,view,w,h);ctx.save();ctx.shadowColor=ps.color;ctx.shadowBlur=selected?14:7;ctx.fillStyle=ps.color;ctx.beginPath();ctx.arc(s.x,s.y,selected?5.8:4.2,0,TAU);ctx.fill();ctx.shadowBlur=0;ctx.strokeStyle='#ffffff';ctx.lineWidth=1.5;ctx.stroke();if(selected){ctx.strokeStyle=ps.color+'88';ctx.setLineDash([3,4]);ctx.beginPath();ctx.arc(s.x,s.y,11,0,TAU);ctx.stroke();ctx.setLineDash([]);}if(state.showLabels){ctx.fillStyle='#30465d';ctx.font='10px DM Mono, monospace';ctx.fillText(ps.label,s.x+9,s.y-8);}ctx.restore();}
 function drawVector(ctx,origin,vec,view,w,h,color,label,scaleWorld){const a=worldToScreen(origin,view,w,h);const mag=Math.hypot(vec.x,vec.y);if(mag<1e-20)return;const n={x:vec.x/mag,y:vec.y/mag};const len=scaleWorld*view.scale;const b={x:a.x+n.x*len,y:a.y-n.y*len};screenArrow(ctx,a,b,color,2);ctx.save();ctx.font='10px DM Mono, monospace';ctx.fillStyle=color;ctx.fillText(label,b.x+5,b.y-5);ctx.restore();}
 function drawPlane(){
-  const canvas=$('planeCanvas');if(!canvas)return;const {ctx,w,h}=canvasCtx(canvas);ctx.clearRect(0,0,w,h);const grad=ctx.createLinearGradient(0,0,w,h);grad.addColorStop(0,'#fbfdff');grad.addColorStop(1,'#f1f5fa');ctx.fillStyle=grad;ctx.fillRect(0,0,w,h);
+  const canvas=$('planeCanvas');if(!canvas)return;const {ctx,w,h}=canvasCtx(canvas);if(w<2||h<2)return;ctx.clearRect(0,0,w,h);const grad=ctx.createLinearGradient(0,0,w,h);grad.addColorStop(0,'#fbfdff');grad.addColorStop(1,'#f1f5fa');ctx.fillStyle=grad;ctx.fillRect(0,0,w,h);
   drawGrid(ctx,planeView,w,h);state.fields.forEach((f,i)=>drawField(ctx,f,planeView,w,h,i));
   const selectedField=getSelectedField();if(selectedField){ctx.save();ctx.fillStyle='#d99a38';ctx.strokeStyle='#ffffff';ctx.lineWidth=1.5;if(selectedField.points){selectedField.points.forEach(pt=>{const sp=worldToScreen(pt,planeView,w,h);ctx.beginPath();ctx.arc(sp.x,sp.y,5,0,TAU);ctx.fill();ctx.stroke();});}else if(selectedField.shape==='circle'){const sp=worldToScreen({x:selectedField.x+selectedField.r,y:selectedField.y},planeView,w,h);ctx.beginPath();ctx.arc(sp.x,sp.y,5,0,TAU);ctx.fill();ctx.stroke();}else if(selectedField.shape==='rect'){const sp=worldToScreen({x:selectedField.x+selectedField.w,y:selectedField.y+selectedField.h},planeView,w,h);ctx.beginPath();ctx.arc(sp.x,sp.y,5,0,TAU);ctx.fill();ctx.stroke();}ctx.restore();}
   if(state.overlay){state.history.forEach((item)=>item.trajectories.forEach((t,i)=>drawTrajectory(ctx,t,t.duration,planeView,w,h,colorSet[(i+4)%colorSet.length],.23,1.3)));}
@@ -263,7 +272,7 @@ function animatePlane(stamp){if(!state.playing)return;if(!planeLast)planeLast=st
 
 // 3-D helix view (orthographic projection; exact helical kinematics).
 function helixProject(p,w,h,scale){const cy=Math.cos(helixState.yaw),sy=Math.sin(helixState.yaw),cp=Math.cos(helixState.pitch),sp=Math.sin(helixState.pitch);const x=p.x*cy-p.y*sy,y=p.x*sy+p.y*cy,z=p.z;const yy=y*cp-z*sp,zz=y*sp+z*cp;return{x:w/2+x*scale,y:h*.55-yy*scale,depth:zz};}
-function drawHelix(){const c=$('helixCanvas');if(!c)return;const {ctx,w,h}=canvasCtx(c);ctx.clearRect(0,0,w,h);ctx.fillStyle='#f8fafc';ctx.fillRect(0,0,w,h);const p=PARTICLE_PRESETS[helixState.preset],met=helixMetrics({m:p.m,q:p.q,B:helixState.B,v:helixState.v,angleDeg:helixState.angle});const T=met.period,span=Number.isFinite(T)?T*4:4e-6,omega=p.q*helixState.B/p.m,r=Number.isFinite(met.radius)?met.radius:0;
+function drawHelix(){const c=$('helixCanvas');if(!c)return;const {ctx,w,h}=canvasCtx(c);if(w<2||h<2)return;ctx.clearRect(0,0,w,h);ctx.fillStyle='#f8fafc';ctx.fillRect(0,0,w,h);const p=PARTICLE_PRESETS[helixState.preset],met=helixMetrics({m:p.m,q:p.q,B:helixState.B,v:helixState.v,angleDeg:helixState.angle});const T=met.period,span=Number.isFinite(T)?T*4:4e-6,omega=p.q*helixState.B/p.m,r=Number.isFinite(met.radius)?met.radius:0;
   // floor grid
   ctx.save();ctx.strokeStyle='rgba(98,124,154,.16)';ctx.lineWidth=1;for(let i=-6;i<=6;i++){ctx.beginPath();ctx.moveTo(w/2+i*34,h*.68-90);ctx.lineTo(w/2+i*34,h*.68+90);ctx.stroke();ctx.beginPath();ctx.moveTo(w/2-210,h*.68+i*15);ctx.lineTo(w/2+210,h*.68+i*15);ctx.stroke();}ctx.restore();
   const maxT=Math.max(span,1e-9),maxExtent=Math.max(Number.isFinite(r)?r:0,Number.isFinite(met.pitch)?Math.abs(met.pitch*4):0,.03),scale=Math.min((w*.32)/maxExtent,(h*.38)/maxExtent);
@@ -439,17 +448,76 @@ function bindPersistence(){
   $('exportTrajectory').addEventListener('click',()=>{drawPlane();const a=document.createElement('a');a.download='带电粒子运动轨迹.png';a.href=$('planeCanvas').toDataURL('image/png');a.click();});
 }
 function bindGlobal(){
-  document.querySelectorAll('[data-magnet-mode]').forEach(b=>b.addEventListener('click',()=>{state.magnetMode=b.dataset.magnetMode;document.querySelectorAll('[data-magnet-mode]').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.magnet-mode').forEach(x=>x.classList.toggle('active',x.id===`magnet-${state.magnetMode}`));requestAnimationFrame(resizeAll);}));
   $('collapseControlsGlobal').addEventListener('click',()=>{const active=document.querySelector('.module-view.active');const layout=active?.querySelector('.lab-grid,.helix-layout,.beam-layout');if(layout){layout.classList.toggle('controls-collapsed');$('collapseControlsGlobal').classList.toggle('active',layout.classList.contains('controls-collapsed'));requestAnimationFrame(resizeAll);}});
   $('fullscreenBtn').addEventListener('click',()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.();else document.exitFullscreen?.();});$('fullscreenCanvas').addEventListener('click',()=>{$('planeCanvasWrap').classList.toggle('full-screen-mode');if($('planeCanvasWrap').classList.contains('full-screen-mode'))$('planeCanvasWrap').requestFullscreen?.();else if(document.fullscreenElement)document.exitFullscreen?.();});
   $('helpBtn').addEventListener('click',()=>$('helpDialog').showModal());$('closeHelp').addEventListener('click',()=>$('helpDialog').close());
   window.addEventListener('resize',resizeAll);
 }
 function resizeAll(){drawPlane();drawOrbitStudy();drawHelix();drawBeam();refreshV12();}
+function showRuntimeError(stage,error){
+  console.error('[Physics Lab]',stage,error);
+  let box=$('runtimeError');
+  if(!box){box=document.createElement('div');box.id='runtimeError';box.className='runtime-error';box.setAttribute('role','alert');document.body.appendChild(box);}
+  box.textContent='实验模块「'+stage+'」启动失败。请刷新页面；如果问题持续，请将此提示截图反馈。';
+}
+function runInitStep(stage,fn){try{fn();return true;}catch(error){showRuntimeError(stage,error);return false;}}
+function activateMagnetMode(mode){
+  if(!['plane','helix','beam'].includes(mode))mode='plane';
+  const target=$('magnet-'+mode);if(!target)return;
+  state.magnetMode=mode;
+  document.querySelectorAll('[data-magnet-mode]').forEach(button=>{
+    const active=button.dataset.magnetMode===mode;
+    button.classList.toggle('active',active);
+    button.setAttribute('aria-selected',String(active));
+    button.setAttribute('tabindex',active?'0':'-1');
+  });
+  document.querySelectorAll('.magnet-mode').forEach(panel=>panel.classList.toggle('active',panel===target));
+  // Wait for display/layout before measuring and painting the canvas.
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    runInitStep('画面绘制',()=>{
+      if(mode==='beam'&&!state.beamTrajectories.length)launchBeam();
+      resizeAll();
+    });
+  }));
+}
+function bindModeNavigation(){
+  document.addEventListener('click',event=>{
+    const button=event.target.closest?.('[data-magnet-mode]');
+    if(!button)return;
+    event.preventDefault();
+    activateMagnetMode(button.dataset.magnetMode);
+  });
+  document.querySelectorAll('[data-magnet-mode]').forEach(button=>{
+    button.setAttribute('role','tab');
+    button.setAttribute('aria-selected',String(button.dataset.magnetMode===state.magnetMode));
+    button.setAttribute('tabindex',button.dataset.magnetMode===state.magnetMode?'0':'-1');
+  });
+}
+let canvasObserver=null;
+function observeCanvasResize(){
+  if(typeof ResizeObserver==='undefined'||canvasObserver)return;
+  canvasObserver=new ResizeObserver(entries=>{
+    if(entries.some(entry=>entry.contentRect.width>2&&entry.contentRect.height>2)){
+      requestAnimationFrame(()=>runInitStep('画布尺寸更新',resizeAll));
+    }
+  });
+  document.querySelectorAll('.canvas-wrap').forEach(wrap=>canvasObserver.observe(wrap));
+}
 function init(){
-  renderFieldList();renderParticleList();rebuildTrajectories();bindPlaneControls();bindHelix();bindBeam();bindPersistence();bindGlobal();
-  refreshV12=bindV12({getState:()=>state,getSelectedParticle,getSelectedField,loadMagnetPreset});
-  loadMagnetPreset('rectangle');syncHelix();launchBeam();
-  try{const saved=localStorage.getItem('charged-particle-lab-config');if(saved)applyConfig(JSON.parse(saved));}catch{}
+  // Navigation is installed first so a failure in another panel cannot disable tabs.
+  runInitStep('实验导航',bindModeNavigation);
+  runInitStep('基础粒子与磁场',()=>{renderFieldList();renderParticleList();rebuildTrajectories();});
+  runInitStep('二维实验控制',bindPlaneControls);
+  runInitStep('三维实验控制',bindHelix);
+  runInitStep('粒子束实验控制',bindBeam);
+  runInitStep('实验保存与导出',bindPersistence);
+  runInitStep('全局控制',bindGlobal);
+  runInitStep('复杂磁场分析',()=>{refreshV12=bindV12({getState:()=>state,getSelectedParticle,getSelectedField,loadMagnetPreset});});
+  runInitStep('默认实验',()=>{loadMagnetPreset('rectangle');syncHelix();launchBeam();});
+  runInitStep('恢复本地实验',()=>{try{const saved=localStorage.getItem('charged-particle-lab-config');if(saved)applyConfig(JSON.parse(saved));}catch(error){console.warn('本地实验配置未能恢复',error);}});
+  runInitStep('画布自适应',observeCanvasResize);
+  activateMagnetMode(state.magnetMode);
+  window.addEventListener('error',event=>showRuntimeError('页面脚本',event.error||event.message));
+  window.addEventListener('unhandledrejection',event=>showRuntimeError('异步任务',event.reason));
 }
 init();
