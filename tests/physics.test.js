@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   CONSTANTS, makeField, fieldAt, simulateParticle, stateAt, orbitMetrics,
-  massSpectrometerIon, selectorPasses, selectorTrajectory, simulateCyclotron, helixMetrics, orbitStudySeries,
+  massSpectrometerIon, selectorPasses, selectorTrajectory, simulateCyclotron, helixMetrics, orbitStudySeries, circularMagneticFocus,
 } from '../src/physics.js';
 
 const close=(a,b,rel=1e-6)=>{const tol=Math.abs(b)<1e-20?1e-12:Math.max(Math.abs(a),Math.abs(b),1e-30)*rel;assert.ok(Math.abs(a-b)<=tol,`${a} not close to ${b}`);};
@@ -154,4 +154,39 @@ test('same q/m particles with different initial directions return to one point a
     const end=stateAt(tr,T);
     close(end.x,source.x,1e-8);close(end.y,source.y,1e-8);
   }
+});
+
+
+test('circular magnetic focusing target lies on the field boundary and follows Lorentz-force direction',()=>{
+  const out=circularMagneticFocus({center:{x:2,y:3},R:4,m:1,q:1,v:2,B:.5,direction:'out'});
+  const into=circularMagneticFocus({center:{x:2,y:3},R:4,m:1,q:1,v:2,B:.5,direction:'in'});
+  close(out.focusPoint.x,2);close(out.focusPoint.y,-1);
+  close(into.focusPoint.x,2);close(into.focusPoint.y,7);
+  assert.equal(out.matches,false);
+  const negative=circularMagneticFocus({R:1,m:1,q:-1,v:1,B:1,direction:'out'});
+  close(negative.focusPoint.y,1);
+});
+
+test('parallel equal-speed particles with r=R exit a circular magnetic field at one boundary focus',()=>{
+  const R=1,m=1,q=1,v=1,B=1,field=makeField('circle',{x:0,y:0,r:R,B,direction:'out'});
+  const target={x:0,y:-R};
+  for(const y of [-.6,-.3,0,.3,.6]){
+    const x=-Math.sqrt(R*R-y*y);
+    const trajectory=simulateParticle({x,y,vx:v,vy:0,m,q},[field],Math.PI);
+    const inside=trajectory.segments.filter(segment=>Math.abs(segment.B)>0);
+    assert.ok(inside.length>0);
+    const last=inside[inside.length-1];
+    const exit=stateAt(trajectory,last.startTime+last.duration);
+    close(exit.x,target.x,1e-7);
+    close(exit.y,target.y,1e-7);
+  }
+});
+
+test('circular magnetic focusing condition is r equals field radius',()=>{
+  const exact=circularMagneticFocus({R:.05,m:1,q:2,v:4,B:40,direction:'out'});
+  assert.equal(exact.matches,true);
+  close(exact.ratio,1);
+  const off=circularMagneticFocus({R:.05,m:1,q:2,v:4,B:20,direction:'out'});
+  assert.equal(off.matches,false);
+  close(off.ratio,2);
 });

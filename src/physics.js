@@ -401,3 +401,31 @@ export function orbitStudySeries({kind='radius-speed',m,q,v,B}={}) {
   const points=ORBIT_STUDY_FACTORS.map(factor=>{const x=definition.base*factor;return{x,y:definition.value(x),factor};});
   return {...definition,kind,points,baseValue:definition.value(definition.base),parameters:{m:mass,q:charge,v:speed,B:field}};
 }
+
+
+/**
+ * Ideal magnetic focusing for a parallel monoenergetic beam entering a
+ * circular uniform-field region from its left boundary.
+ * With orbit radius r = mv/(|q|B) equal to field radius R, every trajectory
+ * exits at the same boundary point. For +x incidence, the focus side follows
+ * the Lorentz-force direction F_y = -q v_x B_z.
+ */
+export function circularMagneticFocus({center={x:0,y:0},R,m,q,v,B,direction='out',tolerance=1e-6}={}) {
+  const radius=Number(R),mass=Number(m),charge=Number(q),speed=Math.abs(Number(v)),field=Math.abs(Number(B));
+  if(!(radius>0)||!(mass>0)||charge===0||!Number.isFinite(charge)||!(speed>0)||!(field>0)) {
+    throw new RangeError('磁聚焦要求 R、m、v、B 为正值且 q 不为零');
+  }
+  const bz=direction==='in'?-field:field;
+  const orbitRadius=mass*speed/(Math.abs(charge)*field);
+  const period=2*Math.PI*mass/(Math.abs(charge)*field);
+  const side=-Math.sign(charge*bz);
+  return {
+    orbitRadius,
+    fieldRadius:radius,
+    period,
+    ratio:orbitRadius/radius,
+    matches:Math.abs(orbitRadius-radius)<=Math.max(radius*tolerance,1e-12),
+    focusPoint:{x:Number(center.x)||0,y:(Number(center.y)||0)+side*radius},
+    direction:direction==='in'?'in':'out'
+  };
+}

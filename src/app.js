@@ -1,7 +1,7 @@
 import {
   CONSTANTS, PARTICLE_PRESETS, makeField, fieldBz, fieldAt, containsPoint,
   simulateParticle, stateAt, orbitMetrics, helixMetrics,
-  massSpectrometerIon, selectorPasses, selectorTrajectory, simulateCyclotron, formatSI, orbitStudySeries,
+  massSpectrometerIon, selectorPasses, selectorTrajectory, simulateCyclotron, formatSI, orbitStudySeries, circularMagneticFocus,
 } from './physics.js';
 
 const $ = (id) => document.getElementById(id);
@@ -18,7 +18,7 @@ const state={
   particles:[{id:'p-1',label:'质子',preset:'proton',m:CONSTANTS.mp,q:CONSTANTS.e,x:-0.075,y:0,v:2e5,angle:0,vx:2e5,vy:0,color:PARTICLE_PRESETS.proton.color}],
   selectedField:'field-1',selectedParticle:'p-1',trajectories:[],history:[],simTime:0,duration:0,playing:false,playback:1,addMode:false,
   showGrid:true,showVectors:true,showCircle:false,showCenters:true,showEntry:true,showForce:true,showLabels:true,overlay:false,
-  beamParticles:[],beamTrajectories:[],beamFields:[],beamTime:0,beamDuration:0,beamRunning:false,beamMode:null,beamSource:null,beamReferencePeriod:0,beamFocusValid:false,
+  beamParticles:[],beamTrajectories:[],beamFields:[],beamTime:0,beamDuration:0,beamRunning:false,beamMode:null,beamSource:null,beamFocusPoint:null,beamReferencePeriod:0,beamFocusValid:false,beamOrbitRadius:0,beamFieldRadius:0,
 };
 let planeView={cx:0,cy:0,scale:3100};
 let helixState={B:.05,v:3e5,angle:55,preset:'proton',time:0,playing:false,yaw:-.55,pitch:.55,drag:null};
@@ -298,22 +298,63 @@ function updateBeamTransport(){
   $('beamPlay').textContent=state.beamRunning?'Ⅱ':'▶';
 }
 function launchBeam(){
-  const count=Number($('beamCount').value),spread=Number($('beamSpread').value)/100,angle=Number($('beamAngle').value),speedSpread=Number($('beamSpeedSpread').value)/100,kind=$('beamPreset').value;
+  const count=Number($('beamCount').value),spread=Math.max(0,Number($('beamSpread').value)/100),angleSpread=Number($('beamAngle').value),speedSpread=Number($('beamSpeedSpread').value)/100,kind=$('beamPreset').value;
   const selectedBase=getSelectedParticle()||createParticle('proton');
   const base={...selectedBase,m:Math.max(1e-40,Number($('beamMass').value)||selectedBase.m),q:Number($('beamCharge').value)};
-  const sourceX=Number($('beamSourceX').value)/100,sourceY=Number($('beamSourceY').value)/100;
-  const enabledFields=state.fields.filter(f=>f.enabled),localB=fieldAt({x:sourceX,y:sourceY},state.fields),baseB=Math.max(Math.abs(localB),...enabledFields.map(f=>Math.abs(f.B)),.05),baseDir=localB<0?'in':(localB>0?'out':(enabledFields[0]?.direction||'out'));
-  state.beamMode=kind;state.beamSource={x:sourceX,y:sourceY};state.beamRunning=false;state.beamTime=0;
-  state.beamFields=kind==='sameqm'?[makeField('plane',{id:'beam-plane',name:'全空间匀强磁场',B:baseB,direction:baseDir})]:[makeField('circle',{id:'beam-circle',name:'粒子束圆形磁场',x:0,y:0,r:.055,B:baseB,direction:baseDir})];
-  state.beamParticles=Array.from({length:count},(_,i)=>{
-    const u=count===1?0:(i/(count-1)-.5)*2;let y=sourceY+u*spread,ang=0,v=base.v,x=sourceX;
-    if(kind==='samepoint'){y=sourceY;ang=u*angle;}else if(kind==='samev'){y=sourceY;v=base.v*(1+u*speedSpread);}else if(kind==='focus'){y=sourceY+u*spread;ang=-u*angle;}else if(kind==='sameqm'){y=sourceY;ang=u*angle;v=base.v;}
-    return createParticle(base.preset,{x,y,v,angle:ang,m:base.m,q:base.q,color:colorSet[i%colorSet.length],label:'粒子 '+(i+1)});
-  });
-  const T=Math.abs(base.q)>0?TAU*base.m/(Math.abs(base.q)*baseB):4e-6;
-  state.beamReferencePeriod=T;state.beamFocusValid=Math.abs(base.q)>0;state.beamDuration=kind==='sameqm'&&state.beamFocusValid?T:clamp(T*2.5,1e-9,1e-3);
+  const center={x:Number($('beamSourceX').value)/100,y:Number($('beamSourceY').value)/100};
+  const R=Math.max(.005,Number($('beamRadius').value)/100||.055);
+  const enabledFields=state.fields.filter(f=>f.enabled),localB=fieldAt(center,state.fields);
+  const baseB=Math.max(Math.abs(localB),...enabledFields.map(f=>Math.abs(f.B)),.05);
+  const baseDir=localB<0?'in':(localB>0?'out':(enabledFields[0]?.direction||'out'));
+  let B=baseB,direction=baseDir;
+  if(kind==='focus'){
+    direction=$('beamDirection').value;
+    if(base.q===0){toast('中性粒子不受洛伦兹力，不能形成磁聚焦', 'error');return;}
+    B=$('beamAutoB').checked?base.m*base.v/(Math.abs(base.q)*R):Math.abs(Number($('beamB').value));
+    if(!(B>0)||!Number.isFinite(B)){toast('请设置有效的磁感应强度 B', 'error');return;}
+    $('beamB').value=B.toPrecision(6);
+  }
+  state.beamMode=kind;state.beamRunning=false;state.beamTime=0;state.beamFocusPoint=null;state.beamSource=null;
+  state.beamFields=kind==='sameqm'
+    ?[makeField('plane',{id:'beam-plane',name:'全空间匀强磁场',B:baseB,direction:baseDir})]
+    :[makeField('circle',{id:'beam-circle',name:'圆形有界匀强磁场',x:center.x,y:center.y,r:R,B,direction})];
+
+  if(kind==='focus'){
+    const halfWidth=Math.min(spread,.85*R);
+    state.beamParticles=Array.from({length:count},(_,i)=>{
+      const u=count===1?0:(i/(count-1)-.5)*2;
+      const dy=u*halfWidth,y=center.y+dy;
+      const x=center.x-Math.sqrt(Math.max(0,R*R-dy*dy));
+      const v=base.v*(1+u*speedSpread),angle=u*angleSpread;
+      return createParticle(base.preset,{x,y,v,angle,m:base.m,q:base.q,color:colorSet[i%colorSet.length],label:'入射粒子 '+(i+1)});
+    });
+    const ideal=circularMagneticFocus({center,R,m:base.m,q:base.q,v:base.v,B,direction});
+    state.beamFocusPoint=ideal.focusPoint;
+    state.beamReferencePeriod=ideal.period;
+    state.beamOrbitRadius=ideal.orbitRadius;
+    state.beamFieldRadius=R;
+    state.beamFocusValid=ideal.matches&&angleSpread===0&&speedSpread===0;
+    state.beamDuration=ideal.period*.55;
+    $('beamFocusInfo').textContent='r = '+expFmt(ideal.orbitRadius)+' m；R = '+expFmt(R)+' m；r/R = '+ideal.ratio.toFixed(5)+(state.beamFocusValid?'。理想磁聚焦条件满足。':'。条件存在偏差，观察聚焦点展宽。');
+    $('beamReadout').textContent=state.beamFocusValid?'磁聚焦：同种粒子、同速率、平行入射，r = R；所有轨迹在圆形磁场边界上的 F 点汇聚。':'当前参数偏离理想磁聚焦条件；金色 F 点表示 r = R 时的理论聚焦位置。';
+  }else{
+    const entryX=center.x-R-.025;
+    state.beamSource={x:entryX,y:center.y};
+    state.beamParticles=Array.from({length:count},(_,i)=>{
+      const u=count===1?0:(i/(count-1)-.5)*2;
+      let x=entryX,y=center.y+u*spread,angle=0,v=base.v;
+      if(kind==='samepoint'){y=center.y;angle=u*angleSpread;}
+      else if(kind==='samev'){y=center.y;v=base.v*(1+u*speedSpread);}
+      else if(kind==='sameqm'){y=center.y;angle=u*angleSpread;}
+      return createParticle(base.preset,{x,y,v,angle,m:base.m,q:base.q,color:colorSet[i%colorSet.length],label:'粒子 '+(i+1)});
+    });
+    const T=Math.abs(base.q)>0?TAU*base.m/(Math.abs(base.q)*baseB):4e-6;
+    state.beamReferencePeriod=T;state.beamFocusValid=false;state.beamOrbitRadius=0;state.beamFieldRadius=R;
+    state.beamDuration=kind==='sameqm'&&Math.abs(base.q)>0?T:clamp(T*2.5,1e-9,1e-3);
+    $('beamFocusInfo').textContent=kind==='sameqm'?'这是匀强磁场中的完整回旋对照，不属于圆形有界磁场的磁聚焦。':'观察不同入射条件下粒子束的轨迹，不满足时不会自动产生聚焦。';
+    $('beamReadout').textContent=kind==='sameqm'?'完整回旋对照：经过一个周期返回出发点（不是磁聚焦）。':'当前束流按实际入射位置、方向和速度计算。';
+  }
   state.beamTrajectories=state.beamParticles.map(p=>simulateParticle(p,state.beamFields,state.beamDuration));
-  $('beamReadout').textContent=kind==='sameqm'?(state.beamFocusValid?'同比荷、同速率、同一点出发：理论上经过一个完整周期 T 后重新汇聚。':'q = 0：粒子不受洛伦兹力，不发生磁聚焦。'):'当前束流宽度与轨迹交点由实际轨迹计算。';
   updateBeamTransport();drawBeam();
 }
 let beamLast=0;
@@ -330,10 +371,12 @@ function segmentIntersection(a,b,c,d){const r={x:b.x-a.x,y:b.y-a.y},s={x:d.x-c.x
 function drawBeam(){const c=$('beamCanvas');if(!c)return;const {ctx,w,h}=canvasCtx(c);ctx.fillStyle='#091321';ctx.fillRect(0,0,w,h);drawGrid(ctx,planeView,w,h);(state.beamFields.length?state.beamFields:state.fields).forEach((f,i)=>drawField(ctx,f,planeView,w,h,i));let samples=[];
   state.beamTrajectories.forEach((tr,i)=>{const p=state.beamParticles[i];drawTrajectory(ctx,tr,state.beamTime,planeView,w,h,p.color,.88,1.6);const st=stateAt(tr,state.beamTime);if(st){const s=worldToScreen(st,planeView,w,h);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(s.x,s.y,3,0,TAU);ctx.fill();samples.push(st);}});
   if(state.beamSource){const s=worldToScreen(state.beamSource,planeView,w,h);ctx.save();ctx.strokeStyle='#ffcf78';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(s.x,s.y,8,0,TAU);ctx.moveTo(s.x-12,s.y);ctx.lineTo(s.x+12,s.y);ctx.moveTo(s.x,s.y-12);ctx.lineTo(s.x,s.y+12);ctx.stroke();ctx.fillStyle='#ffcf78';ctx.font='9px DM Mono';ctx.fillText(state.beamMode==='sameqm'&&state.beamFocusValid?'S / 回聚点':'S / 粒子源',s.x+12,s.y-9);ctx.restore();}
+  if(state.beamFocusPoint){const s=worldToScreen(state.beamFocusPoint,planeView,w,h);ctx.save();ctx.strokeStyle='#ffd27d';ctx.fillStyle='rgba(255,210,125,.16)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(s.x,s.y,11,0,TAU);ctx.fill();ctx.stroke();ctx.beginPath();ctx.moveTo(s.x-18,s.y);ctx.lineTo(s.x+18,s.y);ctx.moveTo(s.x,s.y-18);ctx.lineTo(s.x,s.y+18);ctx.stroke();ctx.fillStyle='#ffe1a5';ctx.font='10px DM Mono';ctx.fillText('F / 磁聚焦点',s.x+15,s.y-13);ctx.restore();}
+
   const lines=state.beamTrajectories.map(tr=>{const arr=[];tr.segments.forEach(seg=>{const n=28;for(let i=0;i<=n;i++){const t=seg.duration*i/n;arr.push(segmentPoint(seg,t));}});return arr;});let intersections=[];
   for(let i=0;i<Math.min(lines.length,18);i++)for(let j=i+1;j<Math.min(lines.length,18);j++){const a=lines[i],b=lines[j];for(let k=1;k<a.length;k++){for(let z=1;z<b.length;z++){const hit=segmentIntersection(a[k-1],a[k],b[z-1],b[z]);if(hit&&!intersections.some(p=>Math.hypot(p.x-hit.x,p.y-hit.y)<.002))intersections.push(hit);}}}
   intersections.slice(0,24).forEach(p=>{const s=worldToScreen(p,planeView,w,h);ctx.strokeStyle='#ffcf78';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(s.x-5,s.y);ctx.lineTo(s.x+5,s.y);ctx.moveTo(s.x,s.y-5);ctx.lineTo(s.x,s.y+5);ctx.stroke();});
-  if(samples.length){const ys=samples.map(p=>p.y),width=(Math.max(...ys)-Math.min(...ys))*100,ratio=state.beamReferencePeriod>0?state.beamTime/state.beamReferencePeriod:0;const note=state.beamMode==='sameqm'?(state.beamFocusValid?'同比荷粒子束：一周期后应回到点源':'q=0，中性粒子不受洛伦兹力'):'束流按当前时刻的粒子位置计算';$('beamReadout').textContent=note+' · 粒子数：'+samples.length+' · 束流宽度：'+width.toFixed(3)+' cm · t/T₀：'+ratio.toFixed(3)+' · 轨迹交点：'+intersections.length;}
+  if(samples.length){const ys=samples.map(p=>p.y),width=(Math.max(...ys)-Math.min(...ys))*100,ratio=state.beamReferencePeriod>0?state.beamTime/state.beamReferencePeriod:0;let note='束流按当前时刻的粒子位置计算';if(state.beamMode==='focus'){const rr=state.beamFieldRadius>0?state.beamOrbitRadius/state.beamFieldRadius:0;note=(state.beamFocusValid?'理想磁聚焦条件满足':'磁聚焦条件有偏差')+' · r/R='+rr.toFixed(4)+' · 焦点位于圆形磁场边界';}else if(state.beamMode==='sameqm')note='完整回旋对照：一周期返回出发点（不是磁聚焦）';$('beamReadout').textContent=note+' · 粒子数：'+samples.length+' · 当前束宽：'+width.toFixed(3)+' cm · t/T₀：'+ratio.toFixed(3)+' · 轨迹交点：'+intersections.length;}
   updateBeamTransport();
 }
 function bindBeam(){
@@ -343,7 +386,7 @@ function bindBeam(){
   $('beamStep').addEventListener('click',()=>{state.beamRunning=false;state.beamTime=Math.min(state.beamDuration,state.beamTime+state.beamDuration/100);updateBeamTransport();drawBeam();});
   $('beamResetTime').addEventListener('click',()=>{state.beamRunning=false;state.beamTime=0;updateBeamTransport();drawBeam();});
   $('beamTimeSlider').addEventListener('input',()=>{state.beamRunning=false;state.beamTime=Number($('beamTimeSlider').value)/1000*state.beamDuration;updateBeamTransport();drawBeam();});
-  $('beamClear').addEventListener('click',()=>{state.beamRunning=false;state.beamParticles=[];state.beamTrajectories=[];state.beamTime=0;state.beamDuration=0;state.beamSource=null;state.beamMode=null;state.beamReferencePeriod=0;state.beamFocusValid=false;$('beamReadout').textContent='粒子束已清除。';updateBeamTransport();drawBeam();});
+  $('beamClear').addEventListener('click',()=>{state.beamRunning=false;state.beamParticles=[];state.beamTrajectories=[];state.beamTime=0;state.beamDuration=0;state.beamSource=null;state.beamFocusPoint=null;state.beamMode=null;state.beamReferencePeriod=0;state.beamFocusValid=false;state.beamOrbitRadius=0;state.beamFieldRadius=0;$('beamReadout').textContent='粒子束已清除。';updateBeamTransport();drawBeam();});
 }
 
 // Mass spectrometer module: acceleration and semicircular magnetic deflection.
