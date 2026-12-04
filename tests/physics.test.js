@@ -158,8 +158,8 @@ test('same q/m particles with different initial directions return to one point a
 
 
 test('circular magnetic focusing target lies on the field boundary and follows Lorentz-force direction',()=>{
-  const out=circularMagneticFocus({center:{x:2,y:3},R:4,m:1,q:1,v:2,B:.5,direction:'out'});
-  const into=circularMagneticFocus({center:{x:2,y:3},R:4,m:1,q:1,v:2,B:.5,direction:'in'});
+  const out=circularMagneticFocus({center:{x:2,y:3},R:4,m:1,q:1,v:2,B:1,direction:'out'});
+  const into=circularMagneticFocus({center:{x:2,y:3},R:4,m:1,q:1,v:2,B:1,direction:'in'});
   close(out.focusPoint.x,2);close(out.focusPoint.y,-1);
   close(into.focusPoint.x,2);close(into.focusPoint.y,7);
   assert.equal(out.matches,false);
