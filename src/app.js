@@ -513,7 +513,51 @@ function bindBeam(){
 
 // Experiment persistence and exports.
 function configSnapshot(){return {version:1,createdAt:new Date().toISOString(),fields:state.fields,particles:state.particles.map(p=>({...p})),selectedField:state.selectedField,selectedParticle:state.selectedParticle,showGrid:state.showGrid,showVectors:state.showVectors,showCircle:state.showCircle,showCenters:state.showCenters,showEntry:state.showEntry,showForce:state.showForce,showLabels:state.showLabels};}
-function applyConfig(data){if(!data||!Array.isArray(data.fields)||!Array.isArray(data.particles))throw new Error('配置文件结构不正确');state.fields=data.fields;state.particles=data.particles;state.selectedField=data.selectedField||state.fields[0]?.id;state.selectedParticle=data.selectedParticle||state.particles[0]?.id;for(const k of ['showGrid','showVectors','showCircle','showCenters','showEntry','showForce','showLabels'])if(k in data)state[k]=data[k];$('gridToggle').classList.toggle('active',state.showGrid);$('vectorToggle').classList.toggle('active',state.showVectors);$('circleToggle').classList.toggle('active',state.showCircle);$('showCenters').checked=state.showCenters;$('showEntry').checked=state.showEntry;$('showForce').checked=state.showForce;$('showLabels').checked=state.showLabels;renderFieldList();renderParticleList();rebuildTrajectories();}
+function applyConfig(data){
+  if(!data||!Array.isArray(data.fields)||!Array.isArray(data.particles))throw new Error('配置文件结构不正确');
+  if(data.fields.length>100||data.particles.length>100)throw new Error('单个实验最多支持 100 个磁场区域和 100 个粒子');
+  const number=(value,fallback)=>Number.isFinite(Number(value))?Number(value):fallback;
+  const fieldShapes=new Set(['plane','halfplane','strip','rect','circle','triangle','polygon']);
+  const fieldIds=new Set(),particleIds=new Set();
+  const fields=data.fields.map((raw,index)=>{
+    if(!raw||typeof raw!=='object')throw new Error('磁场区域数据无效');
+    const shape=fieldShapes.has(raw.shape)?raw.shape:'rect';
+    let id=String(raw.id??'field-'+index).slice(0,80);
+    if(fieldIds.has(id))id+='-'+index;
+    fieldIds.add(id);
+    const points=Array.isArray(raw.points)?raw.points.filter(pt=>pt&&Number.isFinite(Number(pt.x))&&Number.isFinite(Number(pt.y))).slice(0,100).map(pt=>({x:Number(pt.x),y:Number(pt.y)})):null;
+    return makeField(shape,{
+      id,name:String(raw.name??'磁场区域').slice(0,60),B:Math.abs(number(raw.B,.05)),
+      direction:raw.direction==='in'?'in':'out',x:number(raw.x,-.045),y:number(raw.y,-.035),
+      w:Math.max(.001,number(raw.w,.09)),h:Math.max(.001,number(raw.h,.07)),
+      r:Math.max(.001,number(raw.r,.045)),angle:number(raw.angle,0),
+      width:Math.max(.001,number(raw.width,.06)),points:points&&points.length>=3?points:null,
+      enabled:raw.enabled!==false
+    });
+  });
+  const particles=data.particles.map((raw,index)=>{
+    if(!raw||typeof raw!=='object')throw new Error('粒子数据无效');
+    const preset=['proton','electron','alpha','neutron','custom'].includes(raw.preset)?raw.preset:'custom';
+    const base=PARTICLE_PRESETS[preset]||PARTICLE_PRESETS.proton;
+    let id=String(raw.id??'particle-'+index).slice(0,80);
+    if(particleIds.has(id))id+='-'+index;
+    particleIds.add(id);
+    const m=Math.max(1e-40,number(raw.m,base.m)),q=number(raw.q,base.q);
+    const v=Math.max(0,number(raw.v,2e5)),angle=number(raw.angle,0);
+    const color=/^#[0-9a-f]{6}$/i.test(String(raw.color??''))?String(raw.color):base.color;
+    return createParticle(preset,{
+      id,label:String(raw.label??base.label).slice(0,60),m,q,v,angle,
+      x:number(raw.x,-.075),y:number(raw.y,0),color
+    });
+  });
+  state.fields=fields;state.particles=particles;
+  state.selectedField=fields.some(f=>f.id===data.selectedField)?data.selectedField:(fields[0]?.id||null);
+  state.selectedParticle=particles.some(p=>p.id===data.selectedParticle)?data.selectedParticle:(particles[0]?.id||null);
+  for(const k of ['showGrid','showVectors','showCircle','showCenters','showEntry','showForce','showLabels'])if(typeof data[k]==='boolean')state[k]=data[k];
+  $('gridToggle').classList.toggle('active',state.showGrid);$('vectorToggle').classList.toggle('active',state.showVectors);$('circleToggle').classList.toggle('active',state.showCircle);
+  $('showCenters').checked=state.showCenters;$('showEntry').checked=state.showEntry;$('showForce').checked=state.showForce;$('showLabels').checked=state.showLabels;
+  renderFieldList();renderParticleList();rebuildTrajectories();
+}
 function downloadText(name,text,type='application/json'){const blob=new Blob([text],{type});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function bindPersistence(){
   $('saveExperiment').addEventListener('click',()=>{localStorage.setItem('charged-particle-lab-config',JSON.stringify(configSnapshot()));$('saveExperiment').textContent='已保存 ✓';setTimeout(()=>$('saveExperiment').textContent='保存实验',1200);});
