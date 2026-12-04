@@ -518,11 +518,27 @@ function bindPersistence(){
   $('saveExperiment').addEventListener('click',()=>{localStorage.setItem('charged-particle-lab-config',JSON.stringify(configSnapshot()));$('saveExperiment').textContent='已保存 ✓';setTimeout(()=>$('saveExperiment').textContent='保存实验',1200);});
   $('loadExperiment').addEventListener('click',()=>$('configFile').click());$('configFile').addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;try{const data=JSON.parse(await file.text());applyConfig(data);}catch(err){alert(`加载失败：${err.message}`);}e.target.value='';});
   $('exportConfig').addEventListener('click',()=>downloadText('带电粒子实验配置.json',JSON.stringify(configSnapshot(),null,2)));
-  $('exportTrajectory').addEventListener('click',()=>{drawPlane();const a=document.createElement('a');a.download='带电粒子运动轨迹.png';a.href=$('planeCanvas').toDataURL('image/png');a.click();});
+  $('exportTrajectory').addEventListener('click',()=>{
+    resizeAll();
+    const target={plane:{id:'planeCanvas',name:'二维轨迹'},helix:{id:'helixCanvas',name:'三维螺旋轨迹'},beam:{id:'beamCanvas',name:'粒子束轨迹'}}[state.magnetMode];
+    const canvas=$(target.id);
+    if(!canvas||canvas.width<2||canvas.height<2){showRuntimeError('图片导出',new Error('当前画布尚未完成绘制'));return;}
+    const link=document.createElement('a');link.download=target.name+'.png';link.href=canvas.toDataURL('image/png');link.click();
+  });
 }
 function bindGlobal(){
   $('collapseControlsGlobal').addEventListener('click',()=>{const active=document.querySelector('.module-view.active');const layout=active?.querySelector('.lab-grid,.helix-layout,.beam-layout');if(layout){layout.classList.toggle('controls-collapsed');$('collapseControlsGlobal').classList.toggle('active',layout.classList.contains('controls-collapsed'));requestAnimationFrame(resizeAll);}});
-  $('fullscreenBtn').addEventListener('click',()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.();else document.exitFullscreen?.();});$('fullscreenCanvas').addEventListener('click',()=>{$('planeCanvasWrap').classList.toggle('full-screen-mode');if($('planeCanvasWrap').classList.contains('full-screen-mode'))$('planeCanvasWrap').requestFullscreen?.();else if(document.fullscreenElement)document.exitFullscreen?.();});
+  $('fullscreenBtn').addEventListener('click',()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.();else document.exitFullscreen?.();});
+  $('fullscreenCanvas').addEventListener('click',async()=>{
+    const wrap=$('planeCanvasWrap');
+    if(document.fullscreenElement===wrap){await document.exitFullscreen?.();return;}
+    try{await wrap.requestFullscreen?.();}
+    catch{wrap.classList.toggle('full-screen-mode');requestAnimationFrame(resizeAll);}
+  });
+  document.addEventListener('fullscreenchange',()=>{
+    $('planeCanvasWrap').classList.toggle('full-screen-mode',document.fullscreenElement===$('planeCanvasWrap'));
+    requestAnimationFrame(resizeAll);
+  });
   $('helpBtn').addEventListener('click',()=>$('helpDialog').showModal());$('closeHelp').addEventListener('click',()=>$('helpDialog').close());
   window.addEventListener('resize',resizeAll);
 }
