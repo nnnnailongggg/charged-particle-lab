@@ -1,7 +1,7 @@
 import {
   CONSTANTS, PARTICLE_PRESETS, makeField, fieldBz, fieldAt, containsPoint,
   simulateParticle, stateAt, orbitMetrics, helixMetrics,
-  orbitStudySeries, circularMagneticFocus, circularMagneticDivergence,
+  orbitStudySeries, circularMagneticFocus, circularMagneticDivergence, helixStateAt,
 } from './physics.js';
 import { bindV12 } from './v12.js';
 
@@ -272,17 +272,66 @@ function animatePlane(stamp){if(!state.playing)return;if(!planeLast)planeLast=st
 
 // 3-D helix view (orthographic projection; exact helical kinematics).
 function helixProject(p,w,h,scale){const cy=Math.cos(helixState.yaw),sy=Math.sin(helixState.yaw),cp=Math.cos(helixState.pitch),sp=Math.sin(helixState.pitch);const x=p.x*cy-p.y*sy,y=p.x*sy+p.y*cy,z=p.z;const yy=y*cp-z*sp,zz=y*sp+z*cp;return{x:w/2+x*scale,y:h*.55-yy*scale,depth:zz};}
-function drawHelix(){const c=$('helixCanvas');if(!c)return;const {ctx,w,h}=canvasCtx(c);if(w<2||h<2)return;ctx.clearRect(0,0,w,h);ctx.fillStyle='#f8fafc';ctx.fillRect(0,0,w,h);const p=PARTICLE_PRESETS[helixState.preset],met=helixMetrics({m:p.m,q:p.q,B:helixState.B,v:helixState.v,angleDeg:helixState.angle});const T=met.period,span=Number.isFinite(T)?T*4:4e-6,omega=p.q*helixState.B/p.m,r=Number.isFinite(met.radius)?met.radius:0;
-  // floor grid
-  ctx.save();ctx.strokeStyle='rgba(98,124,154,.16)';ctx.lineWidth=1;for(let i=-6;i<=6;i++){ctx.beginPath();ctx.moveTo(w/2+i*34,h*.68-90);ctx.lineTo(w/2+i*34,h*.68+90);ctx.stroke();ctx.beginPath();ctx.moveTo(w/2-210,h*.68+i*15);ctx.lineTo(w/2+210,h*.68+i*15);ctx.stroke();}ctx.restore();
-  const maxT=Math.max(span,1e-9),maxExtent=Math.max(Number.isFinite(r)?r:0,Number.isFinite(met.pitch)?Math.abs(met.pitch*4):0,.03),scale=Math.min((w*.32)/maxExtent,(h*.38)/maxExtent);
-  const origin=helixProject({x:0,y:0,z:0},w,h,scale);const axisZ=Number.isFinite(met.pitch)?Math.max(.08,met.pitch*2.5):.08;const axisEnd=helixProject({x:0,y:0,z:axisZ},w,h,scale);ctx.save();if(helixState.B!==0)screenArrow(ctx,origin,axisEnd,'#168d8d',2);ctx.fillStyle='#168d8d';ctx.font='10px DM Mono';ctx.fillText('B / z',axisEnd.x+8,axisEnd.y);ctx.restore();let prev=null;ctx.save();ctx.strokeStyle='#3478b9';ctx.lineWidth=2.5;ctx.beginPath();const N=450;for(let i=0;i<=N;i++){const t=helixState.time===0?span*i/N:Math.min(helixState.time,span)*i/N;const a=omega*t;const pt=Math.abs(omega)<1e-18?helixProject({x:met.vPerp*t,y:0,z:met.vParallel*t},w,h,scale):helixProject({x:r*Math.cos(a),y:r*Math.sin(a),z:met.vParallel*t},w,h,scale);if(i===0)ctx.moveTo(pt.x,pt.y);else ctx.lineTo(pt.x,pt.y);prev=pt;}ctx.stroke();ctx.restore();
-  const tNow=helixState.time||0,a=omega*tNow,point=Math.abs(omega)<1e-18?{x:met.vPerp*tNow,y:0,z:met.vParallel*tNow}:{x:r*Math.cos(a),y:r*Math.sin(a),z:met.vParallel*tNow},screen=helixProject(point,w,h,scale);ctx.fillStyle='#c9852c';ctx.beginPath();ctx.arc(screen.x,screen.y,5,0,TAU);ctx.fill();
-  // velocity components projected near the particle
-  const base=screen,par=helixProject({x:point.x,y:point.y,z:point.z+met.vParallel*1e-7},w,h,scale),per=helixProject(Math.abs(omega)<1e-18?{x:point.x+met.vPerp*1e-7,y:point.y,z:point.z}:{x:point.x-Math.sin(a)*met.vPerp*1e-7,y:point.y+Math.cos(a)*met.vPerp*1e-7,z:point.z},w,h,scale);screenArrow(ctx,base,par,'#59d8c5',2);screenArrow(ctx,base,per,'#c9852c',2);
-  ctx.fillStyle='#2b4056';ctx.font='11px Noto Sans SC';ctx.fillText('v∥',par.x+5,par.y);ctx.fillStyle='#c9852c';ctx.fillText('v⊥',per.x+5,per.y);ctx.fillStyle='#637a92';ctx.font='10px DM Mono';ctx.fillText(`θ = ${helixState.angle}°`,18,24);ctx.fillText(`r = ${Number.isFinite(met.radius)?(met.radius*100).toFixed(2)+' cm':'∞'}   h = ${Number.isFinite(met.pitch)?(met.pitch*100).toFixed(2)+' cm':'—'}`,18,42);
-  $('helixTime').textContent=`t = ${(tNow*1e6).toFixed(2)} μs`;
-  $('helixVpar').textContent=expFmt(met.vParallel);$('helixVperp').textContent=expFmt(met.vPerp);$('helixRadius').textContent=Number.isFinite(met.radius)?(met.radius*100).toFixed(3):'∞';$('helixPitch').textContent=Number.isFinite(met.pitch)?(met.pitch*100).toFixed(3):'—';$('helixPeriod').textContent=Number.isFinite(T)?(T*1e6).toFixed(3):'—';$('helixFreq').textContent=Number.isFinite(T)?(1/T/1e6).toFixed(3):'—';
+function drawHelix(){
+  const canvas=$('helixCanvas');if(!canvas)return;
+  const {ctx,w,h}=canvasCtx(canvas);if(w<2||h<2)return;
+  ctx.clearRect(0,0,w,h);ctx.fillStyle='#f8fafc';ctx.fillRect(0,0,w,h);
+  const particle=PARTICLE_PRESETS[helixState.preset];
+  const params={m:particle.m,q:particle.q,B:helixState.B,v:helixState.v,angleDeg:helixState.angle};
+  const metrics=helixMetrics(params),period=metrics.period;
+  const span=Number.isFinite(period)?period*4:4e-6;
+  const radius=Number.isFinite(metrics.radius)?metrics.radius:0;
+  const maxExtent=Math.max(radius,Number.isFinite(metrics.pitch)?Math.abs(metrics.pitch*4):0,.03);
+  const scale=Math.min((w*.32)/maxExtent,(h*.38)/maxExtent);
+  const axisEnd=helixProject({x:0,y:0,z:Number.isFinite(metrics.pitch)?Math.max(.08,metrics.pitch*2.5):.08},w,h,scale);
+  const origin=helixProject({x:0,y:0,z:0},w,h,scale);
+
+  // A restrained floor grid gives depth without competing with the trajectory.
+  ctx.save();ctx.strokeStyle='rgba(98,124,154,.16)';ctx.lineWidth=1;
+  for(let i=-6;i<=6;i++){
+    ctx.beginPath();ctx.moveTo(w/2+i*34,h*.68-90);ctx.lineTo(w/2+i*34,h*.68+90);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(w/2-210,h*.68+i*15);ctx.lineTo(w/2+210,h*.68+i*15);ctx.stroke();
+  }
+  ctx.restore();
+
+  if(helixState.B!==0)screenArrow(ctx,origin,axisEnd,'#168d8d',2);
+  ctx.fillStyle='#168d8d';ctx.font='11px Noto Sans SC';ctx.fillText('磁场方向 B（+z）',axisEnd.x+8,axisEnd.y);
+
+  const stateAtTime=t=>helixStateAt({...params,t});
+  const projectAt=t=>helixProject(stateAtTime(t),w,h,scale);
+  const now=clamp(helixState.time,0,span),samples=360;
+  // Faint full path is a guide; the solid segment is the part already travelled.
+  ctx.save();ctx.strokeStyle='rgba(52,120,185,.22)';ctx.lineWidth=1.6;ctx.setLineDash([4,5]);ctx.beginPath();
+  for(let i=0;i<=samples;i++){const p=projectAt(span*i/samples);if(i===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);}
+  ctx.stroke();ctx.restore();
+  if(now>0){
+    ctx.save();ctx.strokeStyle='#3478b9';ctx.lineWidth=2.8;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();
+    const count=Math.max(2,Math.ceil(samples*now/span));
+    for(let i=0;i<=count;i++){const p=projectAt(now*i/count);if(i===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);}
+    ctx.stroke();ctx.restore();
+  }
+
+  const particleState=stateAtTime(now),screen=helixProject(particleState,w,h,scale);
+  ctx.save();ctx.fillStyle='#c9852c';ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(screen.x,screen.y,6,0,TAU);ctx.fill();ctx.stroke();ctx.restore();
+
+  const velocityScale=1e-7;
+  const parallel=helixProject({x:particleState.x,y:particleState.y,z:particleState.z+particleState.vz*velocityScale},w,h,scale);
+  const perpendicular=helixProject({x:particleState.x+particleState.vx*velocityScale,y:particleState.y+particleState.vy*velocityScale,z:particleState.z},w,h,scale);
+  screenArrow(ctx,screen,parallel,'#168d8d',2);
+  screenArrow(ctx,screen,perpendicular,'#c9852c',2);
+  ctx.fillStyle='#2b4056';ctx.font='12px Noto Sans SC';ctx.fillText('v∥',parallel.x+6,parallel.y);
+  ctx.fillStyle='#a66a21';ctx.fillText('v⊥',perpendicular.x+6,perpendicular.y);
+  ctx.fillStyle='#637a92';ctx.font='11px Noto Sans SC';
+  ctx.fillText(`θ = ${helixState.angle}°`,18,24);
+  ctx.fillText(`r = ${Number.isFinite(metrics.radius)?(metrics.radius*100).toFixed(2)+' cm':'∞'}   h = ${Number.isFinite(metrics.pitch)?(metrics.pitch*100).toFixed(2)+' cm':'—'}`,18,44);
+
+  $('helixTime').textContent=`t = ${(now*1e6).toFixed(2)} μs`;
+  $('helixVpar').textContent=expFmt(metrics.vParallel);
+  $('helixVperp').textContent=expFmt(metrics.vPerp);
+  $('helixRadius').textContent=Number.isFinite(metrics.radius)?(metrics.radius*100).toFixed(3):'∞';
+  $('helixPitch').textContent=Number.isFinite(metrics.pitch)?(metrics.pitch*100).toFixed(3):'—';
+  $('helixPeriod').textContent=Number.isFinite(period)?(period*1e6).toFixed(3):'—';
+  $('helixFreq').textContent=Number.isFinite(period)?(1/period/1e6).toFixed(3):'—';
 }
 function syncHelix(){helixState.B=Number($('helixBNum').value);helixState.v=Number($('helixVNum').value);helixState.angle=Number($('helixAngleNum').value);helixState.preset=$('helixParticle').value;helixState.time=0;drawHelix();}
 function bindHelix(){
