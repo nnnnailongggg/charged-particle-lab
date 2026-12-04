@@ -31,6 +31,12 @@ jobs:
         run: npm install --no-save --package-lock=false playwright@1.56.1 && npx playwright install --with-deps chromium
       - name: Run browser interaction tests
         run: node tests/browser-smoke.mjs
+      - name: Prepare clean static site
+        run: |
+          mkdir -p site
+          cp index.html styles.css site/
+          cp -R src site/
+          touch site/.nojekyll
       - name: Configure Pages
         uses: actions/configure-pages@v5
         with:
@@ -38,7 +44,7 @@ jobs:
       - name: Upload site artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: site
       - name: Wait for Pages artifact registration
         run: sleep 5
       - name: Deploy to GitHub Pages
