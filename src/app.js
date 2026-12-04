@@ -9,6 +9,15 @@ const $ = (id) => document.getElementById(id);
 const TAU = Math.PI * 2;
 const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
 const fmt = (v,n=3)=>Number.isFinite(v)?Number(v).toPrecision(n):'—';
+const expFmt=(value,digits=3)=>{
+  const n=Number(value);
+  if(!Number.isFinite(n))return '—';
+  if(n===0)return '0';
+  const abs=Math.abs(n);
+  if(abs>=1e-2&&abs<1e4)return Number(n.toPrecision(digits)).toString();
+  const [mantissa,exponent]=n.toExponential(Math.max(0,digits-1)).split('e');
+  return mantissa+' × 10^'+Number(exponent);
+};
 const colorSet=['#2878b9','#c9852c','#8061b2','#23876f','#c85c68','#a77a18','#526eb6','#b45b91','#278b9a'];
 const escHtml=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 
