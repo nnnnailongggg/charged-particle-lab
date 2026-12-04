@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const app = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
+const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+
+test('all experiment tabs have matching panels and the direct beam controls exist', () => {
+  for (const mode of ['plane', 'helix', 'beam']) {
+    assert.match(html, new RegExp('data-magnet-mode="' + mode + '"'));
+    assert.match(html, new RegExp('id="magnet-' + mode + '"'));
+  }
+  assert.match(html, /id="beamFocusQuick"/);
+  assert.match(html, /id="beamDivergeQuick"/);
+});
+
+test('mode navigation is installed before other modules and uses event delegation', () => {
+  assert.match(app, /function bindModeNavigation\(\)/);
+  assert.match(app, /document\.addEventListener\('click'/);
+  assert.ok(app.indexOf("runInitStep('实验导航',bindModeNavigation)") < app.indexOf("runInitStep('基础粒子与磁场'"));
+  assert.match(app, /function activateMagnetMode\(mode\)/);
+});
+
+test('hidden canvases are not initialised at zero size and active mode is redrawn after layout', () => {
+  assert.match(app, /if\(rect\.width<2\|\|rect\.height<2\)return \{ctx,w:0,h:0\}/);
+  assert.match(app, /requestAnimationFrame\(\(\)=>requestAnimationFrame\(/);
+  assert.match(app, /function observeCanvasResize\(\)/);
+  assert.match(app, /function drawActiveMode\(\)/);
+});
+
+test('light theme keeps experiment tabs visible and readable', () => {
+  assert.match(css, /\.magnet-mode\.active\{display:block!important\}/);
+  assert.match(css, /\.subtab\{font-size:14px/);
+  assert.match(css, /\.field-control label,\.editor-field label\{font-size:12px/);
+});
