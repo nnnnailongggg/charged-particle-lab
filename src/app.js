@@ -424,6 +424,14 @@ function bindBeam(){
     $('beamAngle').dispatchEvent(new Event('input'));
   };
   $('beamPreset').addEventListener('change',()=>{syncBeamMode();launchBeam();});
+  $('beamFocusQuick').addEventListener('click',()=>{
+    $('beamPreset').value='focus';$('beamAutoB').checked=true;$('beamSpeedSpread').value=0;
+    $('beamAngle').value=0;syncBeamMode();launchBeam();
+  });
+  $('beamDivergeQuick').addEventListener('click',()=>{
+    $('beamPreset').value='diverge';$('beamAutoB').checked=true;$('beamSpeedSpread').value=0;
+    syncBeamMode();launchBeam();
+  });
   $('beamDivergePreset').addEventListener('click',()=>{
     $('beamPreset').value='diverge';$('beamAutoB').checked=true;$('beamSpeedSpread').value=0;
     syncBeamMode();launchBeam();
@@ -453,7 +461,16 @@ function bindGlobal(){
   $('helpBtn').addEventListener('click',()=>$('helpDialog').showModal());$('closeHelp').addEventListener('click',()=>$('helpDialog').close());
   window.addEventListener('resize',resizeAll);
 }
-function resizeAll(){drawPlane();drawOrbitStudy();drawHelix();drawBeam();refreshV12();}
+function resizeAll(){
+  runInitStep('二维画布',()=>{drawPlane();drawOrbitStudy();refreshV12();});
+  runInitStep('三维画布',drawHelix);
+  runInitStep('粒子束画布',drawBeam);
+}
+function drawActiveMode(){
+  if(state.magnetMode==='plane')runInitStep('二维画布',()=>{drawPlane();drawOrbitStudy();refreshV12();});
+  else if(state.magnetMode==='helix')runInitStep('三维画布',drawHelix);
+  else if(state.magnetMode==='beam')runInitStep('粒子束画布',drawBeam);
+}
 function showRuntimeError(stage,error){
   console.error('[Physics Lab]',stage,error);
   let box=$('runtimeError');
@@ -476,7 +493,7 @@ function activateMagnetMode(mode){
   requestAnimationFrame(()=>requestAnimationFrame(()=>{
     runInitStep('画面绘制',()=>{
       if(mode==='beam'&&!state.beamTrajectories.length)launchBeam();
-      resizeAll();
+      drawActiveMode();
     });
   }));
 }
