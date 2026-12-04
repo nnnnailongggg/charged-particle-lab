@@ -33,3 +33,5 @@
 .beam-transport .speed-control{min-width:84px}
 @media(max-width:900px){#orbitStudyBase{width:100%;margin-left:0}.orbit-study-chart-wrap{height:210px}}
 @media(max-width:600px){.orbit-study-panel>summary{align-items:flex-start}.study-summary-tag{display:none}.orbit-study-toolbar select{width:100%;min-width:0}.beam-transport{flex-wrap:wrap}.beam-transport .timeline{order:3;flex-basis:100%}}
+
+.focus-condition-readout{margin-top:8px;padding:8px 10px;border:1px solid rgba(89,216,197,.22);border-radius:7px;background:rgba(16,43,50,.42);color:#9edbd5;font:9px 'DM Mono',monospace;line-height:1.65;overflow-wrap:anywhere}
