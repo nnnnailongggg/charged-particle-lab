@@ -1,298 +1,382 @@
+/* Exact 2-D motion in piecewise-uniform magnetic fields. SI units throughout. */
+export const CONSTANTS = {
+  e: 1.602176634e-19,
+  me: 9.1093837015e-31,
+  mp: 1.67262192369e-27,
+  c: 299792458,
+  amu: 1.66053906660e-27,
+};
+
+export const PARTICLE_PRESETS = {
+  electron: { label: '电子', m: CONSTANTS.me, q: -CONSTANTS.e, color: '#ffbd66' },
+  proton: { label: '质子', m: CONSTANTS.mp, q: CONSTANTS.e, color: '#66c7ff' },
+  alpha: { label: 'α 粒子', m: 4 * CONSTANTS.amu, q: 2 * CONSTANTS.e, color: '#b89cff' },
+  neutron: { label: '中子（不偏转）', m: CONSTANTS.amu, q: 0, color: '#aab6c8' },
+};
+
 const TAU = Math.PI * 2;
 const EPS = 1e-10;
+const mod = (a, n) => ((a % n) + n) % n;
+const dot = (a, b) => a.x * b.x + a.y * b.y;
+const cross = (a, b) => a.x * b.y - a.y * b.x;
+const norm = (a) => Math.hypot(a.x, a.y);
+const unit = (a) => { const n = norm(a) || 1; return { x: a.x / n, y: a.y / n }; };
 
-export function magnitude(v) {
-  return Math.hypot(v.x, v.y);
-}
-
-export function normalizeRect(rect) {
-  const x1 = Number(rect.x);
-  const y1 = Number(rect.y);
-  const x2 = x1 + Number(rect.w);
-  const y2 = y1 + Number(rect.h);
-  return {
-    ...rect,
-    x: Math.min(x1, x2),
-    y: Math.min(y1, y2),
-    w: Math.abs(x2 - x1),
-    h: Math.abs(y2 - y1)
+export function makeField(shape = 'rect', values = {}) {
+  const base = {
+    id: values.id ?? `f-${Math.random().toString(36).slice(2, 8)}`,
+    name: values.name ?? '匀强磁场', shape,
+    B: values.B ?? 0.05,
+    direction: values.direction ?? 'out',
+    x: values.x ?? -0.045, y: values.y ?? -0.035,
+    w: values.w ?? 0.09, h: values.h ?? 0.07,
+    r: values.r ?? 0.045,
+    angle: values.angle ?? 0,
+    width: values.width ?? 0.06,
+    points: values.points ?? null,
+    enabled: values.enabled ?? true,
   };
+  if (shape === 'triangle' && !base.points) {
+    base.points = [{x:base.x,y:base.y},{x:base.x+base.w,y:base.y},{x:base.x+base.w/2,y:base.y+base.h}];
+  }
+  if (shape === 'polygon' && !base.points) {
+    base.points = Array.from({length:5},(_,i)=>({x:base.x+base.w/2+Math.cos(-Math.PI/2+i*TAU/5)*base.w/2,y:base.y+base.h/2+Math.sin(-Math.PI/2+i*TAU/5)*base.h/2}));
+  }
+  return base;
 }
 
-export function regionVertices(region) {
-  if (region.type === 'rect') {
-    const r = normalizeRect(region);
-    return [
-      { x: r.x, y: r.y },
-      { x: r.x + r.w, y: r.y },
-      { x: r.x + r.w, y: r.y + r.h },
-      { x: r.x, y: r.y + r.h }
-    ];
-  }
-  if (region.type === 'polygon') return region.points || [];
-  return [];
+export function fieldBz(field) {
+  if (!field?.enabled) return 0;
+  return (field.direction === 'out' ? 1 : -1) * Number(field.B || 0);
 }
 
-export function pointInRegion(point, region) {
-  if (region.type === 'rect') {
-    const r = normalizeRect(region);
-    return point.x >= r.x - EPS && point.x <= r.x + r.w + EPS &&
-      point.y >= r.y - EPS && point.y <= r.y + r.h + EPS;
+function polygonContains(p, pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const a = pts[i], b = pts[j];
+    const hit = ((a.y > p.y) !== (b.y > p.y)) &&
+      (p.x < (b.x - a.x) * (p.y - a.y) / ((b.y - a.y) || 1e-30) + a.x);
+    if (hit) inside = !inside;
   }
-  if (region.type === 'circle') {
-    return Math.hypot(point.x - region.cx, point.y - region.cy) <= region.r + EPS;
-  }
-  if (region.type === 'polygon') {
-    const pts = region.points || [];
-    let inside = false;
-    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-      const a = pts[i], b = pts[j];
-      const crosses = ((a.y > point.y) !== (b.y > point.y)) &&
-        (point.x < (b.x - a.x) * (point.y - a.y) / ((b.y - a.y) || EPS) + a.x);
-      if (crosses) inside = !inside;
+  return inside;
+}
+
+function lineFrame(field) {
+  const a = (Number(field.angle) || 0) * Math.PI / 180;
+  const tangent = {x: Math.cos(a), y: Math.sin(a)};
+  const normal = {x: -Math.sin(a), y: Math.cos(a)};
+  return { tangent, normal, origin: {x:Number(field.x)||0, y:Number(field.y)||0} };
+}
+
+export function containsPoint(field, p) {
+  if (!field?.enabled) return false;
+  switch (field.shape) {
+    case 'plane': return true;
+    case 'halfplane': {
+      const {normal,origin}=lineFrame(field);
+      return dot({x:p.x-origin.x,y:p.y-origin.y},normal) >= -1e-12;
     }
-    return inside;
-  }
-  return false;
-}
-
-export function magneticFieldAt(point, regions) {
-  // Magnetic fields superpose algebraically; Bz > 0 points out of the screen.
-  let bz = 0;
-  for (const region of regions) {
-    if (pointInRegion(point, region)) bz += Number(region.bz) || 0;
-  }
-  return bz;
-}
-
-export function cyclotronRadius(mass, charge, speed, bz) {
-  if (!(mass > 0) || charge === 0 || bz === 0) return Infinity;
-  return mass * speed / (Math.abs(charge) * Math.abs(bz));
-}
-
-export function cyclotronPeriod(mass, charge, bz) {
-  if (!(mass > 0) || charge === 0 || bz === 0) return Infinity;
-  return TAU * mass / (Math.abs(charge) * Math.abs(bz));
-}
-
-export function lorentzForce(particle, bz) {
-  const qB = particle.q * bz;
-  return { x: qB * particle.vy, y: -qB * particle.vx };
-}
-
-export function moveInUniformField(position, velocity, mass, charge, bz, dt) {
-  if (!(mass > 0) || charge === 0 || bz === 0 || dt === 0) {
-    return {
-      position: { x: position.x + velocity.x * dt, y: position.y + velocity.y * dt },
-      velocity: { ...velocity }
-    };
-  }
-  const omega = charge * bz / mass;
-  const a = omega * dt;
-  const c = Math.cos(a), s = Math.sin(a);
-  const vx = velocity.x, vy = velocity.y;
-  return {
-    position: {
-      x: position.x + (vx * s + vy * (1 - c)) / omega,
-      y: position.y + (vx * (c - 1) + vy * s) / omega
-    },
-    velocity: {
-      x: vx * c + vy * s,
-      y: -vx * s + vy * c
+    case 'strip': {
+      const {normal,origin}=lineFrame(field);
+      const d=dot({x:p.x-origin.x,y:p.y-origin.y},normal);
+      return d >= -1e-12 && d <= Number(field.width)+1e-12;
     }
-  };
+    case 'circle': return (p.x-field.x)**2+(p.y-field.y)**2 <= field.r**2 + 1e-18;
+    case 'rect': return p.x >= field.x-1e-12 && p.x <= field.x+field.w+1e-12 && p.y >= field.y-1e-12 && p.y <= field.y+field.h+1e-12;
+    case 'triangle':
+    case 'polygon': return polygonContains(p, field.points || []);
+    default: return false;
+  }
 }
 
-function cross(a, b) { return a.x * b.y - a.y * b.x; }
-function subtract(a, b) { return { x: a.x - b.x, y: a.y - b.y }; }
-function dot(a, b) { return a.x * b.x + a.y * b.y; }
-function mod(a, n) { return ((a % n) + n) % n; }
-
-function lineSegmentRayIntersections(p, direction, a, b) {
-  const edge = subtract(b, a);
-  const ap = subtract(a, p);
-  const den = cross(direction, edge);
-  if (Math.abs(den) < EPS) return [];
-  const t = cross(ap, edge) / den;
-  const u = cross(ap, direction) / den;
-  return t > 1e-8 && u >= -1e-8 && u <= 1 + 1e-8 ? [{ x: p.x + direction.x * t, y: p.y + direction.y * t }] : [];
+export function fieldAt(p, fields) {
+  let Bz=0;
+  for (const f of fields) if (containsPoint(f,p)) Bz += fieldBz(f);
+  return Bz;
 }
 
-function lineCircleIntersections(p, direction, center, radius) {
-  const f = subtract(p, center);
-  const b = 2 * dot(f, direction);
-  const c = dot(f, f) - radius * radius;
-  const disc = b * b - 4 * c;
-  if (disc < -EPS) return [];
-  const root = Math.sqrt(Math.max(0, disc));
-  const ts = [(-b - root) / 2, (-b + root) / 2].filter(t => t > 1e-8);
-  return ts.map(t => ({ x: p.x + direction.x * t, y: p.y + direction.y * t }));
-}
-
-function circleSegmentIntersections(center, radius, a, b) {
-  const d = subtract(b, a);
-  const f = subtract(a, center);
-  const aa = dot(d, d);
-  const bb = 2 * dot(f, d);
-  const cc = dot(f, f) - radius * radius;
-  const disc = bb * bb - 4 * aa * cc;
-  if (disc < -EPS || aa < EPS) return [];
-  const root = Math.sqrt(Math.max(0, disc));
-  const us = [(-bb - root) / (2 * aa), (-bb + root) / (2 * aa)];
-  return us.filter(u => u >= -1e-8 && u <= 1 + 1e-8).map(u => ({ x: a.x + d.x * u, y: a.y + d.y * u }));
-}
-
-function circleCircleIntersections(c1, r1, c2, r2) {
-  const dVec = subtract(c2, c1);
-  const d = magnitude(dVec);
-  if (d < EPS || d > r1 + r2 + EPS || d < Math.abs(r1 - r2) - EPS) return [];
-  const x = (r1 * r1 - r2 * r2 + d * d) / (2 * d);
-  const h2 = r1 * r1 - x * x;
-  if (h2 < -EPS) return [];
-  const h = Math.sqrt(Math.max(0, h2));
-  const ux = dVec.x / d, uy = dVec.y / d;
-  const base = { x: c1.x + x * ux, y: c1.y + x * uy };
-  const offset = { x: -uy * h, y: ux * h };
-  const p1 = { x: base.x + offset.x, y: base.y + offset.y };
-  const p2 = { x: base.x - offset.x, y: base.y - offset.y };
-  return h < EPS ? [p1] : [p1, p2];
-}
-
-function regionBoundaryCandidatesStraight(position, direction, regions) {
-  const out = [];
-  for (const region of regions) {
-    if (region.type === 'circle') {
-      out.push(...lineCircleIntersections(position, direction, { x: region.cx, y: region.cy }, region.r));
+function getBoundaries(fields) {
+  const out=[];
+  for (const f of fields) {
+    if (!f.enabled || f.shape === 'plane') continue;
+    if (f.shape === 'circle') {
+      out.push({kind:'circle',c:{x:f.x,y:f.y},r:f.r,field:f});
+    } else if (f.shape === 'halfplane' || f.shape === 'strip') {
+      const {tangent,normal,origin}=lineFrame(f);
+      out.push({kind:'line',p:origin,d:tangent,field:f});
+      if (f.shape === 'strip') out.push({kind:'line',p:{x:origin.x+normal.x*f.width,y:origin.y+normal.y*f.width},d:tangent,field:f});
     } else {
-      const pts = regionVertices(region);
-      for (let i = 0; i < pts.length; i++) out.push(...lineSegmentRayIntersections(position, direction, pts[i], pts[(i + 1) % pts.length]));
+      const pts = f.shape === 'rect'
+        ? [{x:f.x,y:f.y},{x:f.x+f.w,y:f.y},{x:f.x+f.w,y:f.y+f.h},{x:f.x,y:f.y+f.h}]
+        : (f.points || []);
+      for (let i=0;i<pts.length;i++) out.push({kind:'segment',p:pts[i],q:pts[(i+1)%pts.length],field:f});
     }
   }
   return out;
 }
 
-function regionBoundaryCandidatesArc(center, radius, regions) {
-  const out = [];
-  for (const region of regions) {
-    if (region.type === 'circle') {
-      out.push(...circleCircleIntersections(center, radius, { x: region.cx, y: region.cy }, region.r));
-    } else {
-      const pts = regionVertices(region);
-      for (let i = 0; i < pts.length; i++) out.push(...circleSegmentIntersections(center, radius, pts[i], pts[(i + 1) % pts.length]));
-    }
-  }
-  return out;
+function lineCircleIntersections(c, r, p, d, segment=false, q=null) {
+  const dd=dot(d,d), f={x:p.x-c.x,y:p.y-c.y};
+  const t0=-dot(f,d)/dd;
+  const closest={x:p.x+d.x*t0,y:p.y+d.y*t0};
+  const h2=r*r-((closest.x-c.x)**2+(closest.y-c.y)**2);
+  if (h2 < -1e-14) return [];
+  const h=Math.sqrt(Math.max(0,h2)/dd);
+  const ts = h < 1e-12 ? [t0] : [t0-h,t0+h];
+  return ts.filter(t=>!segment || (t>=-1e-10 && t<=1+1e-10)).map(t=>({x:p.x+d.x*t,y:p.y+d.y*t}));
 }
 
-function arcTimeToPoint(position, velocity, omega, center, point) {
-  const r0 = subtract(position, center);
-  const r1 = subtract(point, center);
-  const a0 = Math.atan2(r0.y, r0.x);
-  const a1 = Math.atan2(r1.y, r1.x);
-  const direction = -Math.sign(omega);
-  const delta = mod(direction * (a1 - a0), TAU);
-  if (delta < 1e-7) return Infinity;
-  return delta / Math.abs(omega);
+function circleCircleIntersections(c0,r0,c1,r1) {
+  const dx=c1.x-c0.x,dy=c1.y-c0.y,d=Math.hypot(dx,dy);
+  if (d < 1e-14 || d > r0+r1+1e-12 || d < Math.abs(r0-r1)-1e-12) return [];
+  const a=(r0*r0-r1*r1+d*d)/(2*d);
+  const h2=r0*r0-a*a;
+  if (h2 < -1e-12) return [];
+  const h=Math.sqrt(Math.max(0,h2));
+  const xm=c0.x+a*dx/d, ym=c0.y+a*dy/d;
+  const rx=-dy*(h/d), ry=dx*(h/d);
+  if (h < 1e-12) return [{x:xm,y:ym}];
+  return [{x:xm+rx,y:ym+ry},{x:xm-rx,y:ym-ry}];
 }
 
-function nextBoundaryCrossing(position, velocity, mass, charge, bz, regions, maxDt) {
-  const speed = magnitude(velocity);
-  if (speed < EPS || !regions.length) return null;
-  const direction = { x: velocity.x / speed, y: velocity.y / speed };
-  const omega = mass > 0 ? charge * bz / mass : 0;
-  const candidates = [];
-  let center = null;
-  let pathRadius = Infinity;
-  if (Math.abs(omega) < 1e-14) {
-    for (const point of regionBoundaryCandidatesStraight(position, direction, regions)) {
-      candidates.push({ point, time: magnitude(subtract(point, position)) / speed });
-    }
-  } else {
-    center = { x: position.x + velocity.y / omega, y: position.y - velocity.x / omega };
-    pathRadius = speed / Math.abs(omega);
-    for (const point of regionBoundaryCandidatesArc(center, pathRadius, regions)) {
-      candidates.push({ point, time: arcTimeToPoint(position, velocity, omega, center, point) });
-    }
-  }
-  candidates.sort((a, b) => a.time - b.time);
-  const spatialProbe = Math.max(1e-8, speed * 1e-7);
-  for (const candidate of candidates) {
-    const t = candidate.time;
-    if (!(t > 1e-10) || t > maxDt + 1e-10) continue;
-    const probeTime = Math.min(Math.max(spatialProbe / speed, 1e-10), t * 0.25, Math.max(maxDt - t, 1e-10) * 0.25 + 1e-10);
-    const before = moveInUniformField(position, velocity, mass, charge, bz, Math.max(0, t - probeTime)).position;
-    const after = moveInUniformField(position, velocity, mass, charge, bz, t + probeTime).position;
-    const bBefore = magneticFieldAt(before, regions);
-    const bAfter = magneticFieldAt(after, regions);
-    if (Math.abs(bBefore - bAfter) > 1e-9) return { time: t, point: candidate.point };
-  }
-  return null;
+function raySegmentIntersection(p,v,a,b) {
+  const s={x:b.x-a.x,y:b.y-a.y};
+  const den=cross(v,s);
+  if (Math.abs(den)<1e-14) return null;
+  const ap={x:a.x-p.x,y:a.y-p.y};
+  const t=cross(ap,s)/den, u=cross(ap,v)/den;
+  return t>1e-10 && u>=-1e-10 && u<=1+1e-10 ? {t,point:{x:p.x+v.x*t,y:p.y+v.y*t}} : null;
 }
 
-export function advanceParticle(particle, regions, dt) {
-  if (!particle || !(dt > 0)) return;
-  let remaining = dt;
-  let eventCount = 0;
-  while (remaining > 1e-14 && eventCount < 24) {
-    const speed = Math.hypot(particle.vx, particle.vy);
-    const probe = speed > EPS ? 1e-8 / speed : 0;
-    const probePosition = {
-      x: particle.x + particle.vx * probe,
-      y: particle.y + particle.vy * probe
-    };
-    const bz = magneticFieldAt(probePosition, regions);
-    const crossing = nextBoundaryCrossing(
-      { x: particle.x, y: particle.y },
-      { x: particle.vx, y: particle.vy },
-      particle.m, particle.q, bz, regions, remaining
-    );
-    const step = crossing ? Math.max(0, crossing.time) : remaining;
-    const moved = moveInUniformField(
-      { x: particle.x, y: particle.y },
-      { x: particle.vx, y: particle.vy },
-      particle.m, particle.q, bz, step
-    );
-    particle.x = moved.position.x;
-    particle.y = moved.position.y;
-    particle.vx = moved.velocity.x;
-    particle.vy = moved.velocity.y;
-    particle.t = (particle.t || 0) + step;
-    remaining -= step;
-    if (!crossing) break;
-    eventCount++;
-    // Nudge only the position by a negligible amount in the direction of travel
-    // to avoid repeatedly detecting the same boundary intersection.
-    const vNow = Math.hypot(particle.vx, particle.vy);
-    if (vNow > EPS) {
-      particle.x += particle.vx / vNow * 1e-10;
-      particle.y += particle.vy / vNow * 1e-10;
-    }
-    if (step < 1e-14) break;
-  }
-  if (!Array.isArray(particle.trail)) particle.trail = [];
-  const last = particle.trail[particle.trail.length - 1];
-  if (!last || Math.hypot(last.x - particle.x, last.y - particle.y) > 1e-7) {
-    particle.trail.push({ x: particle.x, y: particle.y });
-    if (particle.trail.length > 6000) particle.trail.splice(0, particle.trail.length - 6000);
-  }
+function rayLineIntersection(p,v,a,d) {
+  const den=cross(v,d);
+  if (Math.abs(den)<1e-14) return null;
+  const ap={x:a.x-p.x,y:a.y-p.y};
+  const t=cross(ap,d)/den;
+  return t>1e-10 ? {t,point:{x:p.x+v.x*t,y:p.y+v.y*t}} : null;
 }
 
-export function createParticle(overrides = {}) {
+function rayCircleIntersections(p,v,c,r) {
+  const f={x:p.x-c.x,y:p.y-c.y};
+  const a=dot(v,v), b=2*dot(f,v), cc=dot(f,f)-r*r;
+  const disc=b*b-4*a*cc;
+  if (disc < 0) return [];
+  const root=Math.sqrt(Math.max(0,disc));
+  return [(-b-root)/(2*a),(-b+root)/(2*a)].filter(t=>t>1e-10).map(t=>({t,point:{x:p.x+v.x*t,y:p.y+v.y*t}}));
+}
+
+function stateOnSegment(seg, dt) {
+  const {x:x0,y:y0,vx,vy,omega}=seg;
+  if (Math.abs(omega)<1e-18) return {x:x0+vx*dt,y:y0+vy*dt,vx,vy};
+  const c=Math.cos(omega*dt), s=Math.sin(omega*dt);
   return {
-    id: overrides.id || `p-${Math.random().toString(36).slice(2, 9)}`,
-    name: overrides.name || '质子',
-    x: overrides.x ?? -0.25,
-    y: overrides.y ?? 0,
-    m: overrides.m ?? 1.6726219e-27,
-    q: overrides.q ?? 1.602176634e-19,
-    vx: overrides.vx ?? 2e6,
-    vy: overrides.vy ?? 0,
-    t: 0,
-    color: overrides.color || '#f7c86a',
-    trail: overrides.trail || []
+    x:x0+(vx*s+vy*(1-c))/omega,
+    y:y0+(vy*s-vx*(1-c))/omega,
+    vx:vx*c+vy*s,
+    vy:vy*c-vx*s,
   };
 }
 
-export function cloneParticle(particle) {
-  return { ...particle, trail: particle.trail.map(p => ({ ...p })) };
+function timeForArcPoint(seg, point) {
+  const {x,y,vx,vy,omega}=seg;
+  const cx=x+vy/omega, cy=y-vx/omega;
+  const a0=Math.atan2(y-cy,x-cx), a1=Math.atan2(point.y-cy,point.x-cx);
+  const delta=omega>0 ? mod(a0-a1,TAU) : mod(a1-a0,TAU);
+  return delta/Math.abs(omega);
+}
+
+function boundaryCandidates(seg, boundary) {
+  const {x,y,vx,vy,omega}=seg;
+  if (Math.abs(omega)<1e-18) {
+    if (boundary.kind==='segment') {
+      const hit=raySegmentIntersection({x,y},{x:vx,y:vy},boundary.p,boundary.q);
+      return hit?[hit]:[];
+    }
+    if (boundary.kind==='line') {
+      const hit=rayLineIntersection({x,y},{x:vx,y:vy},boundary.p,boundary.d);
+      return hit?[hit]:[];
+    }
+    return rayCircleIntersections({x,y},{x:vx,y:vy},boundary.c,boundary.r);
+  }
+  const cx=x+vy/omega, cy=y-vx/omega, r=Math.hypot(vx,vy)/Math.abs(omega);
+  const c={x:cx,y:cy};
+  let points=[];
+  if (boundary.kind==='segment') points=lineCircleIntersections(c,r,boundary.p,{x:boundary.q.x-boundary.p.x,y:boundary.q.y-boundary.p.y},true);
+  else if (boundary.kind==='line') points=lineCircleIntersections(c,r,boundary.p,boundary.d,false);
+  else points=circleCircleIntersections(c,r,boundary.c,boundary.r);
+  return points.map(point=>({t:timeForArcPoint(seg,point),point})).filter(hit=>hit.t>1e-10);
+}
+
+/** Return the first true field-change event along an exact straight/circular segment. */
+export function nextBoundaryEvent(particle, fields, maxTime) {
+  const speed=Math.hypot(particle.vx,particle.vy);
+  if (speed<1e-20 || maxTime<=0) return null;
+  const seg={x:particle.x,y:particle.y,vx:particle.vx,vy:particle.vy,omega:particle.omega||0};
+  const boundaries=getBoundaries(fields);
+  let best=null;
+  const eps=Math.max(1e-9,Math.min(1e-6,speed*1e-7));
+  for (const boundary of boundaries) {
+    for (const hit of boundaryCandidates(seg,boundary)) {
+      if (hit.t<=1e-10 || hit.t>maxTime+1e-10 || (best && hit.t>=best.t-1e-10)) continue;
+      const at=stateOnSegment(seg,hit.t);
+      const dir=unit({x:at.vx,y:at.vy});
+      const before={x:hit.point.x-dir.x*eps,y:hit.point.y-dir.y*eps};
+      const after={x:hit.point.x+dir.x*eps,y:hit.point.y+dir.y*eps};
+      const b0=fieldAt(before,fields), b1=fieldAt(after,fields);
+      if (Math.abs(b0-b1)>1e-12) best={t:hit.t,point:hit.point,velocity:{x:at.vx,y:at.vy},Bbefore:b0,Bafter:b1};
+    }
+  }
+  return best;
+}
+
+/** Piecewise analytic trajectory. Every segment is an exact line or circular arc. */
+export function simulateParticle(particle, fields, duration, maxSegments=300) {
+  let p={x:Number(particle.x)||0,y:Number(particle.y)||0};
+  let v={x:Number(particle.vx)||0,y:Number(particle.vy)||0};
+  const q=Number(particle.q)||0, m=Math.max(Number(particle.m)||0,1e-40);
+  let t=0, segments=[];
+  const speed0=norm(v);
+  if (speed0<1e-18 || duration<=0) return {segments, duration:0, speed:speed0};
+  for (let i=0;i<maxSegments && t<duration-1e-15;i++) {
+    const probe=unit(v);
+    const B=fieldAt({x:p.x+probe.x*1e-8,y:p.y+probe.y*1e-8},fields);
+    const omega=q*B/m;
+    const remaining=duration-t;
+    const seg={x:p.x,y:p.y,vx:v.x,vy:v.y,omega,startTime:t,duration:remaining,B};
+    const event=nextBoundaryEvent(seg,fields,remaining);
+    if (!event) {
+      segments.push(seg);
+      t=duration;
+      break;
+    }
+    seg.duration=event.t;
+    segments.push(seg);
+    p={...event.point};
+    v={...event.velocity};
+    t+=event.t;
+    // The exact event point is retained; the next field is selected using a forward probe.
+    if (event.t<1e-14) break;
+  }
+  return {segments,duration:t,speed:speed0};
+}
+
+export function stateAt(trajectory, time) {
+  const segs=trajectory?.segments||[];
+  if (!segs.length) return null;
+  const t=Math.max(0,Math.min(time,trajectory.duration));
+  let seg=segs[segs.length-1];
+  for (const s of segs) if (t<=s.startTime+s.duration+1e-14) { seg=s; break; }
+  return {...stateOnSegment(seg,Math.max(0,Math.min(seg.duration,t-seg.startTime))),B:seg.B,omega:seg.omega};
+}
+
+export function orbitMetrics(particle,B) {
+  const q=Math.abs(Number(particle.q)||0), m=Math.max(Number(particle.m)||0,1e-40), v=Math.hypot(particle.vx||0,particle.vy||0), b=Math.abs(B||0);
+  if (q===0 || b===0) return {radius:Infinity,period:Infinity,frequency:0,force:0};
+  return {radius:m*v/(q*b),period:TAU*m/(q*b),frequency:q*b/(TAU*m),force:q*v*b};
+}
+
+export function helixMetrics({m,q,B,v,angleDeg}) {
+  const angle=(angleDeg||0)*Math.PI/180;
+  const vp=v*Math.cos(angle), vt=v*Math.sin(angle), qb=Math.abs(q*B);
+  const T=qb>0?TAU*m/qb:Infinity;
+  return {vParallel:vp,vPerp:vt,radius:qb>0?m*vt/qb:Infinity,period:T,pitch:Number.isFinite(T)?vp*T:Infinity,frequency:Number.isFinite(T)?1/T:0};
+}
+
+export function massSpectrometerIon({m,q,U,B,vInput=null}) {
+  const qm=Math.abs(q);
+  if (!(m>0) || !(qm>0) || !(Math.abs(B)>0)) return {valid:false,reason:'质量、电荷量和偏转磁场必须非零'};
+  const energy=qm*Math.abs(U);
+  const v=vInput==null?Math.sqrt(2*energy/m):Math.abs(vInput);
+  return {valid:true,v,kineticEnergy:vInput==null?energy:0.5*m*v*v,radius:m*v/(qm*Math.abs(B)),qmRatio:qm/m,massToCharge:m/qm,detectorOffset:2*m*v/(qm*Math.abs(B))};
+}
+
+export function selectorPasses(v,E,B,tolerance=0.025) {
+  if (!(B>0)) return false;
+  const target=Math.abs(E/B);
+  return target===0 ? Math.abs(v)<1e-12 : Math.abs(v-target)/target<=tolerance;
+}
+
+/** Exact trajectory in an ideal uniform crossed-field velocity selector (E along +y, B along +z). */
+export function selectorTrajectory({m,q,v,E,B,length=0.12,gap=0.06,samples=240}) {
+  m=Math.max(Math.abs(Number(m))||0,1e-40);q=Number(q)||0;v=Math.max(0,Number(v)||0);E=Number(E)||0;B=Number(B)||0;
+  const omega=q*B/m,drift=B!==0?E/B:0;
+  const at=(t)=>{
+    if(Math.abs(omega)<1e-18)return {x:v*t,y:.5*q*E/m*t*t};
+    const u=v-drift;
+    return {x:drift*t+u*Math.sin(omega*t)/omega,y:-u*(1-Math.cos(omega*t))/omega};
+  };
+  const characteristicSpeed=Math.max(v,Math.abs(drift),Math.sqrt(Math.abs(q*E*length/m)),1e-6);
+  if(v<1e-15&&Math.abs(q*E)<1e-30)return {points:[{x:0,y:0}],time:0,reachedExit:false,hitPlate:false,exitX:0,exitY:0,driftVelocity:drift,omega};
+  const tMax=10*length/characteristicSpeed,N=Math.max(80,samples);
+  let tEnd=tMax,reachedExit=false,hitPlate=false,prevT=0,prev=at(0);
+  for(let i=1;i<=N;i++){
+    const t=tMax*i/N,p=at(t),wallReached=Math.abs(p.y)>=gap/2,exitReached=p.x>=length;
+    if(wallReached||exitReached){
+      let wallTime=Infinity,exitTime=Infinity;
+      if(wallReached){let lo=prevT,hi=t;for(let k=0;k<45;k++){const mid=(lo+hi)/2;if(Math.abs(at(mid).y)>=gap/2)hi=mid;else lo=mid;}wallTime=hi;}
+      if(exitReached){let lo=prevT,hi=t;for(let k=0;k<45;k++){const mid=(lo+hi)/2;if(at(mid).x>=length)hi=mid;else lo=mid;}exitTime=hi;}
+      if(wallTime<=exitTime){tEnd=wallTime;hitPlate=true;}else{tEnd=exitTime;reachedExit=true;}
+      break;
+    }
+    prevT=t;prev=p;
+  }
+  const points=Array.from({length:Math.max(2,Math.floor(N*(tEnd/tMax))+1)},(_,i)=>at(tEnd*i/(Math.max(2,Math.floor(N*(tEnd/tMax))))));
+  const end=at(tEnd);
+  return {points,time:tEnd,reachedExit,hitPlate,exitX:end.x,exitY:end.y,driftVelocity:drift,omega};
+}
+
+/** Non-relativistic/relativistic half-turn cyclotron model with gap kicks. */
+export function simulateCyclotron({m,q,B,U,rfFrequency,phaseDeg=90,boxRadius=0.12,initialSpeed=1e4,relativistic=false,maxCrossings=80}) {
+  m=Math.max(Math.abs(m)||0,1e-40); q=Number(q)||0; B=Number(B)||0; U=Math.abs(Number(U)||0);
+  const qAbs=Math.abs(q), BAbs=Math.abs(B), Rmax=boxRadius/2;
+  if (!qAbs || !BAbs) return {arcs:[],crossings:[],stopped:'无电荷或无磁场，不能形成回旋轨道',maxRadius:Rmax};
+  let K=0.5*m*initialSpeed*initialSpeed, t=0;
+  const arcs=[],crossings=[];
+  const omegaSign=Math.sign(q*B);
+  let p={x:0,y:0},v={x:initialSpeed,y:0};
+  let stopped='达到演示步数上限';
+  for(let n=0;n<maxCrossings;n++) {
+    const gamma=relativistic?1+K/(m*CONSTANTS.c**2):1;
+    const omega=q*B/(gamma*m);
+    const speed=relativistic?CONSTANTS.c*Math.sqrt(1-1/(gamma*gamma)):Math.sqrt(2*K/m);
+    if (!Number.isFinite(speed) || speed<1e-4) { stopped='粒子动能耗尽'; break; }
+    const radius=speed/Math.abs(omega);
+    const halfPeriod=Math.PI/Math.abs(omega);
+    const seg={x:p.x,y:p.y,vx:v.x,vy:v.y,omega,startTime:t,duration:halfPeriod,B};
+    const center={x:p.x+v.y/omega,y:p.y-v.x/omega};
+    const wallHits=circleCircleIntersections(center,radius,{x:0,y:0},boxRadius)
+      .map(point=>({point,time:timeForArcPoint(seg,point)}))
+      .filter(hit=>hit.time>1e-10&&hit.time<halfPeriod-1e-10)
+      .filter(hit=>{const at=stateOnSegment(seg,hit.time);return hit.point.x*at.vx+hit.point.y*at.vy>0;})
+      .sort((a,b)=>a.time-b.time);
+    const exitHit=wallHits[0]||null;
+    const arcDuration=exitHit?exitHit.time:halfPeriod;
+    seg.duration=arcDuration;
+    arcs.push({...seg,radius,kineticEnergy:K,turn:n,exit:!!exitHit});
+    const end=stateOnSegment(seg,arcDuration);
+    p={x:end.x,y:end.y}; v={x:end.vx,y:end.vy}; t+=arcDuration;
+    if (exitHit) { stopped='粒子到达 D 形盒边缘并被引出'; break; }
+    const phase=(Number(phaseDeg)||0)*Math.PI/180;
+    const voltage=U*Math.sin(TAU*(Number(rfFrequency)||0)*t+phase);
+    const orientation=(n%2===0)?1:-1;
+    const deltaK=q*voltage*orientation;
+    K=Math.max(0,K+deltaK);
+    crossings.push({time:t,voltage,deltaK,kineticEnergy:K,radius:speed/Math.abs(omega),frequency:Math.abs(omega)/TAU});
+    if (K<=1e-30) { stopped='电场在狭缝处使粒子减速至停止'; break; }
+    // Numerical symmetry: the ideal orbit returns to the gap. Keep the exact computed velocity.
+    if (n===maxCrossings-1) stopped='达到演示步数上限';
+  }
+  const gammaEnd=relativistic?1+K/(m*CONSTANTS.c**2):1;
+  const vmax=relativistic?CONSTANTS.c*Math.sqrt(1-1/(gammaEnd*gammaEnd)):Math.sqrt(2*K/m);
+  const kMax=relativistic?(Math.sqrt(1+(qAbs*BAbs*Rmax/(m*CONSTANTS.c))**2)-1)*m*CONSTANTS.c**2:(qAbs*qAbs*BAbs*BAbs*Rmax*Rmax)/(2*m);
+  return {arcs,crossings,stopped,maxRadius:Rmax,finalTime:t,finalK:K,finalSpeed:vmax,cyclotronFrequency:qAbs*BAbs/(TAU*m),idealFrequency:qAbs*BAbs/(TAU*m),maxKineticEnergy:kMax};
+}
+
+export function formatSI(value, unit='', digits=3) {
+  if (!Number.isFinite(value)) return '—';
+  if (value===0) return `0${unit?` ${unit}`:''}`;
+  const abs=Math.abs(value), exp=Math.floor(Math.log10(abs)/3)*3;
+  const prefixes={'-12':'p','-9':'n','-6':'μ','-3':'m','0':'','3':'k','6':'M','9':'G'};
+  if (exp>=-12 && exp<=9) return `${(value/10**exp).toPrecision(digits)} ${prefixes[exp]}${unit}`.trim();
+  return `${value.toExponential(digits-1)}${unit?` ${unit}`:''}`;
 }
