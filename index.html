@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#08111f" />
+  <meta name="description" content="带电粒子在磁场中的交互式物理仿真实验室。自定义磁场区域、粒子参数并观察运动轨迹。" />
+  <title>带电粒子运动实验室 · Charged Particle Lab</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-lockup">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="13"/><ellipse cx="18" cy="18" rx="13" ry="5.5" transform="rotate(55 18 18)"/><ellipse cx="18" cy="18" rx="13" ry="5.5" transform="rotate(-55 18 18)"/><circle cx="18" cy="18" r="2.2" class="brand-core"/></svg>
+        </div>
+        <div>
+          <div class="brand-title">带电粒子运动实验室</div>
+          <div class="brand-subtitle">CHARGED PARTICLE LAB <span>·</span> PHYSICS SIMULATION</div>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <span class="version-chip"><i></i> V1.0 · 磁场运动</span>
+        <button class="top-button" id="resetExperiment" title="恢复默认实验">
+          <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><path d="M3 3v5h5"/></svg>
+          <span>恢复默认</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <aside class="left-panel panel">
+        <div class="panel-heading">
+          <div><span class="eyebrow">WORKSPACE</span><h2>实验构建</h2></div>
+          <span class="panel-index">01</span>
+        </div>
+
+        <section class="side-section">
+          <div class="section-title"><span>磁场区域</span><span class="count-pill" id="fieldCount">1</span></div>
+          <div class="tool-grid field-tools">
+            <button class="tool-card" data-tool="rect" title="拖拽绘制矩形磁场"><span class="tool-icon rect-icon"></span><span>矩形</span></button>
+            <button class="tool-card" data-tool="circle" title="拖拽绘制圆形磁场"><span class="tool-icon circle-icon"></span><span>圆形</span></button>
+            <button class="tool-card" data-tool="polygon" title="依次点击顶点，按 Enter 完成"><span class="tool-icon polygon-icon"></span><span>多边形</span></button>
+          </div>
+          <p class="microcopy">选择形状后，在中央画布拖拽绘制；多边形逐点点击，按 Enter 完成。</p>
+        </section>
+
+        <section class="side-section">
+          <div class="section-title"><span>粒子源</span><span class="count-pill" id="particleCount">1</span></div>
+          <div class="preset-list">
+            <button class="preset-row" data-preset="proton"><span class="particle-symbol positive">＋</span><span><b>质子</b><small>+1.602 × 10⁻¹⁹ C</small></span><span class="row-arrow">↗</span></button>
+            <button class="preset-row" data-preset="electron"><span class="particle-symbol negative">−</span><span><b>电子</b><small>−1.602 × 10⁻¹⁹ C</small></span><span class="row-arrow">↗</span></button>
+            <button class="preset-row" data-preset="alpha"><span class="particle-symbol alpha">α</span><span><b>α 粒子</b><small>+3.204 × 10⁻¹⁹ C</small></span><span class="row-arrow">↗</span></button>
+          </div>
+          <button class="secondary-button full-width" data-tool="particle"><span class="plus">＋</span> 在画布中添加粒子</button>
+        </section>
+
+        <section class="side-section preset-section">
+          <div class="section-title"><span>快速实验</span><span class="tiny-label">PRESETS</span></div>
+          <button class="experiment-preset" id="presetSingle"><span class="preset-thumb thumb-single"><i></i></span><span><b>单边界磁场</b><small>观察入射、偏转与出射</small></span><span class="row-arrow">›</span></button>
+          <button class="experiment-preset" id="presetDouble"><span class="preset-thumb thumb-double"><i></i><i></i></span><span><b>双区域磁场</b><small>不同方向的磁场组合</small></span><span class="row-arrow">›</span></button>
+          <button class="experiment-preset" id="presetCircular"><span class="preset-thumb thumb-circle"><i></i></span><span><b>圆形有界磁场</b><small>圆形区域内的轨迹分析</small></span><span class="row-arrow">›</span></button>
+        </section>
+
+        <div class="left-footer">
+          <div class="status-light"></div>
+          <div><b>本地物理引擎</b><small>计算在当前设备运行</small></div>
+          <span class="status-live">LIVE</span>
+        </div>
+      </aside>
+
+      <section class="simulation-column">
+        <div class="canvas-topline">
+          <div class="canvas-title-group">
+            <span class="eyebrow">INTERACTIVE FIELD EDITOR</span>
+            <h1>二维磁场实验台</h1>
+            <p>构建磁场 · 设置粒子 · 观察轨迹</p>
+          </div>
+          <div class="canvas-actions">
+            <button class="icon-button" id="toggleGrid" aria-pressed="true" title="显示或隐藏网格"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg></button>
+            <button class="icon-button" id="fitView" title="适应画布"><svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M3 16v3a2 2 0 0 0 2 2h3"/></svg></button>
+            <button class="icon-button" id="fullscreen" title="全屏演示"><svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M3 16v3a2 2 0 0 0 2 2h3"/></svg></button>
+          </div>
+        </div>
+
+        <div class="canvas-toolbar" role="toolbar" aria-label="画布工具">
+          <div class="toolbar-group">
+            <button class="toolbar-tool active" data-tool="select" title="选择与移动 (V)"><span class="cursor-glyph">↖</span><span>选择</span></button>
+            <button class="toolbar-tool" data-tool="rect" title="矩形磁场 (R)"><span class="mini-shape mini-rect"></span><span>矩形</span></button>
+            <button class="toolbar-tool" data-tool="circle" title="圆形磁场 (C)"><span class="mini-shape mini-circle"></span><span>圆形</span></button>
+            <button class="toolbar-tool" data-tool="polygon" title="多边形磁场 (P)"><span class="mini-shape mini-poly"></span><span>多边形</span></button>
+            <button class="toolbar-tool" data-tool="particle" title="添加粒子 (A)"><span class="mini-particle">＋</span><span>粒子</span></button>
+          </div>
+          <div class="toolbar-divider"></div>
+          <div class="toolbar-group toolbar-right">
+            <span class="tool-hint" id="toolHint">拖动对象以调整位置 · 滚轮缩放画布</span>
+            <button class="toolbar-delete" id="deleteSelected" disabled title="删除选中对象">⌫ <span>删除</span></button>
+          </div>
+        </div>
+
+        <div class="canvas-frame" id="canvasFrame">
+          <canvas id="labCanvas" aria-label="带电粒子磁场运动仿真画布"></canvas>
+          <div class="canvas-legend">
+            <span><i class="legend-dot field-dot"></i>磁场区域</span>
+            <span><i class="legend-line trail-line"></i>运动轨迹</span>
+            <span><i class="legend-dot particle-dot"></i>带电粒子</span>
+          </div>
+          <div class="coordinate-readout" id="coordinateReadout">x: 0.000 m&nbsp;&nbsp; y: 0.000 m</div>
+          <div class="canvas-empty-hint" id="canvasHint"><span class="hint-cross">＋</span><b>从构建磁场开始</b><small>选择左侧形状，在画布中拖拽创建磁场区域</small></div>
+        </div>
+
+        <div class="transport-panel">
+          <div class="transport-main">
+            <button class="transport-button primary" id="playButton"><span class="play-icon">▶</span><span>发射粒子</span></button>
+            <button class="transport-button" id="stepButton" title="单步运行">▸│</button>
+            <button class="transport-button" id="resetButton" title="重置粒子位置与轨迹">↺</button>
+            <div class="transport-divider"></div>
+            <div class="time-display"><small>模拟时间</small><b id="simTime">0.000000 μs</b></div>
+          </div>
+          <div class="speed-control">
+            <label for="speedRange">播放速度</label>
+            <input id="speedRange" type="range" min="0.25" max="4" step="0.25" value="1" />
+            <b id="speedValue">1.00×</b>
+          </div>
+        </div>
+        <div class="canvas-statusbar"><span><i class="status-light"></i><span id="engineStatus">物理引擎就绪</span></span><span id="canvasScale">坐标单位：m · 磁场方向：⊙ 出屏 / ⊗ 入屏</span></div>
+      </section>
+
+      <aside class="right-panel panel">
+        <div class="panel-heading inspector-heading">
+          <div><span class="eyebrow">PROPERTIES</span><h2>参数检查器</h2></div>
+          <span class="panel-index">02</span>
+        </div>
+        <div id="inspectorContent" class="inspector-content"></div>
+        <div class="right-bottom">
+          <div class="formula-card">
+            <div class="formula-card-head"><span>核心物理关系</span><span class="formula-tag">SI</span></div>
+            <div class="formula-main">|q|vB = <span>mv²</span>/<span>r</span></div>
+            <div class="formula-result">r = mv / (|q|B)</div>
+            <p>仅适用于速度垂直于匀强磁场的圆周运动情形。</p>
+          </div>
+          <div class="inspector-note"><span class="note-icon">i</span><span>重叠磁场区域按磁感应强度的代数和处理，方向以垂直屏幕向外为正。</span></div>
+        </div>
+      </aside>
+    </main>
+    <footer class="app-footer"><span>CHARGED PARTICLE LAB</span><span>高中物理 · 选择性必修第二册 · 带电粒子在磁场中的运动</span><span>V1.0.0</span></footer>
+  </div>
+  <div class="toast-region" id="toastRegion" aria-live="polite"></div>
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>
