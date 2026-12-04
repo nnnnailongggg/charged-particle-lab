@@ -33,7 +33,7 @@ page.on('console', message => { if (message.type() === 'error') errors.push(mess
 async function assertCanvasPainted(selector, label) {
   await page.waitForFunction(sel => {
     const c=document.querySelector(sel);
-    const r=c?.getBoundingClientRect(); return c && r && r.width>100 && r.height>100 && c.width>100 && c.height>100;
+    const r=c?.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,2); return c && r && r.width>100 && r.height>100 && Math.abs(c.width-Math.round(r.width*dpr))<3 && Math.abs(c.height-Math.round(r.height*dpr))<3;
   }, selector);
   const stats = await page.$eval(selector, canvas => {
     const ctx=canvas.getContext('2d');
