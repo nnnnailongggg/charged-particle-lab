@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   CONSTANTS, makeField, fieldAt, simulateParticle, stateAt, orbitMetrics,
-  massSpectrometerIon, selectorPasses, selectorTrajectory, simulateCyclotron, helixMetrics, orbitStudySeries, circularMagneticFocus, circularMagneticDivergence,
+  helixMetrics, orbitStudySeries, circularMagneticFocus, circularMagneticDivergence,
 } from '../src/physics.js';
 
 const close=(a,b,rel=1e-6)=>{const tol=Math.abs(b)<1e-20?1e-12:Math.max(Math.abs(a),Math.abs(b),1e-30)*rel;assert.ok(Math.abs(a-b)<=tol,`${a} not close to ${b}`);};
@@ -39,28 +39,6 @@ test('neutral particle is not deflected by a magnetic field',()=>{
   const end=stateAt(tr,2);close(end.x,6);close(end.y,8);close(end.vx,3);close(end.vy,4);
 });
 
-test('mass spectrometer derives speed and radius from energy conservation',()=>{
-  const m=20*CONSTANTS.amu,q=CONSTANTS.e,U=5000,B=.08;
-  const result=massSpectrometerIon({m,q,U,B});
-  close(.5*m*result.v**2,q*U,1e-10);
-  close(result.radius,m*result.v/(q*B),1e-10);
-  close(result.qmRatio,q/m,1e-10);
-});
-
-test('velocity selector passes only the force-balanced speed',()=>{
-  assert.equal(selectorPasses(2e5,2e4,.1),true);
-  assert.equal(selectorPasses(1.5e5,2e4,.1),false);
-});
-
-test('cyclotron at resonance accelerates at every gap crossing',()=>{
-  const m=CONSTANTS.mp,q=CONSTANTS.e,B=.8,U=5000,f=Math.abs(q*B)/(2*Math.PI*m);
-  const sim=simulateCyclotron({m,q,B,U,rfFrequency:f,phaseDeg:-90,boxRadius:.16,initialSpeed:1e4,maxCrossings:12});
-  assert.ok(sim.crossings.length>=3);
-  assert.ok(sim.crossings.every(x=>x.deltaK>0));
-  close(sim.crossings[0].deltaK,q*U,1e-7);
-  assert.ok(sim.arcs.every(a=>a.duration>0));
-});
-
 test('helix metrics split velocity into parallel and perpendicular components',()=>{
   const m=helixMetrics({m:2,q:1,B:2,v:10,angleDeg:60});
   close(m.vParallel,5);close(m.vPerp,Math.sqrt(75));close(m.period,2*Math.PI);
@@ -90,34 +68,6 @@ test('overlapping magnetic regions add their signed field components',()=>{
   const b=makeField('rect',{x:-1,y:-1,w:2,h:2,B:.1,direction:'in'});
   const c=makeField('circle',{x:0,y:0,r:.5,B:.2,direction:'out'});
   close(fieldAt({x:0,y:0},[a,b,c]),.4,1e-10);
-});
-
-test('frequency mismatch causes loss of synchronism and can reduce particle energy',()=>{
-  const m=CONSTANTS.mp,q=CONSTANTS.e,B=.8,U=5000,f=q*B/(2*Math.PI*m);
-  const sim=simulateCyclotron({m,q,B,U,rfFrequency:f*1.12,phaseDeg:-90,boxRadius:.16,initialSpeed:1e4,maxCrossings:80});
-  assert.ok(sim.crossings.some(x=>x.deltaK<0));
-  assert.ok(sim.crossings.some(x=>x.deltaK>0));
-});
-
-test('relativistic cyclotron period increases as kinetic energy grows',()=>{
-  const m=CONSTANTS.mp,q=CONSTANTS.e,B=.8,U=5000,f=q*B/(2*Math.PI*m);
-  const sim=simulateCyclotron({m,q,B,U,rfFrequency:f,phaseDeg:-90,boxRadius:1,initialSpeed:1e7,relativistic:true,maxCrossings:8});
-  assert.ok(sim.crossings.length>=3);
-  assert.ok(sim.crossings.at(-1).frequency<sim.crossings[0].frequency);
-});
-
-
-test('matched crossed-field selector speed follows a straight line',()=>{
-  const path=selectorTrajectory({m:1,q:1,v:2,E:2,B:1,length:1,gap:.2});
-  assert.equal(path.reachedExit,true);assert.equal(path.hitPlate,false);
-  assert.ok(path.points.every(p=>Math.abs(p.y)<1e-10));
-  close(path.exitY,0,1e-10);
-});
-
-test('non-matching selector speed follows a curved path and can hit a plate',()=>{
-  const path=selectorTrajectory({m:1,q:1,v:.5,E:1,B:1,length:1,gap:.2});
-  assert.equal(path.hitPlate,true);
-  assert.ok(Math.abs(path.exitY)>=.1-1e-8);
 });
 
 test('orbit study r-v relation is directly proportional',()=>{
@@ -156,7 +106,6 @@ test('same q/m particles with different initial directions return to one point a
   }
 });
 
-
 test('circular magnetic focusing target lies on the field boundary and follows Lorentz-force direction',()=>{
   const out=circularMagneticFocus({center:{x:2,y:3},R:4,m:1,q:1,v:2,B:1,direction:'out'});
   const into=circularMagneticFocus({center:{x:2,y:3},R:4,m:1,q:1,v:2,B:1,direction:'in'});
@@ -190,7 +139,6 @@ test('circular magnetic focusing condition is r equals field radius',()=>{
   assert.equal(off.matches,false);
   close(off.ratio,2);
 });
-
 
 test('magnetic divergence: boundary point source gives parallel +x exits for either sign of qB',()=>{
   const R=.055,m=CONSTANTS.mp,v=2e5,center={x:.012,y:-.008};

@@ -3,7 +3,6 @@ export const CONSTANTS = {
   e: 1.602176634e-19,
   me: 9.1093837015e-31,
   mp: 1.67262192369e-27,
-  c: 299792458,
   amu: 1.66053906660e-27,
 };
 
@@ -280,105 +279,6 @@ export function helixMetrics({m,q,B,v,angleDeg}) {
   const vp=v*Math.cos(angle), vt=v*Math.sin(angle), qb=Math.abs(q*B);
   const T=qb>0?TAU*m/qb:Infinity;
   return {vParallel:vp,vPerp:vt,radius:qb>0?m*vt/qb:Infinity,period:T,pitch:Number.isFinite(T)?vp*T:Infinity,frequency:Number.isFinite(T)?1/T:0};
-}
-
-export function massSpectrometerIon({m,q,U,B,vInput=null}) {
-  const qm=Math.abs(q);
-  if (!(m>0) || !(qm>0) || !(Math.abs(B)>0)) return {valid:false,reason:'质量、电荷量和偏转磁场必须非零'};
-  const energy=qm*Math.abs(U);
-  const v=vInput==null?Math.sqrt(2*energy/m):Math.abs(vInput);
-  return {valid:true,v,kineticEnergy:vInput==null?energy:0.5*m*v*v,radius:m*v/(qm*Math.abs(B)),qmRatio:qm/m,massToCharge:m/qm,detectorOffset:2*m*v/(qm*Math.abs(B))};
-}
-
-export function selectorPasses(v,E,B,tolerance=0.025) {
-  if (!(B>0)) return false;
-  const target=Math.abs(E/B);
-  return target===0 ? Math.abs(v)<1e-12 : Math.abs(v-target)/target<=tolerance;
-}
-
-/** Exact trajectory in an ideal uniform crossed-field velocity selector (E along +y, B along +z). */
-export function selectorTrajectory({m,q,v,E,B,length=0.12,gap=0.06,samples=240}) {
-  m=Math.max(Math.abs(Number(m))||0,1e-40);q=Number(q)||0;v=Math.max(0,Number(v)||0);E=Number(E)||0;B=Number(B)||0;
-  const omega=q*B/m,drift=B!==0?E/B:0;
-  const at=(t)=>{
-    if(Math.abs(omega)<1e-18)return {x:v*t,y:.5*q*E/m*t*t};
-    const u=v-drift;
-    return {x:drift*t+u*Math.sin(omega*t)/omega,y:-u*(1-Math.cos(omega*t))/omega};
-  };
-  const characteristicSpeed=Math.max(v,Math.abs(drift),Math.sqrt(Math.abs(q*E*length/m)),1e-6);
-  if(v<1e-15&&Math.abs(q*E)<1e-30)return {points:[{x:0,y:0}],time:0,reachedExit:false,hitPlate:false,exitX:0,exitY:0,driftVelocity:drift,omega};
-  const tMax=10*length/characteristicSpeed,N=Math.max(80,samples);
-  let tEnd=tMax,reachedExit=false,hitPlate=false,prevT=0,prev=at(0);
-  for(let i=1;i<=N;i++){
-    const t=tMax*i/N,p=at(t),wallReached=Math.abs(p.y)>=gap/2,exitReached=p.x>=length;
-    if(wallReached||exitReached){
-      let wallTime=Infinity,exitTime=Infinity;
-      if(wallReached){let lo=prevT,hi=t;for(let k=0;k<45;k++){const mid=(lo+hi)/2;if(Math.abs(at(mid).y)>=gap/2)hi=mid;else lo=mid;}wallTime=hi;}
-      if(exitReached){let lo=prevT,hi=t;for(let k=0;k<45;k++){const mid=(lo+hi)/2;if(at(mid).x>=length)hi=mid;else lo=mid;}exitTime=hi;}
-      if(wallTime<=exitTime){tEnd=wallTime;hitPlate=true;}else{tEnd=exitTime;reachedExit=true;}
-      break;
-    }
-    prevT=t;prev=p;
-  }
-  const points=Array.from({length:Math.max(2,Math.floor(N*(tEnd/tMax))+1)},(_,i)=>at(tEnd*i/(Math.max(2,Math.floor(N*(tEnd/tMax))))));
-  const end=at(tEnd);
-  return {points,time:tEnd,reachedExit,hitPlate,exitX:end.x,exitY:end.y,driftVelocity:drift,omega};
-}
-
-/** Non-relativistic/relativistic half-turn cyclotron model with gap kicks. */
-export function simulateCyclotron({m,q,B,U,rfFrequency,phaseDeg=90,boxRadius=0.12,initialSpeed=1e4,relativistic=false,maxCrossings=80}) {
-  m=Math.max(Math.abs(m)||0,1e-40); q=Number(q)||0; B=Number(B)||0; U=Math.abs(Number(U)||0);
-  const qAbs=Math.abs(q), BAbs=Math.abs(B), Rmax=boxRadius/2;
-  if (!qAbs || !BAbs) return {arcs:[],crossings:[],stopped:'无电荷或无磁场，不能形成回旋轨道',maxRadius:Rmax};
-  let K=0.5*m*initialSpeed*initialSpeed, t=0;
-  const arcs=[],crossings=[];
-  const omegaSign=Math.sign(q*B);
-  let p={x:0,y:0},v={x:initialSpeed,y:0};
-  let stopped='达到演示步数上限';
-  for(let n=0;n<maxCrossings;n++) {
-    const gamma=relativistic?1+K/(m*CONSTANTS.c**2):1;
-    const omega=q*B/(gamma*m);
-    const speed=relativistic?CONSTANTS.c*Math.sqrt(1-1/(gamma*gamma)):Math.sqrt(2*K/m);
-    if (!Number.isFinite(speed) || speed<1e-4) { stopped='粒子动能耗尽'; break; }
-    const radius=speed/Math.abs(omega);
-    const halfPeriod=Math.PI/Math.abs(omega);
-    const seg={x:p.x,y:p.y,vx:v.x,vy:v.y,omega,startTime:t,duration:halfPeriod,B};
-    const center={x:p.x+v.y/omega,y:p.y-v.x/omega};
-    const wallHits=circleCircleIntersections(center,radius,{x:0,y:0},boxRadius)
-      .map(point=>({point,time:timeForArcPoint(seg,point)}))
-      .filter(hit=>hit.time>1e-10&&hit.time<halfPeriod-1e-10)
-      .filter(hit=>{const at=stateOnSegment(seg,hit.time);return hit.point.x*at.vx+hit.point.y*at.vy>0;})
-      .sort((a,b)=>a.time-b.time);
-    const exitHit=wallHits[0]||null;
-    const arcDuration=exitHit?exitHit.time:halfPeriod;
-    seg.duration=arcDuration;
-    arcs.push({...seg,radius,kineticEnergy:K,turn:n,exit:!!exitHit});
-    const end=stateOnSegment(seg,arcDuration);
-    p={x:end.x,y:end.y}; v={x:end.vx,y:end.vy}; t+=arcDuration;
-    if (exitHit) { stopped='粒子到达 D 形盒边缘并被引出'; break; }
-    const phase=(Number(phaseDeg)||0)*Math.PI/180;
-    const voltage=U*Math.sin(TAU*(Number(rfFrequency)||0)*t+phase);
-    const orientation=(n%2===0)?1:-1;
-    const deltaK=q*voltage*orientation;
-    K=Math.max(0,K+deltaK);
-    crossings.push({time:t,voltage,deltaK,kineticEnergy:K,radius:speed/Math.abs(omega),frequency:Math.abs(omega)/TAU});
-    if (K<=1e-30) { stopped='电场在狭缝处使粒子减速至停止'; break; }
-    // Numerical symmetry: the ideal orbit returns to the gap. Keep the exact computed velocity.
-    if (n===maxCrossings-1) stopped='达到演示步数上限';
-  }
-  const gammaEnd=relativistic?1+K/(m*CONSTANTS.c**2):1;
-  const vmax=relativistic?CONSTANTS.c*Math.sqrt(1-1/(gammaEnd*gammaEnd)):Math.sqrt(2*K/m);
-  const kMax=relativistic?(Math.sqrt(1+(qAbs*BAbs*Rmax/(m*CONSTANTS.c))**2)-1)*m*CONSTANTS.c**2:(qAbs*qAbs*BAbs*BAbs*Rmax*Rmax)/(2*m);
-  return {arcs,crossings,stopped,maxRadius:Rmax,finalTime:t,finalK:K,finalSpeed:vmax,cyclotronFrequency:qAbs*BAbs/(TAU*m),idealFrequency:qAbs*BAbs/(TAU*m),maxKineticEnergy:kMax};
-}
-
-export function formatSI(value, unit='', digits=3) {
-  if (!Number.isFinite(value)) return '—';
-  if (value===0) return `0${unit?` ${unit}`:''}`;
-  const abs=Math.abs(value), exp=Math.floor(Math.log10(abs)/3)*3;
-  const prefixes={'-12':'p','-9':'n','-6':'μ','-3':'m','0':'','3':'k','6':'M','9':'G'};
-  if (exp>=-12 && exp<=9) return `${(value/10**exp).toPrecision(digits)} ${prefixes[exp]}${unit}`.trim();
-  return `${value.toExponential(digits-1)}${unit?` ${unit}`:''}`;
 }
 
 const ORBIT_STUDY_FACTORS = [0.25, 0.4, 0.55, 0.7, 0.85, 1, 1.15, 1.3, 1.5, 1.75, 2];
