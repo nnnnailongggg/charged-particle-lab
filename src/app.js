@@ -483,12 +483,7 @@ function bindBeam(){
     $('beamPreset').value='diverge';$('beamAutoB').checked=true;$('beamSpeedSpread').value=0;
     syncBeamMode();launchBeam();
   });
-  $('beamDivergePreset').addEventListener('click',()=>{
-    $('beamPreset').value='diverge';$('beamAutoB').checked=true;$('beamSpeedSpread').value=0;
-    syncBeamMode();launchBeam();
-    if(state.beamMode==='diverge'&&state.beamTrajectories.length){state.beamRunning=true;updateBeamTransport();requestAnimationFrame(animateBeam);}
-  });
-  $('beamLaunch').addEventListener('click',launchBeam);$('applyBeamPreset').addEventListener('click',launchBeam);
+  $('beamLaunch').addEventListener('click',launchBeam);
   $('beamPlay').addEventListener('click',()=>{if(!state.beamTrajectories.length)launchBeam();if(state.beamTime>=state.beamDuration)state.beamTime=0;state.beamRunning=!state.beamRunning;updateBeamTransport();if(state.beamRunning)requestAnimationFrame(animateBeam);});
   $('beamStep').addEventListener('click',()=>{state.beamRunning=false;state.beamTime=Math.min(state.beamDuration,state.beamTime+state.beamDuration/100);updateBeamTransport();drawBeam();});
   $('beamResetTime').addEventListener('click',()=>{state.beamRunning=false;state.beamTime=0;updateBeamTransport();drawBeam();});
