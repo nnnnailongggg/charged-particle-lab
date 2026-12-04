@@ -122,7 +122,7 @@ function updateMetrics(){
 function drawOrbitStudy(){
   const panel=$('orbitStudyPanel'),canvas=$('orbitStudyChart');if(!panel?.open||!canvas)return;
   const p=getSelectedParticle();if(!p){$('orbitStudyBase').textContent='请先添加粒子';$('orbitStudyConclusion').textContent='当前没有选中粒子。';return;}
-  const localB=Math.abs(fieldAt({x:p.x,y:p.y},state.fields)),selectedField=getSelectedField(),B=localB||(selectedField?.enabled?Math.abs(fieldBz(selectedField)):0),kind=$('orbitStudyType').value;
+  const B=Math.abs(fieldAt({x:p.x,y:p.y},state.fields)),kind=$('orbitStudyType').value;
   let series;
   try{series=orbitStudySeries({kind,m:p.m,q:p.q,v:p.v,B});}
   catch(err){$('orbitStudyBase').textContent=p.label+' · B='+expFmt(B)+' T';$('orbitStudyConclusion').textContent=err.message;const {ctx,w,h}=canvasCtx(canvas);ctx.clearRect(0,0,w,h);return;}
