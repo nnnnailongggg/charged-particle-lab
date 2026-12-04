@@ -119,6 +119,41 @@
               <div id="orbitStudyConclusion" class="orbit-study-conclusion">选择粒子和磁场后，即可探究变量关系。</div>
             </div>
           </details>
+
+          <div class="v12-analysis-grid">
+            <section class="v12-panel">
+              <div class="v12-panel-head"><div><span class="v12-kicker">V1.2 / FIELD SUPERPOSITION</span><b>复杂磁场 · 合磁场分析</b><small>读取当前选中粒子初始位置处，各磁场区域的有符号贡献</small></div><span class="v12-chip">B 合成</span></div>
+              <div id="v12SuperpositionList" class="v12-field-list"><div class="v12-muted">正在读取磁场区域…</div></div>
+              <div class="v12-total-row"><span>当前位置合磁场</span><strong id="v12SuperpositionTotal">—</strong><b id="v12SuperpositionDirection">—</b></div>
+              <p class="v12-footnote">约定：B ⊙ 为正，B ⊗ 为负。重叠区域按磁感应强度的矢量方向代数叠加；相反方向的磁场可以部分或完全抵消。</p>
+            </section>
+
+            <section class="v12-panel">
+              <div class="v12-panel-head"><div><span class="v12-kicker">V1.2 / TRAJECTORY EVENTS</span><b>轨迹分段 · 边界事件分析</b><small>基于解析轨迹，逐段读取磁场、曲率半径和转向角</small></div><span class="v12-chip">精确分段</span></div>
+              <p id="v12TrajectorySummary" class="v12-summary">当前粒子轨迹分析中…</p>
+              <div id="v12TrajectoryEvents" class="v12-event-list"><div class="v12-muted">尚未生成轨迹。</div></div>
+              <p class="v12-footnote">“与边界切线夹角”用于判断入射方向：接近 0° 表示近似相切，接近 90° 表示近似沿法线穿过边界。</p>
+            </section>
+
+            <section class="v12-panel v12-critical-panel">
+              <div class="v12-panel-head"><div><span class="v12-kicker">V1.2 / CRITICAL TRAJECTORY</span><b>圆形磁场 · 临界轨迹探究</b><small>只改变碰撞参数 b，观察未进入、临界相切与穿入磁场三种情况</small></div><span class="v12-chip">边界临界</span></div>
+              <div class="v12-critical-controls">
+                <label for="criticalImpactRatio">碰撞参数 b / R</label>
+                <input id="criticalImpactRatio" type="range" min="-1.2" max="1.2" step="0.01" value="1">
+                <output id="criticalImpactOut">+1.00 R</output>
+                <button class="btn btn-quiet" id="criticalReset" type="button">重置 b = R</button>
+                <button class="btn btn-outline" id="criticalLoadPreset" type="button">加载临界预设</button>
+              </div>
+              <div class="v12-critical-layout">
+                <div class="v12-critical-canvas"><canvas id="criticalCanvas" aria-label="圆形磁场边界临界轨迹分析图"></canvas></div>
+                <div class="v12-critical-info">
+                  <div id="criticalStatus" class="v12-critical-status">请选择圆形磁场区域和粒子。</div>
+                  <div id="criticalMetrics" class="metric-grid two-col"></div>
+                  <p id="criticalFormula" class="v12-footnote">|b| &gt; R：未进入；|b| = R：临界相切；|b| &lt; R：穿入磁场。</p>
+                </div>
+              </div>
+            </section>
+          </div>
         </div>
 
         <div class="magnet-mode" id="magnet-helix">
@@ -154,7 +189,7 @@
     <footer class="footer"><div><b>PHYSICS LAB</b><span>带电粒子运动实验室</span></div><p>教学仿真模型 · 结果用于高中物理原理探究，不替代精密实验仪器。</p><span>教材依据：人教版（2019）选择性必修第二册 第一章</span></footer>
   </div>
 
-  <dialog id="helpDialog" class="help-dialog"><div class="dialog-head"><div><div class="eyebrow">QUICK GUIDE</div><h3>实验室使用说明</h3></div><button class="icon-btn" id="closeHelp">×</button></div><div class="help-content"><h4>二维磁场实验</h4><ul><li>添加磁场区域，设置磁感应强度、方向、位置和形状；多个区域的磁场按矢量方向叠加。</li><li>添加电子、质子或 α 粒子，修改初始位置、质量、电荷量、速率和方向。</li><li>拖动粒子改变位置；拖动速度箭头改变初速度；滚轮缩放，拖动画布空白处平移。</li><li>播放、暂停、单步运行。动画播放倍率只改变演示快慢，不改变物理计算。</li></ul><h4>质谱仪</h4><ul><li>基础模型：粒子由静止经电压 U 加速，垂直进入磁场；可比较同位素的轨道半径和探测位置。</li><li>速度选择器：只有满足 v = E/B₁ 的粒子能沿直线通过；之后由 B₂ 按质荷比分离。</li></ul><h4>回旋加速器</h4><ul><li>理想同步频率 f₀ = |q|B/(2πm)。可点击“设为理想同步频率”，再将频率改动观察失同步。</li><li>D 形盒外半径 Rᴅ 对应最大半圆轨道半径 Rᴅ/2；相对论开关为拓展模型。</li></ul><p class="help-footnote">符号约定：二维画布 x 向右、y 向上；B ⊙ 表示出屏（+z），B ⊗ 表示入屏（−z）。</p></div></dialog>
+  <dialog id="helpDialog" class="help-dialog"><div class="dialog-head"><div><div class="eyebrow">QUICK GUIDE</div><h3>实验室使用说明</h3></div><button class="icon-btn" id="closeHelp">×</button></div><div class="help-content"><h4>二维磁场实验</h4><ul><li>添加磁场区域，设置磁感应强度、方向、位置和形状；多个区域的磁场按矢量方向叠加。</li><li>添加电子、质子或 α 粒子，修改初始位置、质量、电荷量、速率和方向。</li><li>拖动粒子改变位置；拖动速度箭头改变初速度；滚轮缩放，拖动画布空白处平移。</li><li>播放、暂停、单步运行。动画播放倍率只改变演示快慢，不改变物理计算。</li></ul><h4>V1.2：复杂磁场与临界轨迹</h4><ul><li>合磁场分析显示当前粒子初始位置处，各磁场区域的有符号贡献及叠加结果。</li><li>轨迹分段分析列出每一段的磁场、轨道半径、转角和边界事件。</li><li>圆形磁场临界探究通过调节 b/R，比较未进入、临界相切和穿入三种情况；此探究使用独立单圆形磁场模型，不修改主实验配置。</li></ul><h4>质谱仪</h4><ul><li>基础模型：粒子由静止经电压 U 加速，垂直进入磁场；可比较同位素的轨道半径和探测位置。</li><li>速度选择器：只有满足 v = E/B₁ 的粒子能沿直线通过；之后由 B₂ 按质荷比分离。</li></ul><h4>回旋加速器</h4><ul><li>理想同步频率 f₀ = |q|B/(2πm)。可点击“设为理想同步频率”，再将频率改动观察失同步。</li><li>D 形盒外半径 Rᴅ 对应最大半圆轨道半径 Rᴅ/2；相对论开关为拓展模型。</li></ul><p class="help-footnote">符号约定：二维画布 x 向右、y 向上；B ⊙ 表示出屏（+z），B ⊗ 表示入屏（−z）。</p></div></dialog>
   <input type="file" id="configFile" accept="application/json" hidden />
   <script type="module" src="./src/app.js"></script>
 </body>

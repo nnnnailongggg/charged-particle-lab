@@ -3,6 +3,7 @@ import {
   simulateParticle, stateAt, orbitMetrics, helixMetrics,
   massSpectrometerIon, selectorPasses, selectorTrajectory, simulateCyclotron, formatSI, orbitStudySeries, circularMagneticFocus, circularMagneticDivergence,
 } from './physics.js';
+import { bindV12 } from './v12.js';
 
 const $ = (id) => document.getElementById(id);
 const TAU = Math.PI * 2;
@@ -20,6 +21,7 @@ const state={
   showGrid:true,showVectors:true,showCircle:false,showCenters:true,showEntry:true,showForce:true,showLabels:true,overlay:false,
   beamParticles:[],beamTrajectories:[],beamFields:[],beamTime:0,beamDuration:0,beamRunning:false,beamMode:null,beamSource:null,beamFocusPoint:null,beamReferencePeriod:0,beamFocusValid:false,beamOrbitRadius:0,beamFieldRadius:0,
 };
+let refreshV12=()=>{};
 let planeView={cx:0,cy:0,scale:3100};
 let helixState={B:.05,v:3e5,angle:55,preset:'proton',time:0,playing:false,yaw:-.55,pitch:.55,drag:null};
 let cyState={simulation:null,time:0,playing:false,lastStamp:0};
@@ -108,7 +110,7 @@ function updateDuration(){
 }
 function rebuildTrajectories(keepHistory=false){
   if(keepHistory&&state.overlay&&state.trajectories.length)state.history.push({trajectories:state.trajectories.map(t=>({...t,segments:t.segments.map(s=>({...s}))}))});
-  updateDuration();state.trajectories=state.particles.map(p=>simulateParticle(p,state.fields,state.duration));state.simTime=0;$('timeSlider').value=0;updateMetrics();drawPlane();drawOrbitStudy();
+  updateDuration();state.trajectories=state.particles.map(p=>simulateParticle(p,state.fields,state.duration));state.simTime=0;$('timeSlider').value=0;updateMetrics();drawPlane();drawOrbitStudy();refreshV12();
 }
 function updateMetrics(){
   const p=getSelectedParticle();if(!p){$('selectedInfo').innerHTML='<div><b>未添加粒子</b><small>请先添加粒子</small></div>';return;}
@@ -145,7 +147,7 @@ function drawOrbitStudy(){
 function renderFieldList(){
   $('fieldCount').textContent=`${state.fields.length} 个区域`;
   $('fieldList').innerHTML=state.fields.map(f=>`<button class="field-row ${f.id===state.selectedField?'active':''}" data-field-id="${f.id}"><i class="field-color" style="background:${f.direction==='out'?'#59d8c5':'#ff8996'}"></i><span>${f.name}</span><small>${f.B.toFixed(3)} T</small></button>`).join('');
-  $('fieldList').querySelectorAll('[data-field-id]').forEach(b=>b.addEventListener('click',()=>{state.selectedField=b.dataset.fieldId;renderFieldList();renderFieldEditor();drawPlane();drawOrbitStudy();}));renderFieldEditor();
+  $('fieldList').querySelectorAll('[data-field-id]').forEach(b=>b.addEventListener('click',()=>{state.selectedField=b.dataset.fieldId;renderFieldList();renderFieldEditor();drawPlane();drawOrbitStudy();refreshV12();}));renderFieldEditor();
 }
 function editorInput(label,key,value,unit='',step='0.001',wide=false){return `<div class="editor-field ${wide?'wide':''}"><label>${label}</label><input type="number" data-field-key="${key}" value="${Number(value).toPrecision(5)}" step="${step}"><span class="editor-unit">${unit}</span></div>`;}
 function renderFieldEditor(){
@@ -168,7 +170,7 @@ function renderFieldEditor(){
 function renderParticleList(){
   $('particleCount').textContent=`${state.particles.length} 个粒子`;
   $('particleList').innerHTML=state.particles.map(p=>`<button class="particle-row ${p.id===state.selectedParticle?'active':''}" data-particle-id="${p.id}"><i class="particle-color" style="background:${p.color}"></i><span>${p.label}</span><small>${p.q<0?'−':p.q>0?'+':'0'}</small></button>`).join('');
-  $('particleList').querySelectorAll('[data-particle-id]').forEach(b=>b.addEventListener('click',()=>{state.selectedParticle=b.dataset.particleId;renderParticleList();renderParticleEditor();updateMetrics();drawPlane();drawOrbitStudy();}));renderParticleEditor();
+  $('particleList').querySelectorAll('[data-particle-id]').forEach(b=>b.addEventListener('click',()=>{state.selectedParticle=b.dataset.particleId;renderParticleList();renderParticleEditor();updateMetrics();drawPlane();drawOrbitStudy();refreshV12();}));renderParticleEditor();
 }
 function renderParticleEditor(){
   const p=getSelectedParticle(),box=$('particleEditor');if(!p){box.innerHTML='';return;}
@@ -572,9 +574,10 @@ function bindGlobal(){
   $('helpBtn').addEventListener('click',()=>$('helpDialog').showModal());$('closeHelp').addEventListener('click',()=>$('helpDialog').close());
   window.addEventListener('resize',resizeAll);
 }
-function resizeAll(){drawPlane();drawOrbitStudy();drawHelix();drawBeam();renderMassBasic();renderMassSelector();renderCyclotron();}
+function resizeAll(){drawPlane();drawOrbitStudy();drawHelix();drawBeam();renderMassBasic();renderMassSelector();renderCyclotron();refreshV12();}
 function init(){
   renderFieldList();renderParticleList();rebuildTrajectories();bindPlaneControls();bindHelix();bindBeam();bindMass();bindCyclotron();bindPersistence();bindGlobal();
+  refreshV12=bindV12({getState:()=>state,getSelectedParticle,getSelectedField,loadMagnetPreset});
   loadMagnetPreset('rectangle');syncHelix();launchBeam();renderMassBasic();renderMassSelector();recomputeCyclotron();
   try{const saved=localStorage.getItem('charged-particle-lab-config');if(saved)applyConfig(JSON.parse(saved));}catch{}
 }
