@@ -340,7 +340,7 @@ function launchBeam(){
     state.beamFocusValid=ideal.matches&&speedSpread===0;
     state.beamDuration=ideal.period*.55;
     $('beamFocusInfo').textContent='r = '+expFmt(ideal.orbitRadius)+' m；R = '+expFmt(R)+' m；r/R = '+ideal.ratio.toFixed(5)+(state.beamFocusValid?'。理想平行出射条件满足。':'。条件存在偏差，观察出射角变化。');
-    $('beamReadout').textContent='磁发散：边界点源 S → 方向不同的圆弧 → 平行出射';
+    $('beamReadout').textContent='磁发散 · 边界点源 S → 平行出射';
   }else if(kind==='focus'){
     const halfWidth=Math.min(spread,.85*R);
     state.beamParticles=Array.from({length:count},(_,i)=>{
@@ -358,7 +358,7 @@ function launchBeam(){
     state.beamFocusValid=ideal.matches&&angleSpread===0&&speedSpread===0;
     state.beamDuration=ideal.period*.55;
     $('beamFocusInfo').textContent='r = '+expFmt(ideal.orbitRadius)+' m；R = '+expFmt(R)+' m；r/R = '+ideal.ratio.toFixed(5)+(state.beamFocusValid?'。理想磁聚焦条件满足。':'。条件存在偏差，观察聚焦点展宽。');
-    $('beamReadout').textContent=state.beamFocusValid?'磁聚焦：同种粒子、同速率、平行入射，r = R；所有轨迹在圆形磁场边界上的 F 点汇聚。':'当前参数偏离理想磁聚焦条件；金色 F 点表示 r = R 时的理论聚焦位置。';
+    $('beamReadout').textContent=state.beamFocusValid?'磁聚焦 · r/R = 1 · 轨迹汇聚于 F 点':'磁聚焦 · 条件偏离 · 金色 F 点为理论焦点';
   }else{
     const entryX=center.x-R-.025;
     state.beamSource={x:entryX,y:center.y};
@@ -409,14 +409,16 @@ function drawBeam(){const c=$('beamCanvas');if(!c)return;const {ctx,w,h}=canvasC
   intersections.slice(0,24).forEach(p=>{const s=worldToScreen(p,view,w,h);ctx.strokeStyle='#c9852c';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(s.x-5,s.y);ctx.lineTo(s.x+5,s.y);ctx.moveTo(s.x,s.y-5);ctx.lineTo(s.x,s.y+5);ctx.stroke();});
   if(samples.length&&state.beamMode==='diverge'){
     const exited=samples.filter(p=>p.B===0),angles=exited.map(p=>Math.atan2(p.vy,p.vx)*180/Math.PI),maxDeviation=angles.length?Math.max(...angles.map(Math.abs)):null;
-    $('beamReadout').textContent=(state.beamFocusValid?'理想磁发散':'非理想磁发散')+' · r/R='+(state.beamOrbitRadius/state.beamFieldRadius).toFixed(4)+' · 已出射 '+exited.length+'/'+samples.length+' · 相对 +x 最大偏角：'+(maxDeviation===null?'—':maxDeviation.toFixed(2)+'°');
-  }else if(samples.length){const ys=samples.map(p=>p.y),width=(Math.max(...ys)-Math.min(...ys))*100,ratio=state.beamReferencePeriod>0?state.beamTime/state.beamReferencePeriod:0;let note='束流按当前时刻的粒子位置计算';if(state.beamMode==='focus'){const rr=state.beamFieldRadius>0?state.beamOrbitRadius/state.beamFieldRadius:0;note=(state.beamFocusValid?'理想磁聚焦条件满足':'磁聚焦条件有偏差')+' · r/R='+rr.toFixed(4)+' · 焦点位于圆形磁场边界';}else if(state.beamMode==='sameqm')note='一周圆周运动对照：一周期返回出发点（不是磁聚焦）';$('beamReadout').textContent=note+' · 粒子数：'+samples.length+' · 当前束宽：'+width.toFixed(3)+' cm · t/T₀：'+ratio.toFixed(3)+' · 轨迹交点：'+intersections.length;}
+    $('beamReadout').textContent=(state.beamFocusValid?'理想磁发散':'磁发散')+' · 已出射 '+exited.length+'/'+samples.length+' · 最大偏角 '+(maxDeviation===null?'—':maxDeviation.toFixed(1)+'°');
+  }else if(samples.length){const ys=samples.map(p=>p.y),width=(Math.max(...ys)-Math.min(...ys))*100,ratio=state.beamReferencePeriod>0?state.beamTime/state.beamReferencePeriod:0;let note='束流按当前时刻的粒子位置计算';if(state.beamMode==='focus'){const rr=state.beamFieldRadius>0?state.beamOrbitRadius/state.beamFieldRadius:0;note=(state.beamFocusValid?'理想磁聚焦条件满足':'磁聚焦条件有偏差')+' · r/R='+rr.toFixed(4)+' · 焦点位于圆形磁场边界';}else if(state.beamMode==='sameqm')note='一周圆周运动对照：一周期返回出发点（不是磁聚焦）';$('beamReadout').textContent=note+' · '+samples.length+' 个粒子 · 束宽 '+width.toFixed(2)+' cm';}
   updateBeamTransport();
 }
 function bindBeam(){
   ['beamCount','beamSpread','beamAngle','beamSpeedSpread'].forEach(id=>$(id).addEventListener('input',()=>{$('beamCountOut').textContent=$('beamCount').value;$('beamSpreadOut').textContent=$('beamSpread').value+' cm';$('beamAngleOut').textContent='±'+$('beamAngle').value+'°';$('beamSpeedOut').textContent='±'+$('beamSpeedSpread').value+'%';}));
   const syncBeamMode=()=>{
     const diverge=$('beamPreset').value==='diverge';
+    $('beamFocusQuick').classList.toggle('active',$('beamPreset').value==='focus');
+    $('beamDivergeQuick').classList.toggle('active',diverge);
     $('beamAngleLabel').textContent=diverge?'发射角范围（相对指向圆心方向）':'发射角范围';
     $('beamAngle').max=diverge?'80':'30';
     $('beamSpread').disabled=diverge;
