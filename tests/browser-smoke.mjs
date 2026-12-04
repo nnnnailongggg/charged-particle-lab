@@ -33,16 +33,16 @@ page.on('console', message => { if (message.type() === 'error') errors.push(mess
 async function assertCanvasPainted(selector, label) {
   await page.waitForFunction(sel => {
     const c=document.querySelector(sel);
-    return c && c.width>100 && c.height>100;
+    const r=c?.getBoundingClientRect(); return c && r && r.width>100 && r.height>100 && c.width>100 && c.height>100;
   }, selector);
   const stats = await page.$eval(selector, canvas => {
     const ctx=canvas.getContext('2d');
     const {data}=ctx.getImageData(0,0,canvas.width,canvas.height);
     let changed=0;
     for(let i=0;i<data.length;i+=4) {
-      if(data[i]<245 || data[i+1]<245 || data[i+2]<245) changed++;
+      if(data[i+3]>0 && (data[i]<240 || data[i+1]<240 || data[i+2]<240)) changed++;
     }
-    return {width:canvas.width,height:canvas.height,changed};
+    const r=canvas.getBoundingClientRect();return {width:canvas.width,height:canvas.height,cssWidth:r.width,cssHeight:r.height,changed};
   });
   assert.ok(stats.changed>80, label + ' canvas appears blank: ' + JSON.stringify(stats));
 }
