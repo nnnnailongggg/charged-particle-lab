@@ -35,3 +35,46 @@
 @media(max-width:600px){.orbit-study-panel>summary{align-items:flex-start}.study-summary-tag{display:none}.orbit-study-toolbar select{width:100%;min-width:0}.beam-transport{flex-wrap:wrap}.beam-transport .timeline{order:3;flex-basis:100%}}
 
 .focus-condition-readout{margin-top:8px;padding:8px 10px;border:1px solid rgba(89,216,197,.22);border-radius:7px;background:rgba(16,43,50,.42);color:#9edbd5;font:9px 'DM Mono',monospace;line-height:1.65;overflow-wrap:anywhere}
+
+
+/* V1.2 — complex-field superposition and critical-boundary analysis */
+.v12-analysis-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+.v12-panel{min-width:0;padding:15px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(145deg,rgba(15,31,49,.96),rgba(9,20,33,.98));box-shadow:0 10px 28px rgba(0,0,0,.08)}
+.v12-critical-panel{grid-column:1/-1}
+.v12-panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:13px}
+.v12-panel-head>div{display:grid;gap:4px}
+.v12-panel-head b{font-size:12px;color:var(--text)}
+.v12-panel-head small{font-size:9px;line-height:1.6;color:var(--dim)}
+.v12-kicker{font:9px 'DM Mono',monospace;letter-spacing:.1em;color:var(--cyan)}
+.v12-chip{flex-shrink:0;border:1px solid rgba(89,216,197,.22);border-radius:6px;background:rgba(89,216,197,.07);padding:5px 8px;color:var(--cyan);font:9px 'DM Mono',monospace}
+.v12-field-list{display:grid;gap:6px}
+.v12-field-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 10px;border:1px solid rgba(82,111,145,.2);border-radius:8px;background:rgba(255,255,255,.025);color:var(--muted);font-size:10px}
+.v12-field-row b{font:10px 'DM Mono',monospace;color:#d9e8f5;white-space:nowrap}
+.v12-total-row{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin-top:10px;padding:10px;border:1px solid rgba(89,216,197,.22);border-radius:9px;background:rgba(89,216,197,.06);font-size:10px;color:var(--muted)}
+.v12-total-row strong{font:600 15px 'DM Mono',monospace;color:var(--cyan)}
+.v12-total-row b{margin-left:auto;font-size:10px;color:#d4e7f2}
+.v12-footnote{margin:10px 0 0;color:var(--dim);font-size:9px;line-height:1.75}
+.v12-summary{margin:0 0 10px;color:#a9c2d8;font-size:10px;line-height:1.7}
+.v12-event-list{display:grid;gap:6px}
+.v12-event-row{display:grid;grid-template-columns:1fr 1fr 1.35fr;gap:8px;padding:8px 9px;border:1px solid rgba(82,111,145,.2);border-radius:8px;background:rgba(255,255,255,.025)}
+.v12-event-row>div{display:grid;gap:4px;min-width:0}
+.v12-event-row b{font-size:9px;color:#dce8f5}
+.v12-event-row small{font-size:8px;line-height:1.5;color:var(--dim);overflow-wrap:anywhere}
+.v12-muted{padding:10px;color:var(--dim);font-size:9px}
+.v12-critical-controls{display:grid;grid-template-columns:auto minmax(120px,1fr) auto auto auto;align-items:center;gap:10px;margin-bottom:12px}
+.v12-critical-controls label{font-size:10px;color:var(--muted)}
+.v12-critical-controls input{width:100%;accent-color:var(--cyan)}
+.v12-critical-controls output{min-width:55px;text-align:right;color:var(--cyan);font:10px 'DM Mono',monospace}
+.v12-critical-controls .btn{white-space:nowrap}
+.v12-critical-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(260px,.65fr);gap:14px;align-items:stretch}
+.v12-critical-canvas{min-width:0;height:310px;overflow:hidden;border:1px solid rgba(80,111,145,.25);border-radius:9px;background:#081421}
+#criticalCanvas{display:block;width:100%;height:100%}
+.v12-critical-info{display:flex;flex-direction:column;gap:10px}
+.v12-critical-status{display:grid;gap:6px;padding:11px;border:1px solid rgba(89,216,197,.2);border-radius:9px;background:rgba(89,216,197,.06);color:var(--muted);font-size:9px;line-height:1.7}
+.v12-critical-status b{font-size:12px;color:var(--cyan)}
+.v12-critical-status span{color:#b8c9da}
+.v12-critical-info .metric-grid{gap:6px}
+.v12-critical-info .metric-card{padding:8px}
+.v12-critical-info .metric-card strong{font-size:11px}
+@media(max-width:900px){.v12-analysis-grid{grid-template-columns:1fr}.v12-critical-panel{grid-column:auto}.v12-critical-controls{grid-template-columns:auto 1fr auto}.v12-critical-controls .btn{grid-row:2}.v12-critical-layout{grid-template-columns:1fr}.v12-critical-canvas{height:280px}}
+@media(max-width:560px){.v12-panel{padding:12px}.v12-event-row{grid-template-columns:1fr 1fr}.v12-event-row>div:last-child{grid-column:1/-1}.v12-critical-controls{grid-template-columns:1fr auto}.v12-critical-controls label{grid-column:1/-1}.v12-critical-controls input{grid-column:1/-1}.v12-critical-controls output{grid-column:1;grid-row:3;text-align:left}.v12-critical-controls .btn{grid-row:4}.v12-critical-canvas{height:245px}.v12-total-row b{margin-left:0;width:100%}}
