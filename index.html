@@ -1,152 +1,153 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#08111f" />
-  <meta name="description" content="带电粒子在磁场中的交互式物理仿真实验室。自定义磁场区域、粒子参数并观察运动轨迹。" />
-  <title>带电粒子运动实验室 · Charged Particle Lab</title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1220" />
+  <meta name="description" content="高中物理带电粒子运动虚拟实验室：匀强磁场、质谱仪、回旋加速器与三维螺旋运动交互仿真。" />
+  <title>带电粒子运动实验室 · PHYSICS LAB</title>
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
-      <div class="brand-lockup">
-        <div class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="13"/><ellipse cx="18" cy="18" rx="13" ry="5.5" transform="rotate(55 18 18)"/><ellipse cx="18" cy="18" rx="13" ry="5.5" transform="rotate(-55 18 18)"/><circle cx="18" cy="18" r="2.2" class="brand-core"/></svg>
-        </div>
-        <div>
-          <div class="brand-title">带电粒子运动实验室</div>
-          <div class="brand-subtitle">CHARGED PARTICLE LAB <span>·</span> PHYSICS SIMULATION</div>
-        </div>
-      </div>
-      <div class="topbar-right">
-        <span class="version-chip"><i></i> V1.0 · 磁场运动</span>
-        <button class="top-button" id="resetExperiment" title="恢复默认实验">
-          <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><path d="M3 3v5h5"/></svg>
-          <span>恢复默认</span>
-        </button>
+      <a class="brand" href="#top" aria-label="带电粒子运动实验室首页">
+        <span class="brand-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="3.2" fill="currentColor"/><ellipse cx="20" cy="20" rx="15" ry="6.8" fill="none" stroke="currentColor" stroke-width="1.6" transform="rotate(-32 20 20)"/><ellipse cx="20" cy="20" rx="15" ry="6.8" fill="none" stroke="currentColor" stroke-width="1.6" transform="rotate(32 20 20)"/><circle cx="32" cy="11" r="2.2" fill="#5dd6c0"/></svg></span>
+        <span><strong>带电粒子运动实验室</strong><small>CHARGED PARTICLE · PHYSICS LAB</small></span>
+      </a>
+      <div class="top-meta"><span class="live-dot"></span><span>交互仿真 · SI 制单位</span><span class="top-divider"></span><span>人教版 选择性必修第二册</span></div>
+      <div class="top-actions">
+        <button class="icon-btn" id="collapseControlsGlobal" title="折叠 / 展开参数面板" aria-label="折叠参数面板">☷</button><button class="icon-btn" id="fullscreenBtn" title="全屏演示" aria-label="全屏演示">⛶</button>
+        <button class="icon-btn" id="helpBtn" title="使用说明" aria-label="使用说明">?</button>
       </div>
     </header>
 
-    <main class="workspace">
-      <aside class="left-panel panel">
-        <div class="panel-heading">
-          <div><span class="eyebrow">WORKSPACE</span><h2>实验构建</h2></div>
-          <span class="panel-index">01</span>
+    <main id="top">
+      <section class="intro-row">
+        <div>
+          <div class="eyebrow">INTERACTIVE PHYSICS · CHAPTER 01</div>
+          <h1>让看不见的磁场，<span>变成看得见的轨迹。</span></h1>
+          <p>从洛伦兹力出发，亲手搭建磁场、发射粒子，探索质谱仪与回旋加速器的工作原理。</p>
         </div>
-
-        <section class="side-section">
-          <div class="section-title"><span>磁场区域</span><span class="count-pill" id="fieldCount">1</span></div>
-          <div class="tool-grid field-tools">
-            <button class="tool-card" data-tool="rect" title="拖拽绘制矩形磁场"><span class="tool-icon rect-icon"></span><span>矩形</span></button>
-            <button class="tool-card" data-tool="circle" title="拖拽绘制圆形磁场"><span class="tool-icon circle-icon"></span><span>圆形</span></button>
-            <button class="tool-card" data-tool="polygon" title="依次点击顶点，按 Enter 完成"><span class="tool-icon polygon-icon"></span><span>多边形</span></button>
-          </div>
-          <p class="microcopy">选择形状后，在中央画布拖拽绘制；多边形逐点点击，按 Enter 完成。</p>
-        </section>
-
-        <section class="side-section">
-          <div class="section-title"><span>粒子源</span><span class="count-pill" id="particleCount">1</span></div>
-          <div class="preset-list">
-            <button class="preset-row" data-preset="proton"><span class="particle-symbol positive">＋</span><span><b>质子</b><small>+1.602 × 10⁻¹⁹ C</small></span><span class="row-arrow">↗</span></button>
-            <button class="preset-row" data-preset="electron"><span class="particle-symbol negative">−</span><span><b>电子</b><small>−1.602 × 10⁻¹⁹ C</small></span><span class="row-arrow">↗</span></button>
-            <button class="preset-row" data-preset="alpha"><span class="particle-symbol alpha">α</span><span><b>α 粒子</b><small>+3.204 × 10⁻¹⁹ C</small></span><span class="row-arrow">↗</span></button>
-          </div>
-          <button class="secondary-button full-width" data-tool="particle"><span class="plus">＋</span> 在画布中添加粒子</button>
-        </section>
-
-        <section class="side-section preset-section">
-          <div class="section-title"><span>快速实验</span><span class="tiny-label">PRESETS</span></div>
-          <button class="experiment-preset" id="presetSingle"><span class="preset-thumb thumb-single"><i></i></span><span><b>单边界磁场</b><small>观察入射、偏转与出射</small></span><span class="row-arrow">›</span></button>
-          <button class="experiment-preset" id="presetDouble"><span class="preset-thumb thumb-double"><i></i><i></i></span><span><b>双区域磁场</b><small>不同方向的磁场组合</small></span><span class="row-arrow">›</span></button>
-          <button class="experiment-preset" id="presetCircular"><span class="preset-thumb thumb-circle"><i></i></span><span><b>圆形有界磁场</b><small>圆形区域内的轨迹分析</small></span><span class="row-arrow">›</span></button>
-        </section>
-
-        <div class="left-footer">
-          <div class="status-light"></div>
-          <div><b>本地物理引擎</b><small>计算在当前设备运行</small></div>
-          <span class="status-live">LIVE</span>
+        <div class="intro-stats">
+          <div><b>01</b><span>磁场与轨迹</span></div><i></i><div><b>02</b><span>质谱分析</span></div><i></i><div><b>03</b><span>回旋加速</span></div>
         </div>
-      </aside>
-
-      <section class="simulation-column">
-        <div class="canvas-topline">
-          <div class="canvas-title-group">
-            <span class="eyebrow">INTERACTIVE FIELD EDITOR</span>
-            <h1>二维磁场实验台</h1>
-            <p>构建磁场 · 设置粒子 · 观察轨迹</p>
-          </div>
-          <div class="canvas-actions">
-            <button class="icon-button" id="toggleGrid" aria-pressed="true" title="显示或隐藏网格"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg></button>
-            <button class="icon-button" id="fitView" title="适应画布"><svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M3 16v3a2 2 0 0 0 2 2h3"/></svg></button>
-            <button class="icon-button" id="fullscreen" title="全屏演示"><svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M3 16v3a2 2 0 0 0 2 2h3"/></svg></button>
-          </div>
-        </div>
-
-        <div class="canvas-toolbar" role="toolbar" aria-label="画布工具">
-          <div class="toolbar-group">
-            <button class="toolbar-tool active" data-tool="select" title="选择与移动 (V)"><span class="cursor-glyph">↖</span><span>选择</span></button>
-            <button class="toolbar-tool" data-tool="rect" title="矩形磁场 (R)"><span class="mini-shape mini-rect"></span><span>矩形</span></button>
-            <button class="toolbar-tool" data-tool="circle" title="圆形磁场 (C)"><span class="mini-shape mini-circle"></span><span>圆形</span></button>
-            <button class="toolbar-tool" data-tool="polygon" title="多边形磁场 (P)"><span class="mini-shape mini-poly"></span><span>多边形</span></button>
-            <button class="toolbar-tool" data-tool="particle" title="添加粒子 (A)"><span class="mini-particle">＋</span><span>粒子</span></button>
-          </div>
-          <div class="toolbar-divider"></div>
-          <div class="toolbar-group toolbar-right">
-            <span class="tool-hint" id="toolHint">拖动对象以调整位置 · 滚轮缩放画布</span>
-            <button class="toolbar-delete" id="deleteSelected" disabled title="删除选中对象">⌫ <span>删除</span></button>
-          </div>
-        </div>
-
-        <div class="canvas-frame" id="canvasFrame">
-          <canvas id="labCanvas" aria-label="带电粒子磁场运动仿真画布"></canvas>
-          <div class="canvas-legend">
-            <span><i class="legend-dot field-dot"></i>磁场区域</span>
-            <span><i class="legend-line trail-line"></i>运动轨迹</span>
-            <span><i class="legend-dot particle-dot"></i>带电粒子</span>
-          </div>
-          <div class="coordinate-readout" id="coordinateReadout">x: 0.000 m&nbsp;&nbsp; y: 0.000 m</div>
-          <div class="canvas-empty-hint" id="canvasHint"><span class="hint-cross">＋</span><b>从构建磁场开始</b><small>选择左侧形状，在画布中拖拽创建磁场区域</small></div>
-        </div>
-
-        <div class="transport-panel">
-          <div class="transport-main">
-            <button class="transport-button primary" id="playButton"><span class="play-icon">▶</span><span>发射粒子</span></button>
-            <button class="transport-button" id="stepButton" title="单步运行">▸│</button>
-            <button class="transport-button" id="resetButton" title="重置粒子位置与轨迹">↺</button>
-            <div class="transport-divider"></div>
-            <div class="time-display"><small>模拟时间</small><b id="simTime">0.000000 μs</b></div>
-          </div>
-          <div class="speed-control">
-            <label for="speedRange">播放速度</label>
-            <input id="speedRange" type="range" min="0.25" max="4" step="0.25" value="1" />
-            <b id="speedValue">1.00×</b>
-          </div>
-        </div>
-        <div class="canvas-statusbar"><span><i class="status-light"></i><span id="engineStatus">物理引擎就绪</span></span><span id="canvasScale">坐标单位：m · 磁场方向：⊙ 出屏 / ⊗ 入屏</span></div>
       </section>
 
-      <aside class="right-panel panel">
-        <div class="panel-heading inspector-heading">
-          <div><span class="eyebrow">PROPERTIES</span><h2>参数检查器</h2></div>
-          <span class="panel-index">02</span>
-        </div>
-        <div id="inspectorContent" class="inspector-content"></div>
-        <div class="right-bottom">
-          <div class="formula-card">
-            <div class="formula-card-head"><span>核心物理关系</span><span class="formula-tag">SI</span></div>
-            <div class="formula-main">|q|vB = <span>mv²</span>/<span>r</span></div>
-            <div class="formula-result">r = mv / (|q|B)</div>
-            <p>仅适用于速度垂直于匀强磁场的圆周运动情形。</p>
+      <nav class="module-nav" aria-label="实验模块">
+        <button class="module-tab active" data-module="magnet"><span class="tab-index">01</span><span><b>磁场中的运动</b><small>轨迹 · 粒子束 · 螺旋线</small></span></button>
+        <button class="module-tab" data-module="mass"><span class="tab-index">02</span><span><b>质谱仪</b><small>加速 · 速度选择 · 分离</small></span></button>
+        <button class="module-tab" data-module="cyclotron"><span class="tab-index">03</span><span><b>回旋加速器</b><small>同步 · 失同步 · 能量</small></span></button>
+        <div class="nav-spacer"></div>
+        <span class="nav-note"><span class="live-dot"></span> 实时计算</span>
+      </nav>
+
+      <!-- MAGNETIC FIELD LAB -->
+      <section class="module-view active" id="module-magnet">
+        <div class="workspace-head">
+          <div><div class="eyebrow">LAB 01 / LORENTZ FORCE</div><h2>带电粒子在磁场中的运动</h2><p>改变磁场结构与粒子初始条件，观察轨迹如何响应。</p></div>
+          <div class="workspace-head-actions">
+            <button class="btn btn-quiet" id="saveExperiment">保存实验</button>
+            <button class="btn btn-quiet" id="loadExperiment">加载实验</button>
+            <button class="btn btn-quiet" id="exportConfig">导出配置 ↗</button><button class="btn btn-quiet" id="exportTrajectory">导出轨迹 PNG</button>
           </div>
-          <div class="inspector-note"><span class="note-icon">i</span><span>重叠磁场区域按磁感应强度的代数和处理，方向以垂直屏幕向外为正。</span></div>
         </div>
-      </aside>
+        <div class="subnav" role="tablist">
+          <button class="subtab active" data-magnet-mode="plane">二维轨迹实验</button>
+          <button class="subtab" data-magnet-mode="helix">三维螺旋运动</button>
+          <button class="subtab" data-magnet-mode="beam">粒子束与聚焦</button>
+        </div>
+
+        <div class="magnet-mode active" id="magnet-plane">
+          <div class="lab-grid">
+            <aside class="control-panel">
+              <div class="panel-title"><span>实验设置</span><span class="panel-step">01 / 03</span></div>
+              <div class="control-section">
+                <div class="section-heading"><span class="section-icon cyan">⌁</span><b>磁场区域</b><span class="section-count" id="fieldCount">1 个区域</span></div>
+                <div class="field-list" id="fieldList"></div>
+                <div class="add-row"><select id="newFieldShape" aria-label="磁场形状"><option value="plane">无限大匀强磁场</option><option value="halfplane">单直线边界磁场</option><option value="strip">平行双边界磁场</option><option value="rect" selected>矩形磁场</option><option value="circle">圆形磁场</option><option value="triangle">三角形磁场</option><option value="polygon">任意多边形磁场</option></select><button class="btn btn-add" id="addField">＋ 添加</button></div>
+                <div id="fieldEditor" class="editor-card"></div>
+              </div>
+              <div class="control-section">
+                <div class="section-heading"><span class="section-icon amber">＋</span><b>带电粒子</b><span class="section-count" id="particleCount">1 个粒子</span></div>
+                <div class="particle-list" id="particleList"></div>
+                <div class="add-row"><select id="newParticlePreset" aria-label="粒子预设"><option value="proton">质子</option><option value="electron">电子</option><option value="alpha">α 粒子</option><option value="custom">自定义粒子</option></select><button class="btn btn-add" id="addParticle">＋ 添加</button></div>
+                <div id="particleEditor" class="editor-card"></div>
+              </div>
+              <div class="control-section compact-section">
+                <div class="section-heading"><span class="section-icon violet">◈</span><b>教学预设</b></div>
+                <select id="magnetPreset" class="full-select">
+                  <option value="single">单边界磁场</option><option value="double">平行双边界磁场</option><option value="rectangle" selected>矩形磁场</option><option value="circle">圆形磁场</option><option value="critical">临界相切演示</option><option value="shrink">放缩圆：改变速度</option><option value="rotate">旋转圆：改变入射方向</option><option value="translate">平移圆：改变入射位置</option><option value="reverse">正反磁场组合</option><option value="focus">粒子束：平行入射</option><option value="converge">粒子束：圆形磁场聚焦观察</option></select>
+                <button class="btn btn-outline full-btn" id="loadMagnetPreset">加载预设实验</button>
+              </div>
+            </aside>
+
+            <section class="visual-panel">
+              <div class="visual-toolbar">
+                <div class="canvas-title"><span class="canvas-live"></span><b>二维实验画布</b><small>单位：m · B 垂直纸面</small></div>
+                <div class="toolbar-tools"><button class="tool-btn active" id="gridToggle" title="显示网格">▦ 网格</button><button class="tool-btn active" id="vectorToggle" title="显示速度和洛伦兹力">↗ 矢量</button><button class="tool-btn" id="circleToggle" title="辅助圆">◯ 辅助圆</button><button class="tool-btn" id="addModeToggle" title="点击画布添加粒子">＋ 添加粒子</button><button class="tool-btn" id="resetView" title="重置视角">⌖ 视角</button></div>
+              </div>
+              <div class="canvas-wrap" id="planeCanvasWrap"><canvas id="planeCanvas" aria-label="二维带电粒子运动实验画布"></canvas><div class="canvas-overlay top-left"><span class="key-pill">拖动粒子</span><span class="key-pill">拖动速度箭头</span><span class="key-pill">滚轮缩放</span></div><div class="canvas-overlay bottom-left" id="canvasReadout">x：0.00 cm　y：0.00 cm</div><div class="canvas-overlay bottom-right"><span class="field-legend"><i class="dot-symbol"></i> B ⊙ 出屏</span><span class="field-legend"><i class="cross-symbol">×</i> B ⊗ 入屏</span></div></div>
+              <div class="transport-bar">
+                <div class="transport-buttons"><button class="transport-btn primary" id="playBtn">▶</button><button class="transport-btn" id="stepBtn" title="单步运行">▸|</button><button class="transport-btn" id="resetBtn" title="重新发射">↺</button><button class="transport-btn" id="clearTrailsBtn" title="清除轨迹">⌫</button></div>
+                <div class="timeline"><div class="timeline-labels"><span>物理时间</span><strong id="simTimeLabel">0.000 μs</strong></div><input type="range" id="timeSlider" min="0" max="1000" value="0" /><div class="timeline-foot"><span>0</span><span id="durationLabel">演示时长 4.00 μs</span><span id="timeEndLabel">4.00 μs</span></div></div>
+                <div class="speed-control"><label for="playbackSpeed">播放倍率</label><select id="playbackSpeed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></div>
+              </div>
+              <div class="canvas-bottom-row"><span>提示：磁场方向按右手坐标系定义；⊙ 表示垂直纸面向外，⊗ 表示垂直纸面向里。</span><button id="fullscreenCanvas" class="text-action">画布全屏 ↗</button></div>
+            </section>
+
+            <aside class="insight-panel">
+              <div class="panel-title"><span>实时物理量</span><span class="live-badge">LIVE</span></div>
+              <div class="selected-info" id="selectedInfo"><span class="particle-avatar">p⁺</span><div><b>质子</b><small>正电 · 当前选中</small></div></div>
+              <div class="metric-grid">
+                <div class="metric-card"><span>速率 v</span><strong id="metricSpeed">2.00×10⁵</strong><small>m/s</small></div>
+                <div class="metric-card"><span>轨道半径 r</span><strong id="metricRadius">4.18</strong><small>cm</small></div>
+                <div class="metric-card"><span>运动周期 T</span><strong id="metricPeriod">1.31</strong><small>μs</small></div>
+                <div class="metric-card"><span>动能 Eₖ</span><strong id="metricEnergy">3.34×10⁻¹⁷</strong><small>J</small></div>
+              </div>
+              <div class="formula-card"><div class="formula-heading">核心规律 <span>匀强磁场 · v ⟂ B</span></div><div class="formula-main">|q|vB = <span>mv²</span>/<span>r</span></div><div class="formula-result">r = <b>mv</b> / <b>|q|B</b></div><div class="formula-result">T = <b>2πm</b> / <b>|q|B</b></div><p>洛伦兹力始终与速度垂直，只改变速度方向，不改变速率和动能。</p></div>
+              <div class="insight-subtitle">显示辅助量</div>
+              <div class="toggle-list"><label><input type="checkbox" id="showCenters" checked /> <span>圆心与半径</span></label><label><input type="checkbox" id="showEntry" checked /> <span>入射点 / 出射点</span></label><label><input type="checkbox" id="showForce" checked /> <span>洛伦兹力方向</span></label><label><input type="checkbox" id="showLabels" checked /> <span>坐标与数值标签</span></label><label><input type="checkbox" id="overlayTrails" /> <span>保留参数变化前的轨迹</span></label></div>
+              <div class="conservation-note"><span>✓</span><div><b>能量守恒检查</b><small id="energyCheck">纯磁场段：速率恒定，动能不变。</small></div></div>
+            </aside>
+          </div>
+        </div>
+
+        <div class="magnet-mode" id="magnet-helix">
+          <div class="helix-layout">
+            <section class="visual-panel helix-visual"><div class="visual-toolbar"><div class="canvas-title"><span class="canvas-live"></span><b>三维螺旋轨迹</b><small>拖动画布旋转视角</small></div><div class="toolbar-tools"><button class="tool-btn" id="helixPlay">▶ 播放</button><button class="tool-btn" id="helixReset">↺ 重置</button></div></div><div class="canvas-wrap helix-canvas-wrap"><canvas id="helixCanvas" aria-label="三维螺旋运动演示"></canvas><div class="canvas-overlay bottom-left" id="helixTime">t = 0.00 μs</div></div><div class="canvas-bottom-row"><span>平行分速度决定沿磁场方向的匀速前进；垂直分速度决定圆周运动。</span></div></section>
+            <aside class="control-panel helix-controls"><div class="panel-title"><span>螺旋运动参数</span><span class="panel-step">3D MODEL</span></div><div class="control-section"><div class="field-control"><label>磁感应强度 B</label><div class="range-input"><input id="helixB" type="range" min="0.005" max="0.2" step="0.001" value="0.05"><input id="helixBNum" type="number" min="0" step="0.001" value="0.05"><span>T</span></div></div><div class="field-control"><label>初速度 v</label><div class="range-input"><input id="helixV" type="range" min="10000" max="1000000" step="1000" value="300000"><input id="helixVNum" type="number" min="0" step="1000" value="300000"><span>m/s</span></div></div><div class="field-control"><label>速度与磁场夹角 θ</label><div class="range-input"><input id="helixAngle" type="range" min="0" max="90" step="1" value="55"><input id="helixAngleNum" type="number" min="0" max="90" step="1" value="55"><span>°</span></div></div><div class="field-control"><label>粒子</label><select id="helixParticle" class="full-select"><option value="proton">质子</option><option value="electron">电子</option><option value="alpha">α 粒子</option></select></div></div><div class="control-section"><div class="section-heading"><b>分速度与几何量</b></div><div class="metric-grid two-col"><div class="metric-card"><span>平行分速度 v∥</span><strong id="helixVpar">1.72×10⁵</strong><small>m/s</small></div><div class="metric-card"><span>垂直分速度 v⊥</span><strong id="helixVperp">2.46×10⁵</strong><small>m/s</small></div><div class="metric-card"><span>螺旋半径 r</span><strong id="helixRadius">5.14</strong><small>cm</small></div><div class="metric-card"><span>螺距 h</span><strong id="helixPitch">22.5</strong><small>cm</small></div><div class="metric-card"><span>周期 T</span><strong id="helixPeriod">1.31</strong><small>μs</small></div><div class="metric-card"><span>回旋频率 f</span><strong id="helixFreq">0.76</strong><small>MHz</small></div></div></div><div class="formula-card"><div class="formula-heading">运动分解</div><div class="formula-result">r = <b>mv⊥</b> / <b>|q|B</b></div><div class="formula-result">h = v∥T</div><div class="formula-result">T = <b>2πm</b> / <b>|q|B</b></div></div></aside>
+          </div>
+        </div>
+
+        <div class="magnet-mode" id="magnet-beam">
+          <div class="beam-layout"><section class="visual-panel"><div class="visual-toolbar"><div class="canvas-title"><span class="canvas-live"></span><b>粒子束传播与聚焦</b><small>同一磁场中批量发射</small></div><div class="toolbar-tools"><button class="tool-btn" id="beamLaunch">▶ 发射粒子束</button><button class="tool-btn" id="beamClear">⌫ 清除</button></div></div><div class="canvas-wrap"><canvas id="beamCanvas" aria-label="粒子束轨迹演示"></canvas><div class="canvas-overlay bottom-left" id="beamReadout">粒子数：13 · 当前为理想化粒子束模型</div></div></section><aside class="control-panel"><div class="panel-title"><span>粒子束参数</span><span class="panel-step">BEAM</span></div><div class="control-section"><div class="field-control"><label>粒子数量</label><div class="range-input"><input id="beamCount" type="range" min="3" max="41" step="2" value="13"><output id="beamCountOut">13</output></div></div><div class="field-control"><label>发射位置宽度</label><div class="range-input"><input id="beamSpread" type="range" min="0" max="4" step="0.1" value="1.2"><output id="beamSpreadOut">1.2 cm</output></div></div><div class="field-control"><label>发射角范围</label><div class="range-input"><input id="beamAngle" type="range" min="0" max="30" step="1" value="8"><output id="beamAngleOut">±8°</output></div></div><div class="field-control"><label>速度离散范围</label><div class="range-input"><input id="beamSpeedSpread" type="range" min="0" max="30" step="1" value="0"><output id="beamSpeedOut">±0%</output></div></div><div class="field-control"><label>粒子源位置 x（cm）</label><input id="beamSourceX" type="number" value="-7.5" step="0.1"></div><div class="field-control"><label>粒子源中心 y（cm）</label><input id="beamSourceY" type="number" value="0" step="0.1"></div><div class="field-control"><label>粒子质量 m（kg）</label><input id="beamMass" type="number" value="1.67262192369e-27" step="1e-30"></div><div class="field-control"><label>粒子电荷量 q（C）</label><input id="beamCharge" type="number" value="1.602176634e-19" step="1e-20"></div><div class="field-control"><label>聚焦观察预设</label><select id="beamPreset" class="full-select"><option value="parallel">平行粒子束进入圆形磁场</option><option value="samepoint">同一点、不同方向发射</option><option value="samev">同一点、不同速度发射</option><option value="focus">圆形磁场中的轨迹交点</option><option value="sameqm">相同比荷粒子重新汇聚条件</option></select></div><button class="btn btn-outline full-btn" id="applyBeamPreset">应用粒子束预设</button></div><div class="formula-card"><div class="formula-heading">聚焦条件提醒</div><p>磁场不会无条件地使粒子束聚焦。轨迹是否在同一点相交，取决于入射位置、方向、速度、比荷及磁场边界。</p></div></aside></div>
+        </div>
+      </section>
+
+      <!-- MASS SPECTROMETER -->
+      <section class="module-view" id="module-mass">
+        <div class="workspace-head"><div><div class="eyebrow">LAB 02 / MASS ANALYSIS</div><h2>质谱仪</h2><p>利用电场加速、磁场偏转，将不同质荷比的离子分离。</p></div><div class="workspace-head-actions"><span class="chapter-chip">教材第 4 节 · 质谱仪与回旋加速器</span></div></div>
+        <div class="subnav"><button class="subtab active" data-mass-mode="basic">教材基础质谱仪</button><button class="subtab" data-mass-mode="selector">速度选择器质谱仪</button></div>
+        <div class="mass-mode active" id="mass-basic"><div class="mass-grid"><aside class="control-panel"><div class="panel-title"><span>实验参数</span><span class="panel-step">BASIC</span></div><div class="control-section"><div class="field-control"><label>加速电压 U</label><div class="range-input"><input id="massU" type="range" min="100" max="20000" step="100" value="5000"><input id="massUNum" type="number" min="0" step="100" value="5000"><span>V</span></div></div><div class="field-control"><label>偏转磁感应强度 B</label><div class="range-input"><input id="massB" type="range" min="0.005" max="0.5" step="0.005" value="0.08"><input id="massBNum" type="number" min="0" step="0.001" value="0.08"><span>T</span></div></div><div class="field-control"><label>离子电荷态</label><select id="massCharge" class="full-select"><option value="1">+e</option><option value="2">+2e</option><option value="-1">−e</option></select></div><div class="field-control"><label>离子组</label><select id="massSpecies" class="full-select"><option value="neon">氖同位素：²⁰Ne⁺ / ²²Ne⁺</option><option value="carbon">碳同位素：¹²C⁺ / ¹³C⁺</option><option value="custom">自定义单一离子</option></select></div><div id="massCustomFields" class="hidden"><div class="field-control"><label>质量 m（u）</label><input id="massCustomM" type="number" value="20" min="1" step="0.1"></div></div></div><div class="formula-card"><div class="formula-heading">计算关系</div><div class="formula-result">|q|U = ½mv²</div><div class="formula-result">r = <b>1/B</b> √(<b>2mU/|q|</b>)</div><div class="formula-result">|q|/m = <b>2U</b> / <b>B²r²</b></div></div></aside><section class="visual-panel"><div class="visual-toolbar"><div class="canvas-title"><span class="canvas-live"></span><b>质谱仪结构与离子轨迹</b><small>示意图 · 轨迹按计算结果绘制</small></div><div class="toolbar-tools"><button class="tool-btn" id="massPlay">▶ 逐个显示</button><button class="tool-btn" id="massReset">↺ 重置</button></div></div><div class="canvas-wrap mass-canvas-wrap"><canvas id="massCanvas" aria-label="基础质谱仪离子轨迹"></canvas></div><div class="mass-results" id="massResults"></div></section><aside class="insight-panel"><div class="panel-title"><span>探测结果</span><span class="live-badge">ANALYSIS</span></div><div class="metric-grid two-col"><div class="metric-card"><span>离子速度</span><strong id="massSpeed">—</strong><small>m/s</small></div><div class="metric-card"><span>轨道半径</span><strong id="massRadius">—</strong><small>cm</small></div><div class="metric-card"><span>动能</span><strong id="massEnergy">—</strong><small>eV</small></div><div class="metric-card"><span>比荷</span><strong id="massQM">—</strong><small>C/kg</small></div></div><div class="formula-card"><div class="formula-heading">从落点反推质量</div><p>同一加速电压、同一磁场、同一电荷量时，轨道半径越大，离子质量越大。</p></div><div class="spectrum-wrap"><div class="section-heading"><b>简化质谱图</b><span class="section-count">相对丰度</span></div><canvas id="spectrumBasic" class="spectrum-canvas"></canvas></div><div class="toggle-list"><label><input type="checkbox" id="massShowLabels" checked> <span>显示离子标签</span></label><label><input type="checkbox" id="massShowRadii" checked> <span>标注轨道半径</span></label></div></aside></div></div>
+        <div class="mass-mode" id="mass-selector"><div class="mass-grid"><aside class="control-panel"><div class="panel-title"><span>速度选择器参数</span><span class="panel-step">SELECTOR</span></div><div class="control-section"><div class="field-control"><label>电场强度 E</label><div class="range-input"><input id="selectorE" type="range" min="1000" max="100000" step="1000" value="20000"><input id="selectorENum" type="number" min="0" step="1000" value="20000"><span>V/m</span></div></div><div class="field-control"><label>选择器磁场 B₁</label><div class="range-input"><input id="selectorB1" type="range" min="0.005" max="0.5" step="0.005" value="0.1"><input id="selectorB1Num" type="number" min="0" step="0.001" value="0.1"><span>T</span></div></div><div class="field-control"><label>分析器磁场 B₂</label><div class="range-input"><input id="selectorB2" type="range" min="0.005" max="0.5" step="0.005" value="0.08"><input id="selectorB2Num" type="number" min="0" step="0.001" value="0.08"><span>T</span></div></div><div class="field-control"><label>入射速度 v</label><div class="range-input"><input id="selectorV" type="range" min="10000" max="1000000" step="10000" value="200000"><input id="selectorVNum" type="number" min="0" step="1000" value="200000"><span>m/s</span></div></div><div class="field-control"><label>离子组</label><select id="selectorSpecies" class="full-select"><option value="neon">氖同位素：²⁰Ne⁺ / ²²Ne⁺</option><option value="carbon">碳同位素：¹²C⁺ / ¹³C⁺</option><option value="mixed">不同质荷比离子束</option></select></div></div><div class="formula-card"><div class="formula-heading">速度选择条件</div><div class="formula-main">|q|E = |q|vB₁</div><div class="formula-result">v₀ = <b>E/B₁</b></div><div class="formula-result">r = <b>mv</b> / <b>|q|B₂</b></div><p>只有电场力与洛伦兹力平衡的粒子才能沿直线通过选择器。</p></div></aside><section class="visual-panel"><div class="visual-toolbar"><div class="canvas-title"><span class="canvas-live"></span><b>正交电磁场与分离轨迹</b><small>不满足选择条件的粒子偏转</small></div><div class="toolbar-tools"><button class="tool-btn" id="selectorPlay">▶ 演示</button><button class="tool-btn" id="selectorReset">↺ 重置</button></div></div><div class="canvas-wrap mass-canvas-wrap"><canvas id="selectorCanvas" aria-label="带速度选择器的质谱仪轨迹"></canvas></div><div class="mass-results" id="selectorResults"></div></section><aside class="insight-panel"><div class="panel-title"><span>筛选与分析</span><span class="live-badge">LIVE</span></div><div class="metric-card wide-metric"><span>选择器理论速度 v₀ = E / B₁</span><strong id="selectorTarget">2.00×10⁵ m/s</strong><small>当前设定入射速度与理论速度比较</small></div><div class="selector-status" id="selectorStatus"></div><div class="spectrum-wrap"><div class="section-heading"><b>通过粒子的质谱图</b><span class="section-count">m / |q|</span></div><canvas id="spectrumSelector" class="spectrum-canvas"></canvas></div></aside></div></div>
+      </section>
+
+      <!-- CYCLOTRON -->
+      <section class="module-view" id="module-cyclotron">
+        <div class="workspace-head"><div><div class="eyebrow">LAB 03 / CYCLOTRON</div><h2>回旋加速器</h2><p>观察粒子在 D 形盒中回旋、在狭缝处反复加速，以及频率失配如何导致失同步。</p></div><div class="workspace-head-actions"><span class="chapter-chip">同步条件 · 相对论拓展</span></div></div>
+        <div class="cyclotron-grid"><aside class="control-panel"><div class="panel-title"><span>加速器参数</span><span class="panel-step">CYCLOTRON</span></div><div class="control-section"><div class="field-control"><label>粒子种类</label><select id="cyParticle" class="full-select"><option value="proton">质子</option><option value="alpha">α 粒子</option><option value="electron">电子</option></select></div><div class="field-control"><label>磁感应强度 B</label><div class="range-input"><input id="cyB" type="range" min="0.05" max="2" step="0.01" value="0.8"><input id="cyBNum" type="number" min="0" step="0.01" value="0.8"><span>T</span></div></div><div class="field-control"><label>D 形盒外半径 Rᴅ</label><div class="range-input"><input id="cyR" type="range" min="0.04" max="0.3" step="0.005" value="0.16"><input id="cyRNum" type="number" min="0.01" step="0.005" value="0.16"><span>m</span></div></div><div class="field-control"><label>狭缝加速电压 U₀</label><div class="range-input"><input id="cyU" type="range" min="100" max="30000" step="100" value="5000"><input id="cyUNum" type="number" min="0" step="100" value="5000"><span>V</span></div></div><div class="field-control"><label>交流电源频率 f</label><div class="range-input"><input id="cyF" type="range" min="100000" max="60000000000" step="1000000" value="12200000"><input id="cyFNum" type="number" min="0" step="1000000" value="12200000"><span>Hz</span></div></div><div class="field-control"><label>初始相位 φ</label><div class="range-input"><input id="cyPhase" type="range" min="-180" max="180" step="1" value="-90"><input id="cyPhaseNum" type="number" min="-180" max="180" step="1" value="-90"><span>°</span></div></div><div class="field-control"><label>初始速率</label><div class="range-input"><input id="cyV0" type="range" min="1000" max="100000" step="1000" value="10000"><input id="cyV0Num" type="number" min="0" step="1000" value="10000"><span>m/s</span></div></div><label class="relativity-toggle"><input type="checkbox" id="cyRelativity"><span><b>考虑相对论效应</b><small>拓展模型：质量随速度变化</small></span></label></div><div class="control-section"><div class="section-heading"><b>快速同步设置</b></div><button class="btn btn-outline full-btn" id="setSync">设为理想同步频率</button><button class="btn btn-quiet full-btn" id="setMismatch">设为频率失配（+12%）</button></div></aside>
+          <section class="visual-panel cyclotron-visual"><div class="visual-toolbar"><div class="canvas-title"><span class="canvas-live"></span><b>D 形盒内粒子轨迹</b><small>磁场垂直盒面 · 电场集中在狭缝</small></div><div class="toolbar-tools"><button class="tool-btn" id="cyPlay">▶ 播放</button><button class="tool-btn" id="cyStep">▸| 单步</button><button class="tool-btn" id="cyReset">↺ 重新开始</button></div></div><div class="canvas-wrap cy-canvas-wrap"><canvas id="cyclotronCanvas" aria-label="回旋加速器动态模拟"></canvas><div class="canvas-overlay top-left"><span class="key-pill">D₁ / D₂：匀强磁场区</span><span class="key-pill">中间狭缝：交变电场</span></div><div class="canvas-overlay bottom-left" id="cyTime">t = 0.00 μs</div></div><div class="transport-bar compact-transport"><div class="timeline"><div class="timeline-labels"><span>粒子运动进程</span><strong id="cyProgressLabel">0 次过缝</strong></div><input type="range" id="cyProgress" min="0" max="1000" value="0"><div class="timeline-foot"><span>粒子源</span><span id="cyEndLabel">—</span></div></div></div><div class="canvas-bottom-row"><span id="cyStateText">等待发射。先观察频率与回旋周期的关系。</span><span class="拓展-label" id="relativityTag">非相对论模型</span></div></section>
+          <aside class="insight-panel"><div class="panel-title"><span>同步状态与能量</span><span class="live-badge">LIVE</span></div><div class="sync-indicator" id="syncIndicator"><span class="sync-icon">≈</span><div><b>等待计算</b><small>比较交流电源频率与回旋频率</small></div></div><div class="metric-grid two-col"><div class="metric-card"><span>理论回旋频率 f₀</span><strong id="cyTheoryF">—</strong><small>Hz</small></div><div class="metric-card"><span>当前回旋周期 T</span><strong id="cyPeriod">—</strong><small>μs</small></div><div class="metric-card"><span>当前速率</span><strong id="cySpeed">—</strong><small>m/s</small></div><div class="metric-card"><span>当前轨道半径</span><strong id="cyRadius">—</strong><small>cm</small></div><div class="metric-card"><span>当前动能</span><strong id="cyEnergy">—</strong><small>eV</small></div><div class="metric-card"><span>累计加速次数</span><strong id="cyTurns">0</strong><small>次过缝</small></div><div class="metric-card"><span>理想最大速率</span><strong id="cyMaxSpeed">—</strong><small>m/s</small></div><div class="metric-card"><span>理想最大动能</span><strong id="cyMaxEnergy">—</strong><small>eV</small></div></div><div class="formula-card"><div class="formula-heading">同步条件</div><div class="formula-result">f₀ = <b>|q|B</b> / <b>2πm</b></div><div class="formula-result">vₘₐₓ = <b>|q|BRₘₐₓ</b> / <b>m</b></div><div class="formula-result">Eₖₘₐₓ = <b>q²B²Rₘₐₓ²</b> / <b>2m</b></div><p>本模型中 D 形盒外半径为 Rᴅ，几何上最大半圆轨道半径 Rₘₐₓ = Rᴅ / 2。</p></div><div class="chart-card"><div class="section-heading"><b>动能—时间图像</b><span class="section-count">Eₖ / eV</span></div><canvas id="energyChart" class="energy-chart"></canvas></div></aside>
+        </div>
+      </section>
     </main>
-    <footer class="app-footer"><span>CHARGED PARTICLE LAB</span><span>高中物理 · 选择性必修第二册 · 带电粒子在磁场中的运动</span><span>V1.0.0</span></footer>
+
+    <footer class="footer"><div><b>PHYSICS LAB</b><span>带电粒子运动实验室</span></div><p>教学仿真模型 · 结果用于高中物理原理探究，不替代精密实验仪器。</p><span>教材依据：人教版（2019）选择性必修第二册 第一章</span></footer>
   </div>
-  <div class="toast-region" id="toastRegion" aria-live="polite"></div>
+
+  <dialog id="helpDialog" class="help-dialog"><div class="dialog-head"><div><div class="eyebrow">QUICK GUIDE</div><h3>实验室使用说明</h3></div><button class="icon-btn" id="closeHelp">×</button></div><div class="help-content"><h4>二维磁场实验</h4><ul><li>添加磁场区域，设置磁感应强度、方向、位置和形状；多个区域的磁场按矢量方向叠加。</li><li>添加电子、质子或 α 粒子，修改初始位置、质量、电荷量、速率和方向。</li><li>拖动粒子改变位置；拖动速度箭头改变初速度；滚轮缩放，拖动画布空白处平移。</li><li>播放、暂停、单步运行。动画播放倍率只改变演示快慢，不改变物理计算。</li></ul><h4>质谱仪</h4><ul><li>基础模型：粒子由静止经电压 U 加速，垂直进入磁场；可比较同位素的轨道半径和探测位置。</li><li>速度选择器：只有满足 v = E/B₁ 的粒子能沿直线通过；之后由 B₂ 按质荷比分离。</li></ul><h4>回旋加速器</h4><ul><li>理想同步频率 f₀ = |q|B/(2πm)。可点击“设为理想同步频率”，再将频率改动观察失同步。</li><li>D 形盒外半径 Rᴅ 对应最大半圆轨道半径 Rᴅ/2；相对论开关为拓展模型。</li></ul><p class="help-footnote">符号约定：二维画布 x 向右、y 向上；B ⊙ 表示出屏（+z），B ⊗ 表示入屏（−z）。</p></div></dialog>
+  <input type="file" id="configFile" accept="application/json" hidden />
   <script type="module" src="./src/app.js"></script>
 </body>
 </html>
