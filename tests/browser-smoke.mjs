@@ -50,7 +50,8 @@ async function assertCanvasPainted(selector, label) {
 try {
   await page.goto('http://127.0.0.1:4173/', { waitUntil:'networkidle' });
   assert.equal(await page.title(), '带电粒子运动实验室 · PHYSICS LAB');
-  assert.equal(await page.locator('#runtimeError').count(), 0, 'startup should not show runtime error');
+  const startupError = await page.locator('#runtimeError').textContent().catch(() => '');
+  assert.equal(await page.locator('#runtimeError').count(), 0, 'startup should not show runtime error. Message: ' + startupError + ' Console: ' + errors.join(' | '));
   await assertCanvasPainted('#planeCanvas','2D');
 
   await page.locator('[data-magnet-mode="helix"]').click();
