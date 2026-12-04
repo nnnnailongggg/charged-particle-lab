@@ -324,7 +324,7 @@ function drawHelix(){
   const particleState=stateAtTime(now),screen=helixProject(particleState,w,h,scale);
   ctx.save();ctx.fillStyle='#c9852c';ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(screen.x,screen.y,6,0,TAU);ctx.fill();ctx.stroke();ctx.restore();
 
-  const velocityScale=helixState.v>0?.12*maxExtent/helixState.v:0;
+  const velocityScale=helixState.v>0 ? 0.12*maxExtent/helixState.v : 0;
   const parallel=helixProject({x:particleState.x,y:particleState.y,z:particleState.z+particleState.vz*velocityScale},w,h,scale);
   const perpendicular=helixProject({x:particleState.x+particleState.vx*velocityScale,y:particleState.y+particleState.vy*velocityScale,z:particleState.z},w,h,scale);
   if(metrics.vParallel>1e-9){screenArrow(ctx,screen,parallel,'#168d8d',2);ctx.fillStyle='#2b4056';ctx.font='12px Noto Sans SC';ctx.fillText('v∥',parallel.x+6,parallel.y);}
