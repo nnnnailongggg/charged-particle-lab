@@ -162,7 +162,10 @@ function makeCriticalScenario(field, particle, ratio) {
 
 function drawCriticalCanvas(canvas, scenario) {
   if (!canvas || !scenario) return;
-  const rect = canvas.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const rect = canvas.getBoundingClientRect();
+  // Do not create a 1×1 or negative-scale critical diagram while its tab is hidden.
+  if (rect.width < 80 || rect.height < 60) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const w = Math.max(1, Math.round(rect.width * dpr)), h = Math.max(1, Math.round(rect.height * dpr));
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   const ctx = canvas.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0);
