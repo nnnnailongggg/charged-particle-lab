@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   CONSTANTS, makeField, fieldAt, simulateParticle, stateAt, orbitMetrics,
-  helixMetrics, orbitStudySeries, circularMagneticFocus, circularMagneticDivergence,
+  helixMetrics, helixStateAt, orbitStudySeries, circularMagneticFocus, circularMagneticDivergence,
 } from '../src/physics.js';
 
 const close=(a,b,rel=1e-6)=>{const tol=Math.abs(b)<1e-20?1e-12:Math.max(Math.abs(a),Math.abs(b),1e-30)*rel;assert.ok(Math.abs(a-b)<=tol,`${a} not close to ${b}`);};
@@ -168,4 +168,33 @@ test('magnetic divergence with r unequal to R does not artificially force parall
     return Math.atan2(end.vy,end.vx);
   });
   assert.ok(Math.max(...angles)-Math.min(...angles)>.01);
+});
+
+
+test('3D helix follows the Lorentz-force direction for a positive charge in +z field',()=>{
+  const s=helixStateAt({m:1,q:1,B:2,v:3,angleDeg:90,t:0.01});
+  close(s.vx,3*Math.cos(.02),1e-10);
+  close(s.vy,-3*Math.sin(.02),1e-10);
+  assert.ok(s.vy<0,'positive charge must initially accelerate toward -y');
+  close(Math.hypot(s.vx,s.vy),3,1e-10);
+});
+
+test('3D helix reverses handedness for a negative charge',()=>{
+  const s=helixStateAt({m:1,q:-1,B:2,v:3,angleDeg:90,t:0.01});
+  assert.ok(s.vy>0,'negative charge must initially accelerate toward +y');
+  close(Math.hypot(s.vx,s.vy),3,1e-10);
+});
+
+test('3D helix advances uniformly along B and preserves perpendicular speed',()=>{
+  const s=helixStateAt({m:2,q:1,B:.5,v:10,angleDeg:60,t:.2});
+  close(s.z,10*Math.cos(Math.PI/3)*.2,1e-10);
+  close(Math.hypot(s.vx,s.vy),10*Math.sin(Math.PI/3),1e-10);
+  close(s.vz,5,1e-10);
+});
+
+test('neutral particle or zero field gives a straight 3D path',()=>{
+  const s=helixStateAt({m:1,q:0,B:5,v:4,angleDeg:30,t:2});
+  close(s.x,4*Math.sin(Math.PI/6)*2);
+  close(s.y,0);
+  close(s.z,4*Math.cos(Math.PI/6)*2);
 });
