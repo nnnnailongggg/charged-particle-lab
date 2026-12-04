@@ -371,3 +371,24 @@ body{background:var(--bg);color:var(--text);font-size:15px}
   .beam-mode-actions{width:100%;justify-content:flex-start}
   .beam-mode-actions .tool-btn{font-size:12px;padding:8px 10px}
 }
+
+
+/* Secondary labels remain readable; only decorative microcopy is removed. */
+.live-badge,.formula-heading span,.study-summary-tag,.v12-chip{font-size:11px}
+.insight-subtitle,.orbit-study-panel>summary b{font-size:14px}
+.orbit-study-panel>summary small{font-size:12px;color:#71849a}
+.orbit-study-toolbar{font-size:12px}
+.orbit-study-toolbar select{font-size:13px}
+#orbitStudyBase{font-size:11px;line-height:1.5}
+.orbit-study-conclusion{font-size:12px;line-height:1.65}
+.focus-condition-readout{font-size:12px;line-height:1.5}
+.v12-panel-head b{font-size:14px}
+.v12-total-row{font-size:12px}
+.v12-total-row b{font-size:12px}
+.v12-critical-controls output{font-size:12px}
+.v12-critical-status b{font-size:13px}
+@media(max-width:760px){
+  .workspace-head-actions .btn{font-size:12px}
+  .orbit-study-toolbar{flex-wrap:wrap;gap:8px}
+  #orbitStudyBase{width:100%}
+}
