@@ -1,6 +1,6 @@
 {
   "name": "charged-particle-physics-lab",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,4 +8,3 @@
     "serve": "python3 -m http.server 4173"
   }
 }
-
