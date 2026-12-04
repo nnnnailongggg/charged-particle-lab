@@ -34,3 +34,24 @@ test('light theme keeps experiment tabs visible and readable', () => {
   assert.match(css, /\.subtab\{font-size:14px/);
   assert.match(css, /\.field-control label,\.editor-field label\{font-size:12px/);
 });
+
+
+test('3D drawing uses the exact signed helix state for both charge signs',()=>{
+  assert.match(app,/helixStateAt\(\{\.\.\.params,t\}\)/);
+  assert.match(app,/particleState\.vx\*velocityScale/);
+  assert.match(app,/particleState\.vy\*velocityScale/);
+});
+
+test('essential physical values and units are not hidden by the light theme',()=>{
+  assert.match(css,/\.field-row small,\.particle-row small,\.selected-info small,\.metric-card small\{/);
+  assert.match(css,/display:block!important;font-size:11px!important/);
+});
+
+test('beam controls are simplified without duplicate action buttons',()=>{
+  assert.match(html,/<details class="beam-advanced-settings">/);
+  assert.match(html,/id="beamFocusQuick"/);
+  assert.match(html,/id="beamDivergeQuick"/);
+  assert.doesNotMatch(html,/id="applyBeamPreset"/);
+  assert.doesNotMatch(html,/id="beamDivergePreset"/);
+  assert.doesNotMatch(app,/beamDivergePreset|applyBeamPreset/);
+});
