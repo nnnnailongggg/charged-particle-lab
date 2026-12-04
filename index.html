@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f5f7fa" />
   <meta name="description" content="高中物理带电粒子在磁场中运动的交互实验室：二维轨迹、粒子束、磁聚焦与磁发散、三维螺旋运动。" />
   <title>带电粒子运动实验室 · PHYSICS LAB</title>
-  <link rel="stylesheet" href="./styles.css?v=1.2.4" />
+  <link rel="stylesheet" href="./styles.css?v=1.2.5" />
 </head>
 <body>
   <div class="app-shell">
@@ -168,6 +168,6 @@
 
   <dialog id="helpDialog" class="help-dialog"><div class="dialog-head"><div><div class="eyebrow">QUICK GUIDE</div><h3>实验室使用说明</h3></div><button class="icon-btn" id="closeHelp">×</button></div><div class="help-content"><h4>二维磁场实验</h4><ul><li>添加磁场区域，设置磁感应强度、方向、位置和形状；多个区域的磁场按矢量方向叠加。</li><li>添加电子、质子或 α 粒子，修改初始位置、质量、电荷量、速率和方向。</li><li>拖动粒子改变位置；拖动速度箭头改变初速度；滚轮缩放，拖动画布空白处平移。</li><li>播放、暂停、单步运行。动画播放倍率只改变演示快慢，不改变物理计算。</li></ul><h4>V1.2：复杂磁场与临界轨迹</h4><ul><li>合磁场分析显示当前粒子初始位置处，各磁场区域的有符号贡献及叠加结果。</li><li>轨迹分段分析列出每一段的磁场、轨道半径、转角和边界事件。</li><li>圆形磁场临界探究通过调节 b/R，比较未进入、临界相切和穿入三种情况；此探究使用独立单圆形磁场模型，不修改主实验配置。</li></ul><p class="help-footnote">符号约定：二维画布 x 向右、y 向上；B ⊙ 表示出屏（+z），B ⊗ 表示入屏（−z）。</p></div></dialog>
   <input type="file" id="configFile" accept="application/json" hidden />
-  <script type="module" src="./src/app.js?v=1.2.4"></script>
+  <script type="module" src="./src/app.js?v=1.2.5"></script>
 </body>
 </html>
