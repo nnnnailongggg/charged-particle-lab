@@ -281,6 +281,37 @@ export function helixMetrics({m,q,B,v,angleDeg}) {
   return {vParallel:vp,vPerp:vt,radius:qb>0?m*vt/qb:Infinity,period:T,pitch:Number.isFinite(T)?vp*T:Infinity,frequency:Number.isFinite(T)?1/T:0};
 }
 
+/**
+ * Exact 3-D helical state in a uniform magnetic field B = B z-hat.
+ * At t=0 the perpendicular velocity points along +x and the parallel
+ * component points along +z. The signed angular frequency qB/m preserves
+ * the Lorentz-force handedness for both positive and negative charges.
+ */
+export function helixStateAt({m,q,B,v,angleDeg=0,t=0}={}) {
+  const mass=Number(m),charge=Number(q),field=Number(B),speed=Number(v);
+  const angle=Number(angleDeg)*Math.PI/180,time=Number(t);
+  if(!(mass>0)||!Number.isFinite(mass)||!Number.isFinite(charge)||
+     !Number.isFinite(field)||!(speed>=0)||!Number.isFinite(speed)||
+     !Number.isFinite(angle)||!Number.isFinite(time)) {
+    throw new RangeError('螺旋运动参数必须为有限数值，且质量为正');
+  }
+  const vParallel=speed*Math.cos(angle),vPerp=speed*Math.sin(angle);
+  const omega=charge*field/mass;
+  if(Math.abs(omega)<1e-18) {
+    return {x:vPerp*time,y:0,z:vParallel*time,vx:vPerp,vy:0,vz:vParallel,omega,phase:0};
+  }
+  const phase=omega*time,signedRadius=vPerp/omega;
+  return {
+    x:signedRadius*Math.sin(phase),
+    y:signedRadius*(Math.cos(phase)-1),
+    z:vParallel*time,
+    vx:vPerp*Math.cos(phase),
+    vy:-vPerp*Math.sin(phase),
+    vz:vParallel,
+    omega,phase
+  };
+}
+
 const ORBIT_STUDY_FACTORS = [0.25, 0.4, 0.55, 0.7, 0.85, 1, 1.15, 1.3, 1.5, 1.75, 2];
 
 /** Calculate a one-variable-at-a-time relation series for classroom exploration. */
