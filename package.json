@@ -1,9 +1,8 @@
 {
-  "name": "charged-particle-lab",
-  "version": "1.0.0",
-  "private": false,
+  "name": "charged-particle-physics-lab",
+  "version": "0.1.0",
+  "private": true,
   "type": "module",
-  "description": "Interactive high-school physics laboratory for charged particle motion in magnetic fields.",
   "scripts": {
     "test": "node --test",
     "serve": "python3 -m http.server 4173"
