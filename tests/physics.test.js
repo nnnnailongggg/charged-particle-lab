@@ -1,114 +1,121 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  advanceParticle,
-  cyclotronPeriod,
-  cyclotronRadius,
-  createParticle,
-  lorentzForce,
-  magneticFieldAt,
-  moveInUniformField,
-  pointInRegion
+  CONSTANTS, makeField, fieldAt, simulateParticle, stateAt, orbitMetrics,
+  massSpectrometerIon, selectorPasses, selectorTrajectory, simulateCyclotron, helixMetrics,
 } from '../src/physics.js';
 
-const close = (a, b, rel = 1e-8, abs = 1e-12) => assert.ok(Math.abs(a - b) <= Math.max(abs, Math.abs(b) * rel), `${a} != ${b}`);
+const close=(a,b,rel=1e-6)=>{const tol=Math.abs(b)<1e-20?1e-12:Math.max(Math.abs(a),Math.abs(b),1e-30)*rel;assert.ok(Math.abs(a-b)<=tol,`${a} not close to ${b}`);};
 
-test('uniform-field analytic step conserves speed', () => {
-  const v = { x: 3, y: 4 };
-  const result = moveInUniformField({ x: 0, y: 0 }, v, 2, 1, 0.7, 1.23);
-  close(Math.hypot(result.velocity.x, result.velocity.y), 5);
+test('uniform B gives an exact circle with conserved speed and kinetic energy',()=>{
+  const field=makeField('plane',{B:1,direction:'out'});
+  const p={x:0,y:0,vx:1,vy:0,m:1,q:1};
+  const tr=simulateParticle(p,[field],Math.PI*2);
+  assert.equal(tr.segments.length,1);
+  const end=stateAt(tr,Math.PI*2);
+  close(end.x,0,1e-8);close(end.y,0,1e-8);close(end.vx,1,1e-8);close(end.vy,0,1e-8);
+  close(Math.hypot(end.vx,end.vy),1,1e-10);
+  const met=orbitMetrics(p,1);close(met.radius,1);close(met.period,Math.PI*2);
 });
 
-test('zero magnetic field gives straight-line motion', () => {
-  const result = moveInUniformField({ x: 1, y: -2 }, { x: 3, y: 4 }, 2, 1, 0, 0.5);
-  close(result.position.x, 2.5);
-  close(result.position.y, 0);
-  close(result.velocity.x, 3);
-  close(result.velocity.y, 4);
+test('piecewise field boundary is crossed at the exact position with continuous velocity',()=>{
+  const half=makeField('halfplane',{x:0,y:0,angle:-90,B:.5,direction:'out'});
+  const p={x:-1,y:0,vx:1,vy:0,m:1,q:1};
+  const tr=simulateParticle(p,[half],2.5);
+  assert.equal(tr.segments.length,2);
+  close(tr.segments[0].duration,1,1e-8);
+  close(tr.segments[1].x,0,1e-8);
+  close(tr.segments[1].y,0,1e-8);
+  close(tr.segments[1].vx,1,1e-8);
+  close(tr.segments[1].vy,0,1e-8);
+  const after=stateAt(tr,1.1);
+  close(Math.hypot(after.vx,after.vy),1,1e-9);
+  assert.ok(after.omega>0);
 });
 
-test('radius and period follow the textbook relations', () => {
-  const m = 2, q = 3, v = 4, B = 5;
-  close(cyclotronRadius(m, q, v, B), m * v / (q * B));
-  close(cyclotronPeriod(m, q, B), 2 * Math.PI * m / (q * B));
+test('neutral particle is not deflected by a magnetic field',()=>{
+  const f=makeField('circle',{x:0,y:0,r:10,B:4,direction:'out'});
+  const tr=simulateParticle({x:0,y:0,vx:3,vy:4,m:2,q:0},[f],2);
+  const end=stateAt(tr,2);close(end.x,6);close(end.y,8);close(end.vx,3);close(end.vy,4);
 });
 
-test('reversing charge reverses Lorentz force direction', () => {
-  const p = { vx: 2, vy: 0, q: 1 };
-  const a = lorentzForce(p, 1);
-  const b = lorentzForce({ ...p, q: -1 }, 1);
-  assert.equal(a.y, -2);
-  assert.equal(b.y, 2);
+test('mass spectrometer derives speed and radius from energy conservation',()=>{
+  const m=20*CONSTANTS.amu,q=CONSTANTS.e,U=5000,B=.08;
+  const result=massSpectrometerIon({m,q,U,B});
+  close(.5*m*result.v**2,q*U,1e-10);
+  close(result.radius,m*result.v/(q*B),1e-10);
+  close(result.qmRatio,q/m,1e-10);
 });
 
-test('rectangle, circle and polygon hit testing', () => {
-  assert.equal(pointInRegion({ x: 0.5, y: 0.5 }, { type: 'rect', x: 0, y: 0, w: 1, h: 1 }), true);
-  assert.equal(pointInRegion({ x: 2, y: 2 }, { type: 'circle', cx: 0, cy: 0, r: 1 }), false);
-  assert.equal(pointInRegion({ x: 0.2, y: 0.2 }, { type: 'polygon', points: [{x:0,y:0},{x:1,y:0},{x:0,y:1}] }), true);
+test('velocity selector passes only the force-balanced speed',()=>{
+  assert.equal(selectorPasses(2e5,2e4,.1),true);
+  assert.equal(selectorPasses(1.5e5,2e4,.1),false);
 });
 
-test('overlapping magnetic regions superpose algebraically', () => {
-  const regions = [
-    { type: 'rect', x: 0, y: 0, w: 2, h: 2, bz: 0.4 },
-    { type: 'circle', cx: 1, cy: 1, r: 0.5, bz: -0.1 }
-  ];
-  close(magneticFieldAt({ x: 1, y: 1 }, regions), 0.3);
-  close(magneticFieldAt({ x: 0.2, y: 0.2 }, regions), 0.4);
+test('cyclotron at resonance accelerates at every gap crossing',()=>{
+  const m=CONSTANTS.mp,q=CONSTANTS.e,B=.8,U=5000,f=Math.abs(q*B)/(2*Math.PI*m);
+  const sim=simulateCyclotron({m,q,B,U,rfFrequency:f,phaseDeg:-90,boxRadius:.16,initialSpeed:1e4,maxCrossings:12});
+  assert.ok(sim.crossings.length>=3);
+  assert.ok(sim.crossings.every(x=>x.deltaK>0));
+  close(sim.crossings[0].deltaK,q*U,1e-7);
+  assert.ok(sim.arcs.every(a=>a.duration>0));
 });
 
-test('particle advances in a uniform field without changing kinetic energy', () => {
-  const p = createParticle({ m: 2, q: 1, vx: 3, vy: 4, x: 0, y: 0 });
-  const before = p.vx ** 2 + p.vy ** 2;
-  advanceParticle(p, [{ type: 'rect', x: -100, y: -100, w: 200, h: 200, bz: 0.5 }], 0.2);
-  close(p.vx ** 2 + p.vy ** 2, before, 1e-8);
-  assert.ok(p.trail.length > 0);
+test('helix metrics split velocity into parallel and perpendicular components',()=>{
+  const m=helixMetrics({m:2,q:1,B:2,v:10,angleDeg:60});
+  close(m.vParallel,5);close(m.vPerp,Math.sqrt(75));close(m.period,2*Math.PI);
+  close(m.pitch,10*Math.PI);
 });
 
-test('particle travels in a straight line outside all magnetic regions', () => {
-  const p = createParticle({ m: 2, q: 1, vx: 3, vy: 4, x: 4, y: 5 });
-  advanceParticle(p, [{ type: 'rect', x: -1, y: -1, w: 2, h: 2, bz: 1 }], 0.5);
-  close(p.x, 5.5);
-  close(p.y, 7);
+test('reversing the charge reverses the curvature direction',()=>{
+  const field=makeField('plane',{B:.5,direction:'out'});
+  const positive=stateAt(simulateParticle({x:0,y:0,vx:1,vy:0,m:1,q:1},[field],.1),.1);
+  const negative=stateAt(simulateParticle({x:0,y:0,vx:1,vy:0,m:1,q:-1},[field],.1),.1);
+  assert.ok(positive.vy<0);
+  assert.ok(negative.vy>0);
 });
 
-test('exact boundary event: particle enters a uniform magnetic rectangle', () => {
-  const p = createParticle({ m: 1, q: 1, x: -1, y: 0, vx: 1, vy: 0 });
-  advanceParticle(p, [{ type: 'rect', x: 0, y: -1, w: 10, h: 2, bz: 1 }], 2);
-  close(p.x, Math.sin(1), 1e-7);
-  close(p.y, Math.cos(1) - 1, 1e-7);
-  close(Math.hypot(p.vx, p.vy), 1, 1e-8);
+test('circle boundary entry and exit are detected; a tangent trajectory does not spuriously enter',()=>{
+  const circle=makeField('circle',{x:0,y:0,r:.5,B:1,direction:'out'});
+  const crossing=simulateParticle({x:-1,y:0,vx:1,vy:0,m:1,q:0},[circle],2);
+  assert.equal(crossing.segments.length,3);
+  close(crossing.segments[0].duration,.5,1e-8);
+  close(crossing.segments[1].duration,1,1e-8);
+  const tangent=simulateParticle({x:-1,y:.5,vx:1,vy:0,m:1,q:0},[circle],2);
+  assert.equal(tangent.segments.length,1);
 });
 
-test('particle exits a finite magnetic region and continues straight', () => {
-  const p = createParticle({ m: 1, q: 1, x: -1, y: 0, vx: 1, vy: 0 });
-  const field = [{ type: 'rect', x: 0, y: -0.2, w: 1, h: 0.4, bz: 1 }];
-  advanceParticle(p, field, 4);
-  close(Math.hypot(p.vx, p.vy), 1, 1e-8);
-  assert.ok(p.x > 1, 'particle should have exited through the right boundary');
-  assert.ok(p.y < 0, 'particle should have curved downward inside the field');
+test('overlapping magnetic regions add their signed field components',()=>{
+  const a=makeField('plane',{B:.3,direction:'out'});
+  const b=makeField('rect',{x:-1,y:-1,w:2,h:2,B:.1,direction:'in'});
+  const c=makeField('circle',{x:0,y:0,r:.5,B:.2,direction:'out'});
+  close(fieldAt({x:0,y:0},[a,b,c]),.4,1e-10);
 });
 
-test('zero-charge particle is unaffected by magnetic fields', () => {
-  const p = createParticle({ m: 1, q: 0, x: 0, y: 0, vx: 2, vy: -1 });
-  advanceParticle(p, [{ type: 'rect', x: -1, y: -1, w: 2, h: 2, bz: 5 }], 0.5);
-  close(p.x, 1);
-  close(p.y, -0.5);
-  close(p.vx, 2);
-  close(p.vy, -1);
+test('frequency mismatch causes loss of synchronism and can reduce particle energy',()=>{
+  const m=CONSTANTS.mp,q=CONSTANTS.e,B=.8,U=5000,f=q*B/(2*Math.PI*m);
+  const sim=simulateCyclotron({m,q,B,U,rfFrequency:f*1.12,phaseDeg:-90,boxRadius:.16,initialSpeed:1e4,maxCrossings:80});
+  assert.ok(sim.crossings.some(x=>x.deltaK<0));
+  assert.ok(sim.crossings.some(x=>x.deltaK>0));
 });
 
-test('particle enters and exits a circular magnetic region', () => {
-  const p = createParticle({ m: 1, q: 1, x: -2, y: 0, vx: 1, vy: 0 });
-  advanceParticle(p, [{ type: 'circle', cx: 0, cy: 0, r: 1, bz: 1 }], 3);
-  close(p.x, 0, 1e-7, 1e-8);
-  close(p.y, -1.429203673, 1e-7);
-  close(Math.hypot(p.vx, p.vy), 1, 1e-8);
+test('relativistic cyclotron period increases as kinetic energy grows',()=>{
+  const m=CONSTANTS.mp,q=CONSTANTS.e,B=.8,U=5000,f=q*B/(2*Math.PI*m);
+  const sim=simulateCyclotron({m,q,B,U,rfFrequency:f,phaseDeg:-90,boxRadius:1,initialSpeed:1e7,relativistic:true,maxCrossings:8});
+  assert.ok(sim.crossings.length>=3);
+  assert.ok(sim.crossings.at(-1).frequency<sim.crossings[0].frequency);
 });
 
-test('particle crosses a polygon magnetic boundary', () => {
-  const p = createParticle({ m: 1, q: 1, x: -2, y: 0, vx: 1, vy: 0 });
-  const diamond = [{ type: 'polygon', points: [{x:0,y:-1},{x:1,y:0},{x:0,y:1},{x:-1,y:0}], bz: 1 }];
-  advanceParticle(p, diamond, 3);
-  close(p.y, -1.429203673, 1e-7);
-  close(Math.hypot(p.vx, p.vy), 1, 1e-8);
+
+test('matched crossed-field selector speed follows a straight line',()=>{
+  const path=selectorTrajectory({m:1,q:1,v:2,E:2,B:1,length:1,gap:.2});
+  assert.equal(path.reachedExit,true);assert.equal(path.hitPlate,false);
+  assert.ok(path.points.every(p=>Math.abs(p.y)<1e-10));
+  close(path.exitY,0,1e-10);
+});
+
+test('non-matching selector speed follows a curved path and can hit a plate',()=>{
+  const path=selectorTrajectory({m:1,q:1,v:.5,E:1,B:1,length:1,gap:.2});
+  assert.equal(path.hitPlate,true);
+  assert.ok(Math.abs(path.exitY)>=.1-1e-8);
 });
