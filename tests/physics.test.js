@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   CONSTANTS, makeField, fieldAt, simulateParticle, stateAt, orbitMetrics,
-  massSpectrometerIon, selectorPasses, selectorTrajectory, simulateCyclotron, helixMetrics, orbitStudySeries, circularMagneticFocus,
+  massSpectrometerIon, selectorPasses, selectorTrajectory, simulateCyclotron, helixMetrics, orbitStudySeries, circularMagneticFocus, circularMagneticDivergence,
 } from '../src/physics.js';
 
 const close=(a,b,rel=1e-6)=>{const tol=Math.abs(b)<1e-20?1e-12:Math.max(Math.abs(a),Math.abs(b),1e-30)*rel;assert.ok(Math.abs(a-b)<=tol,`${a} not close to ${b}`);};
@@ -189,4 +189,35 @@ test('circular magnetic focusing condition is r equals field radius',()=>{
   const off=circularMagneticFocus({R:.05,m:1,q:2,v:4,B:20,direction:'out'});
   assert.equal(off.matches,false);
   close(off.ratio,2);
+});
+
+
+test('magnetic divergence: boundary point source gives parallel +x exits for either sign of qB',()=>{
+  const R=.055,m=CONSTANTS.mp,v=2e5,center={x:.012,y:-.008};
+  for(const q of [CONSTANTS.e,-CONSTANTS.e])for(const direction of ['out','in']){
+    const B=m*v/(Math.abs(q)*R),field=makeField('circle',{...center,r:R,B,direction});
+    for(const angleOffset of [-70,-30,0,30,70]){
+      const model=circularMagneticDivergence({center,R,m,q,v,B,direction,angleOffset});
+      const a=model.angle*Math.PI/180;
+      close(Math.hypot(model.source.x-center.x,model.source.y-center.y),R);
+      const traj=simulateParticle({...model.source,m,q,vx:v*Math.cos(a),vy:v*Math.sin(a)},[field],model.period*.55);
+      assert.ok(traj.segments.length>=2);
+      const end=stateAt(traj,traj.duration);assert.equal(end.B,0);
+      close(end.vx,v,1e-7);assert.ok(Math.abs(end.vy)<v*1e-7);
+      close(Math.hypot(end.vx,end.vy),v);
+    }
+  }
+});
+test('magnetic divergence with r unequal to R does not artificially force parallel exit',()=>{
+  const R=.055,m=CONSTANTS.mp,q=CONSTANTS.e,v=2e5,B=m*v/(q*R)*.8;
+  const field=makeField('circle',{x:0,y:0,r:R,B,direction:'out'});
+  const angles=[-30,0,30].map(angleOffset=>{
+    const model=circularMagneticDivergence({R,m,q,v,B,angleOffset});
+    assert.equal(model.matches,false);
+    const a=model.angle*Math.PI/180;
+    const traj=simulateParticle({...model.source,m,q,vx:v*Math.cos(a),vy:v*Math.sin(a)},[field],model.period*.55);
+    const end=stateAt(traj,traj.duration);assert.equal(end.B,0);
+    return Math.atan2(end.vy,end.vx);
+  });
+  assert.ok(Math.max(...angles)-Math.min(...angles)>.01);
 });

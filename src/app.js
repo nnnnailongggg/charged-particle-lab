@@ -1,7 +1,7 @@
 import {
   CONSTANTS, PARTICLE_PRESETS, makeField, fieldBz, fieldAt, containsPoint,
   simulateParticle, stateAt, orbitMetrics, helixMetrics,
-  massSpectrometerIon, selectorPasses, selectorTrajectory, simulateCyclotron, formatSI, orbitStudySeries, circularMagneticFocus,
+  massSpectrometerIon, selectorPasses, selectorTrajectory, simulateCyclotron, formatSI, orbitStudySeries, circularMagneticFocus, circularMagneticDivergence,
 } from './physics.js';
 
 const $ = (id) => document.getElementById(id);
@@ -300,26 +300,43 @@ function updateBeamTransport(){
 function launchBeam(){
   const count=Number($('beamCount').value),spread=Math.max(0,Number($('beamSpread').value)/100),angleSpread=Number($('beamAngle').value),speedSpread=Number($('beamSpeedSpread').value)/100,kind=$('beamPreset').value;
   const selectedBase=getSelectedParticle()||createParticle('proton');
-  const base={...selectedBase,m:Math.max(1e-40,Number($('beamMass').value)||selectedBase.m),q:Number($('beamCharge').value)};
+  const base={...selectedBase,m:Math.max(1e-40,Number($('beamMass').value)||selectedBase.m),q:Number($('beamCharge').value),v:Number($('beamV').value)};
   const center={x:Number($('beamSourceX').value)/100,y:Number($('beamSourceY').value)/100};
   const R=Math.max(.005,Number($('beamRadius').value)/100||.055);
   const enabledFields=state.fields.filter(f=>f.enabled),localB=fieldAt(center,state.fields);
   const baseB=Math.max(Math.abs(localB),...enabledFields.map(f=>Math.abs(f.B)),.05);
   const baseDir=localB<0?'in':(localB>0?'out':(enabledFields[0]?.direction||'out'));
   let B=baseB,direction=baseDir;
-  if(kind==='focus'){
+  if(kind==='focus'||kind==='diverge'){
     direction=$('beamDirection').value;
-    if(base.q===0){toast('中性粒子不受洛伦兹力，不能形成磁聚焦', 'error');return;}
+    if(!Number.isFinite(base.q)||base.q===0||!(base.v>0)||!Number.isFinite(base.v)){$('beamReadout').textContent='请设置非零电荷量和有效的正速率。';return;}
     B=$('beamAutoB').checked?base.m*base.v/(Math.abs(base.q)*R):Math.abs(Number($('beamB').value));
-    if(!(B>0)||!Number.isFinite(B)){toast('请设置有效的磁感应强度 B', 'error');return;}
+    if(!(B>0)||!Number.isFinite(B)){$('beamReadout').textContent='请设置有效的磁感应强度 B。';return;}
     $('beamB').value=B.toPrecision(6);
   }
-  state.beamMode=kind;state.beamRunning=false;state.beamTime=0;state.beamFocusPoint=null;state.beamSource=null;
+  if(!(base.v>0)||!Number.isFinite(base.v)){$('beamReadout').textContent='请设置有效的正速率。';return;}
+  state.beamMode=kind;state.beamRunning=false;beamLast=0;state.beamTime=0;state.beamFocusPoint=null;state.beamSource=null;
   state.beamFields=kind==='sameqm'
     ?[makeField('plane',{id:'beam-plane',name:'全空间匀强磁场',B:baseB,direction:baseDir})]
     :[makeField('circle',{id:'beam-circle',name:'圆形有界匀强磁场',x:center.x,y:center.y,r:R,B,direction})];
 
-  if(kind==='focus'){
+  $('beamFormulaTitle').textContent=kind==='diverge'?'磁发散（平行出射）的成立条件':'磁聚焦的成立条件';
+  $('beamFormulaText').textContent=kind==='diverge'?'同种、同速率粒子从圆形有界匀强磁场边界上的同一点 S 向磁场内部沿不同方向发射。当轨道半径 r = mv/(|q|B) 等于磁场半径 R 时，粒子离开磁场后沿平行于 S 点切线的方向运动。改变 B 或速度，可观察出射方向不再平行。':'同种粒子以相同速率平行入射圆形有界匀强磁场，且轨道半径 r = mv/(|q|B) 与磁场区域半径 R 相等。粒子从边界不同位置进入，最终汇聚于边界上的同一点。';
+  if(kind==='diverge'){
+    const ideal=circularMagneticDivergence({center,R,m:base.m,q:base.q,v:base.v,B,direction});
+    state.beamSource=ideal.source;
+    state.beamParticles=Array.from({length:count},(_,i)=>{
+      const u=(i/(count-1)-.5)*2;
+      return createParticle(base.preset,{...ideal.source,v:base.v*(1+u*speedSpread),angle:ideal.angle+u*angleSpread,m:base.m,q:base.q,color:colorSet[i%colorSet.length],label:'发散粒子 '+(i+1)});
+    });
+    state.beamReferencePeriod=ideal.period;
+    state.beamOrbitRadius=ideal.orbitRadius;
+    state.beamFieldRadius=R;
+    state.beamFocusValid=ideal.matches&&speedSpread===0;
+    state.beamDuration=ideal.period*.55;
+    $('beamFocusInfo').textContent='r = '+expFmt(ideal.orbitRadius)+' m；R = '+expFmt(R)+' m；r/R = '+ideal.ratio.toFixed(5)+(state.beamFocusValid?'。理想平行出射条件满足。':'。条件存在偏差，观察出射角变化。');
+    $('beamReadout').textContent='磁发散：边界点源 S → 方向不同的圆弧 → 平行出射';
+  }else if(kind==='focus'){
     const halfWidth=Math.min(spread,.85*R);
     state.beamParticles=Array.from({length:count},(_,i)=>{
       const u=count===1?0:(i/(count-1)-.5)*2;
@@ -368,19 +385,45 @@ function animateBeam(stamp){
   if(state.beamRunning)requestAnimationFrame(animateBeam);else beamLast=0;
 }
 function segmentIntersection(a,b,c,d){const r={x:b.x-a.x,y:b.y-a.y},s={x:d.x-c.x,y:d.y-c.y},den=r.x*s.y-r.y*s.x;if(Math.abs(den)<1e-12)return null;const u=((c.x-a.x)*r.y-(c.y-a.y)*r.x)/den,t=((c.x-a.x)*s.y-(c.y-a.y)*s.x)/den;return t>=0&&t<=1&&u>=0&&u<=1?{x:a.x+t*r.x,y:a.y+t*r.y}:null;}
-function drawBeam(){const c=$('beamCanvas');if(!c)return;const {ctx,w,h}=canvasCtx(c);ctx.fillStyle='#091321';ctx.fillRect(0,0,w,h);drawGrid(ctx,planeView,w,h);(state.beamFields.length?state.beamFields:state.fields).forEach((f,i)=>drawField(ctx,f,planeView,w,h,i));let samples=[];
-  state.beamTrajectories.forEach((tr,i)=>{const p=state.beamParticles[i];drawTrajectory(ctx,tr,state.beamTime,planeView,w,h,p.color,.88,1.6);const st=stateAt(tr,state.beamTime);if(st){const s=worldToScreen(st,planeView,w,h);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(s.x,s.y,3,0,TAU);ctx.fill();samples.push(st);}});
-  if(state.beamSource){const s=worldToScreen(state.beamSource,planeView,w,h);ctx.save();ctx.strokeStyle='#ffcf78';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(s.x,s.y,8,0,TAU);ctx.moveTo(s.x-12,s.y);ctx.lineTo(s.x+12,s.y);ctx.moveTo(s.x,s.y-12);ctx.lineTo(s.x,s.y+12);ctx.stroke();ctx.fillStyle='#ffcf78';ctx.font='9px DM Mono';ctx.fillText(state.beamMode==='sameqm'&&state.beamFocusValid?'S / 回聚点':'S / 粒子源',s.x+12,s.y-9);ctx.restore();}
-  if(state.beamFocusPoint){const s=worldToScreen(state.beamFocusPoint,planeView,w,h);ctx.save();ctx.strokeStyle='#ffd27d';ctx.fillStyle='rgba(255,210,125,.16)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(s.x,s.y,11,0,TAU);ctx.fill();ctx.stroke();ctx.beginPath();ctx.moveTo(s.x-18,s.y);ctx.lineTo(s.x+18,s.y);ctx.moveTo(s.x,s.y-18);ctx.lineTo(s.x,s.y+18);ctx.stroke();ctx.fillStyle='#ffe1a5';ctx.font='10px DM Mono';ctx.fillText('F / 磁聚焦点',s.x+15,s.y-13);ctx.restore();}
+function divergenceView(w,h){
+  const f=state.beamFields[0],R=f.r;
+  let minX=f.x-R,maxX=f.x+R,minY=f.y-R,maxY=f.y+R;
+  for(const tr of state.beamTrajectories)for(const seg of tr.segments)for(let i=0;i<=20;i++){
+    const p=segmentPoint(seg,seg.duration*i/20);
+    minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);minY=Math.min(minY,p.y);maxY=Math.max(maxY,p.y);
+  }
+  return {cx:(minX+maxX)/2,cy:(minY+maxY)/2,scale:Math.min(Math.max(1,w-72)/(maxX-minX+R*.16),Math.max(1,h-100)/(maxY-minY+R*.16))};
+}
+function drawBeam(){const c=$('beamCanvas');if(!c)return;const {ctx,w,h}=canvasCtx(c);if(w<2||h<2)return;const view=state.beamMode==='diverge'?divergenceView(w,h):planeView;ctx.fillStyle='#091321';ctx.fillRect(0,0,w,h);drawGrid(ctx,view,w,h);(state.beamFields.length?state.beamFields:state.fields).forEach((f,i)=>drawField(ctx,f,view,w,h,i));let samples=[];
+  state.beamTrajectories.forEach((tr,i)=>{const p=state.beamParticles[i];drawTrajectory(ctx,tr,state.beamTime,view,w,h,p.color,.88,1.6);const st=stateAt(tr,state.beamTime);if(st){const s=worldToScreen(st,view,w,h);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(s.x,s.y,3,0,TAU);ctx.fill();samples.push(st);if(state.beamMode==='diverge'&&st.B===0&&state.beamTime>0){const speed=Math.hypot(st.vx,st.vy);screenArrow(ctx,s,{x:s.x+19*st.vx/speed,y:s.y-19*st.vy/speed},p.color,1.5);}}});
+  if(state.beamSource){const s=worldToScreen(state.beamSource,view,w,h);ctx.save();ctx.strokeStyle='#ffcf78';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(s.x,s.y,8,0,TAU);ctx.moveTo(s.x-12,s.y);ctx.lineTo(s.x+12,s.y);ctx.moveTo(s.x,s.y-12);ctx.lineTo(s.x,s.y+12);ctx.stroke();ctx.fillStyle='#ffcf78';ctx.font='9px DM Mono';ctx.fillText(state.beamMode==='sameqm'&&state.beamFocusValid?'S / 回聚点':'S / 粒子源',s.x+12,s.y-9);ctx.restore();}
+  if(state.beamFocusPoint){const s=worldToScreen(state.beamFocusPoint,view,w,h);ctx.save();ctx.strokeStyle='#ffd27d';ctx.fillStyle='rgba(255,210,125,.16)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(s.x,s.y,11,0,TAU);ctx.fill();ctx.stroke();ctx.beginPath();ctx.moveTo(s.x-18,s.y);ctx.lineTo(s.x+18,s.y);ctx.moveTo(s.x,s.y-18);ctx.lineTo(s.x,s.y+18);ctx.stroke();ctx.fillStyle='#ffe1a5';ctx.font='10px DM Mono';ctx.fillText('F / 磁聚焦点',s.x+15,s.y-13);ctx.restore();}
 
-  const lines=state.beamTrajectories.map(tr=>{const arr=[];tr.segments.forEach(seg=>{const n=28;for(let i=0;i<=n;i++){const t=seg.duration*i/n;arr.push(segmentPoint(seg,t));}});return arr;});let intersections=[];
+  const lines=(state.beamMode==='diverge'?[]:state.beamTrajectories).map(tr=>{const arr=[];tr.segments.forEach(seg=>{const n=28;for(let i=0;i<=n;i++){const t=seg.duration*i/n;arr.push(segmentPoint(seg,t));}});return arr;});let intersections=[];
   for(let i=0;i<Math.min(lines.length,18);i++)for(let j=i+1;j<Math.min(lines.length,18);j++){const a=lines[i],b=lines[j];for(let k=1;k<a.length;k++){for(let z=1;z<b.length;z++){const hit=segmentIntersection(a[k-1],a[k],b[z-1],b[z]);if(hit&&!intersections.some(p=>Math.hypot(p.x-hit.x,p.y-hit.y)<.002))intersections.push(hit);}}}
-  intersections.slice(0,24).forEach(p=>{const s=worldToScreen(p,planeView,w,h);ctx.strokeStyle='#ffcf78';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(s.x-5,s.y);ctx.lineTo(s.x+5,s.y);ctx.moveTo(s.x,s.y-5);ctx.lineTo(s.x,s.y+5);ctx.stroke();});
-  if(samples.length){const ys=samples.map(p=>p.y),width=(Math.max(...ys)-Math.min(...ys))*100,ratio=state.beamReferencePeriod>0?state.beamTime/state.beamReferencePeriod:0;let note='束流按当前时刻的粒子位置计算';if(state.beamMode==='focus'){const rr=state.beamFieldRadius>0?state.beamOrbitRadius/state.beamFieldRadius:0;note=(state.beamFocusValid?'理想磁聚焦条件满足':'磁聚焦条件有偏差')+' · r/R='+rr.toFixed(4)+' · 焦点位于圆形磁场边界';}else if(state.beamMode==='sameqm')note='完整回旋对照：一周期返回出发点（不是磁聚焦）';$('beamReadout').textContent=note+' · 粒子数：'+samples.length+' · 当前束宽：'+width.toFixed(3)+' cm · t/T₀：'+ratio.toFixed(3)+' · 轨迹交点：'+intersections.length;}
+  intersections.slice(0,24).forEach(p=>{const s=worldToScreen(p,view,w,h);ctx.strokeStyle='#ffcf78';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(s.x-5,s.y);ctx.lineTo(s.x+5,s.y);ctx.moveTo(s.x,s.y-5);ctx.lineTo(s.x,s.y+5);ctx.stroke();});
+  if(samples.length&&state.beamMode==='diverge'){
+    const exited=samples.filter(p=>p.B===0),angles=exited.map(p=>Math.atan2(p.vy,p.vx)*180/Math.PI),maxDeviation=angles.length?Math.max(...angles.map(Math.abs)):null;
+    $('beamReadout').textContent=(state.beamFocusValid?'理想磁发散':'非理想磁发散')+' · r/R='+(state.beamOrbitRadius/state.beamFieldRadius).toFixed(4)+' · 已出射 '+exited.length+'/'+samples.length+' · 相对 +x 最大偏角：'+(maxDeviation===null?'—':maxDeviation.toFixed(2)+'°');
+  }else if(samples.length){const ys=samples.map(p=>p.y),width=(Math.max(...ys)-Math.min(...ys))*100,ratio=state.beamReferencePeriod>0?state.beamTime/state.beamReferencePeriod:0;let note='束流按当前时刻的粒子位置计算';if(state.beamMode==='focus'){const rr=state.beamFieldRadius>0?state.beamOrbitRadius/state.beamFieldRadius:0;note=(state.beamFocusValid?'理想磁聚焦条件满足':'磁聚焦条件有偏差')+' · r/R='+rr.toFixed(4)+' · 焦点位于圆形磁场边界';}else if(state.beamMode==='sameqm')note='完整回旋对照：一周期返回出发点（不是磁聚焦）';$('beamReadout').textContent=note+' · 粒子数：'+samples.length+' · 当前束宽：'+width.toFixed(3)+' cm · t/T₀：'+ratio.toFixed(3)+' · 轨迹交点：'+intersections.length;}
   updateBeamTransport();
 }
 function bindBeam(){
   ['beamCount','beamSpread','beamAngle','beamSpeedSpread'].forEach(id=>$(id).addEventListener('input',()=>{$('beamCountOut').textContent=$('beamCount').value;$('beamSpreadOut').textContent=$('beamSpread').value+' cm';$('beamAngleOut').textContent='±'+$('beamAngle').value+'°';$('beamSpeedOut').textContent='±'+$('beamSpeedSpread').value+'%';}));
+  const syncBeamMode=()=>{
+    const diverge=$('beamPreset').value==='diverge';
+    $('beamAngleLabel').textContent=diverge?'发射角范围（相对指向圆心方向）':'发射角范围';
+    $('beamAngle').max=diverge?'80':'30';
+    $('beamSpread').disabled=diverge;
+    $('beamAngle').value=diverge?'30':'0';
+    $('beamAngle').dispatchEvent(new Event('input'));
+  };
+  $('beamPreset').addEventListener('change',()=>{syncBeamMode();launchBeam();});
+  $('beamDivergePreset').addEventListener('click',()=>{
+    $('beamPreset').value='diverge';$('beamAutoB').checked=true;$('beamSpeedSpread').value=0;
+    syncBeamMode();launchBeam();
+    if(state.beamMode==='diverge'&&state.beamTrajectories.length){state.beamRunning=true;updateBeamTransport();requestAnimationFrame(animateBeam);}
+  });
   $('beamLaunch').addEventListener('click',launchBeam);$('applyBeamPreset').addEventListener('click',launchBeam);
   $('beamPlay').addEventListener('click',()=>{if(!state.beamTrajectories.length)launchBeam();if(state.beamTime>=state.beamDuration)state.beamTime=0;state.beamRunning=!state.beamRunning;updateBeamTransport();if(state.beamRunning)requestAnimationFrame(animateBeam);});
   $('beamStep').addEventListener('click',()=>{state.beamRunning=false;state.beamTime=Math.min(state.beamDuration,state.beamTime+state.beamDuration/100);updateBeamTransport();drawBeam();});

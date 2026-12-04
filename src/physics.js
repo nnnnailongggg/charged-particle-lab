@@ -429,3 +429,19 @@ export function circularMagneticFocus({center={x:0,y:0},R,m,q,v,B,direction='out
     direction:direction==='in'?'in':'out'
   };
 }
+
+
+/** Magnetic divergence (collimation): a boundary point source launches into a
+ * circular field. For r = R every ray exits with velocity along +x, regardless
+ * of its inward launch angle. The source side mirrors with sign(q Bz).
+ * Angles are measured relative to the inward radial direction, in degrees.
+ */
+export function circularMagneticDivergence({angleOffset=0,...params}={}) {
+  const ideal=circularMagneticFocus(params);
+  const offset=Number(angleOffset);
+  if(!Number.isFinite(offset)||Math.abs(offset)>=90) {
+    throw new RangeError('发射角必须指向圆形磁场内部');
+  }
+  const side=Math.sign(Number(params.q)*(ideal.direction==='in'?-1:1));
+  return {...ideal,source:ideal.focusPoint,angle:side*90+offset};
+}
