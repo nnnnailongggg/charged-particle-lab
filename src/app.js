@@ -1,7 +1,7 @@
 import {
   CONSTANTS, PARTICLE_PRESETS, makeField, fieldBz, fieldAt, containsPoint,
   simulateParticle, stateAt, orbitMetrics, helixMetrics,
-  massSpectrometerIon, selectorPasses, selectorTrajectory, simulateCyclotron, formatSI, orbitStudySeries, circularMagneticFocus, circularMagneticDivergence,
+  orbitStudySeries, circularMagneticFocus, circularMagneticDivergence,
 } from './physics.js';
 import { bindV12 } from './v12.js';
 
@@ -9,13 +9,10 @@ const $ = (id) => document.getElementById(id);
 const TAU = Math.PI * 2;
 const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
 const fmt = (v,n=3)=>Number.isFinite(v)?Number(v).toPrecision(n):'—';
-const expFmt = (v,n=3)=>Number.isFinite(v)?Number(v).toExponential(n-1):'—';
-const secFmt = (s)=>Number.isFinite(s)?`${(s*1e6).toFixed(3)} μs`:'—';
-const massFmt = (kg)=>`${(kg/CONSTANTS.amu).toFixed(2)} u`;
 const colorSet=['#65c8ff','#ffbd66','#b89cff','#7be0c1','#ff8291','#f2d46e','#a8b6ff','#f59bd7','#94d7e7'];
 
 const state={
-  module:'magnet',magnetMode:'plane',fields:[makeField('rect',{id:'field-1',name:'矩形匀强磁场',x:-0.045,y:-0.035,w:0.09,h:0.07,B:0.05,direction:'out'})],
+  magnetMode:'plane',fields:[makeField('rect',{id:'field-1',name:'矩形匀强磁场',x:-0.045,y:-0.035,w:0.09,h:0.07,B:0.05,direction:'out'})],
   particles:[{id:'p-1',label:'质子',preset:'proton',m:CONSTANTS.mp,q:CONSTANTS.e,x:-0.075,y:0,v:2e5,angle:0,vx:2e5,vy:0,color:PARTICLE_PRESETS.proton.color}],
   selectedField:'field-1',selectedParticle:'p-1',trajectories:[],history:[],simTime:0,duration:0,playing:false,playback:1,addMode:false,
   showGrid:true,showVectors:true,showCircle:false,showCenters:true,showEntry:true,showForce:true,showLabels:true,overlay:false,
@@ -24,8 +21,6 @@ const state={
 let refreshV12=()=>{};
 let planeView={cx:0,cy:0,scale:3100};
 let helixState={B:.05,v:3e5,angle:55,preset:'proton',time:0,playing:false,yaw:-.55,pitch:.55,drag:null};
-let cyState={simulation:null,time:0,playing:false,lastStamp:0};
-let massState={basicProgress:1,selectorProgress:1,playing:false,selectorPlaying:false,basicSelected:0,selectorSelected:0};
 
 function createParticle(preset='proton',values={}){
   const base=preset==='custom'?{label:'自定义粒子',m:CONSTANTS.mp,q:CONSTANTS.e,color:'#9ed8a8'}:(PARTICLE_PRESETS[preset]||PARTICLE_PRESETS.proton);
@@ -77,7 +72,6 @@ function drawField(ctx,f,view,w,h,index=0){
 }
 function toLabel(p,view,w,h){return worldToScreen(p,view,w,h)}
 function segmentPoint(seg,t){const {x,y,vx,vy,omega}=seg;if(Math.abs(omega)<1e-18)return{x:x+vx*t,y:y+vy*t};const s=Math.sin(omega*t),c=Math.cos(omega*t);return{x:x+(vx*s+vy*(1-c))/omega,y:y+(vy*s-vx*(1-c))/omega};}
-function segmentVelocity(seg,t){const {vx,vy,omega}=seg;if(Math.abs(omega)<1e-18)return{x:vx,y:vy};const c=Math.cos(omega*t),s=Math.sin(omega*t);return{x:vx*c+vy*s,y:vy*c-vx*s};}
 function drawTrajectory(ctx,traj,upto,view,w,h,color,alpha=1,width=2){
   if(!traj?.segments?.length)return;ctx.save();ctx.globalAlpha=alpha;ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();let started=false;
   for(const seg of traj.segments){if(upto<seg.startTime)break;const t=clamp(upto-seg.startTime,0,seg.duration);const angle=Math.abs(seg.omega*t);const n=Math.max(2,Math.min(180,Math.ceil(angle/(Math.PI/28))+2));for(let i=0;i<=n;i++){const ti=t*i/n,p=worldToScreen(segmentPoint(seg,ti),view,w,h);if(!started){ctx.moveTo(p.x,p.y);started=true;}else ctx.lineTo(p.x,p.y);}if(t<seg.duration)break;}
@@ -370,8 +364,8 @@ function launchBeam(){
     const T=Math.abs(base.q)>0?TAU*base.m/(Math.abs(base.q)*baseB):4e-6;
     state.beamReferencePeriod=T;state.beamFocusValid=false;state.beamOrbitRadius=0;state.beamFieldRadius=R;
     state.beamDuration=kind==='sameqm'&&Math.abs(base.q)>0?T:clamp(T*2.5,1e-9,1e-3);
-    $('beamFocusInfo').textContent=kind==='sameqm'?'这是匀强磁场中的完整回旋对照，不属于圆形有界磁场的磁聚焦。':'观察不同入射条件下粒子束的轨迹，不满足时不会自动产生聚焦。';
-    $('beamReadout').textContent=kind==='sameqm'?'完整回旋对照：经过一个周期返回出发点（不是磁聚焦）。':'当前束流按实际入射位置、方向和速度计算。';
+    $('beamFocusInfo').textContent=kind==='sameqm'?'这是匀强磁场中的一周圆周运动对照，不属于圆形有界磁场的磁聚焦。':'观察不同入射条件下粒子束的轨迹，不满足时不会自动产生聚焦。';
+    $('beamReadout').textContent=kind==='sameqm'?'一周圆周运动对照：经过一个周期返回出发点（不是磁聚焦）。':'当前束流按实际入射位置、方向和速度计算。';
   }
   state.beamTrajectories=state.beamParticles.map(p=>simulateParticle(p,state.beamFields,state.beamDuration));
   updateBeamTransport();drawBeam();
@@ -407,7 +401,7 @@ function drawBeam(){const c=$('beamCanvas');if(!c)return;const {ctx,w,h}=canvasC
   if(samples.length&&state.beamMode==='diverge'){
     const exited=samples.filter(p=>p.B===0),angles=exited.map(p=>Math.atan2(p.vy,p.vx)*180/Math.PI),maxDeviation=angles.length?Math.max(...angles.map(Math.abs)):null;
     $('beamReadout').textContent=(state.beamFocusValid?'理想磁发散':'非理想磁发散')+' · r/R='+(state.beamOrbitRadius/state.beamFieldRadius).toFixed(4)+' · 已出射 '+exited.length+'/'+samples.length+' · 相对 +x 最大偏角：'+(maxDeviation===null?'—':maxDeviation.toFixed(2)+'°');
-  }else if(samples.length){const ys=samples.map(p=>p.y),width=(Math.max(...ys)-Math.min(...ys))*100,ratio=state.beamReferencePeriod>0?state.beamTime/state.beamReferencePeriod:0;let note='束流按当前时刻的粒子位置计算';if(state.beamMode==='focus'){const rr=state.beamFieldRadius>0?state.beamOrbitRadius/state.beamFieldRadius:0;note=(state.beamFocusValid?'理想磁聚焦条件满足':'磁聚焦条件有偏差')+' · r/R='+rr.toFixed(4)+' · 焦点位于圆形磁场边界';}else if(state.beamMode==='sameqm')note='完整回旋对照：一周期返回出发点（不是磁聚焦）';$('beamReadout').textContent=note+' · 粒子数：'+samples.length+' · 当前束宽：'+width.toFixed(3)+' cm · t/T₀：'+ratio.toFixed(3)+' · 轨迹交点：'+intersections.length;}
+  }else if(samples.length){const ys=samples.map(p=>p.y),width=(Math.max(...ys)-Math.min(...ys))*100,ratio=state.beamReferencePeriod>0?state.beamTime/state.beamReferencePeriod:0;let note='束流按当前时刻的粒子位置计算';if(state.beamMode==='focus'){const rr=state.beamFieldRadius>0?state.beamOrbitRadius/state.beamFieldRadius:0;note=(state.beamFocusValid?'理想磁聚焦条件满足':'磁聚焦条件有偏差')+' · r/R='+rr.toFixed(4)+' · 焦点位于圆形磁场边界';}else if(state.beamMode==='sameqm')note='一周圆周运动对照：一周期返回出发点（不是磁聚焦）';$('beamReadout').textContent=note+' · 粒子数：'+samples.length+' · 当前束宽：'+width.toFixed(3)+' cm · t/T₀：'+ratio.toFixed(3)+' · 轨迹交点：'+intersections.length;}
   updateBeamTransport();
 }
 function bindBeam(){
@@ -434,127 +428,6 @@ function bindBeam(){
   $('beamClear').addEventListener('click',()=>{state.beamRunning=false;state.beamParticles=[];state.beamTrajectories=[];state.beamTime=0;state.beamDuration=0;state.beamSource=null;state.beamFocusPoint=null;state.beamMode=null;state.beamReferencePeriod=0;state.beamFocusValid=false;state.beamOrbitRadius=0;state.beamFieldRadius=0;$('beamReadout').textContent='粒子束已清除。';updateBeamTransport();drawBeam();});
 }
 
-// Mass spectrometer module: acceleration and semicircular magnetic deflection.
-function getIonGroup(key,chargeState=1){
-  const q=chargeState*CONSTANTS.e,suffix=chargeState===1?'⁺':chargeState===2?'²⁺':chargeState===-1?'⁻':`${chargeState}e`;
-  if(key==='carbon')return [{label:`¹²C${suffix}`,A:12,m:12*CONSTANTS.amu,q,color:'#65c8ff',abundance:98.9},{label:`¹³C${suffix}`,A:13,m:13*CONSTANTS.amu,q,color:'#ffbd66',abundance:1.1}];
-  if(key==='custom')return [{label:'自定义离子',A:Number($('massCustomM')?.value||20),m:Number($('massCustomM')?.value||20)*CONSTANTS.amu,q,color:'#65c8ff',abundance:100}];
-  return [{label:`²⁰Ne${suffix}`,A:20,m:20*CONSTANTS.amu,q,color:'#65c8ff',abundance:90.5},{label:`²²Ne${suffix}`,A:22,m:22*CONSTANTS.amu,q,color:'#ffbd66',abundance:9.5}];
-}
-function drawMassBase(canvas,ions,progress=1,showLabels=true,showRadii=true,selectedIndex=0){
-  const {ctx,w,h}=canvasCtx(canvas);ctx.clearRect(0,0,w,h);ctx.fillStyle='#091321';ctx.fillRect(0,0,w,h);
-  ctx.save();ctx.strokeStyle='rgba(112,145,180,.11)';ctx.lineWidth=1;for(let x=30;x<w;x+=34){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,h);ctx.stroke();}for(let y=20;y<h;y+=34){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();}ctx.restore();
-  const centerY=h*.5,entryX=w*.37,fieldLeft=w*.28,fieldTop=h*.12,fieldBottom=h*.89;
-  ctx.save();ctx.fillStyle='rgba(69,161,170,.1)';ctx.fillRect(fieldLeft,fieldTop,w*.66,fieldBottom-fieldTop);ctx.strokeStyle='rgba(89,216,197,.4)';ctx.setLineDash([5,5]);ctx.strokeRect(fieldLeft,fieldTop,w*.66,fieldBottom-fieldTop);ctx.setLineDash([]);
-  ctx.fillStyle='rgba(112,185,255,.8)';ctx.font='10px Noto Sans SC';ctx.fillText('匀强磁场 B ⊙',fieldLeft+12,fieldTop+16);
-  for(let x=fieldLeft+20;x<w-20;x+=28)for(let y=fieldTop+35;y<fieldBottom-15;y+=28){ctx.fillStyle='rgba(100,203,216,.3)';ctx.beginPath();ctx.arc(x,y,1.5,0,TAU);ctx.fill();}
-  // Ion source and acceleration region
-  ctx.fillStyle='#172a40';ctx.strokeStyle='#52718e';ctx.lineWidth=1;ctx.fillRect(22,centerY-42,78,84);ctx.strokeRect(22,centerY-42,78,84);ctx.fillStyle='#c9d7e7';ctx.font='10px Noto Sans SC';ctx.fillText('离子源',39,centerY-52);ctx.fillStyle='#9fb4cc';ctx.font='9px DM Mono';ctx.fillText('S₁',78,centerY+4);
-  ctx.strokeStyle='#ffbd66';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(100,centerY);ctx.lineTo(entryX,centerY);ctx.stroke();ctx.fillStyle='#ffbd66';ctx.fillText('加速电场 U',120,centerY-12);
-  // Entrance slit and detector
-  ctx.strokeStyle='#d4e0ef';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(entryX,centerY-17);ctx.lineTo(entryX,centerY-5);ctx.moveTo(entryX,centerY+5);ctx.lineTo(entryX,centerY+17);ctx.stroke();
-  ctx.strokeStyle='#ffbd66';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(entryX,centerY);ctx.lineTo(entryX+34,centerY);ctx.stroke();ctx.fillStyle='#ffbd66';ctx.font='9px DM Mono';ctx.fillText('v',entryX+17,centerY-7);
-  ctx.strokeStyle='#aabbd0';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(entryX,fieldTop+20);ctx.lineTo(entryX,fieldBottom-12);ctx.stroke();ctx.fillStyle='#c5d2e1';ctx.font='10px Noto Sans SC';ctx.fillText('探测器',entryX-27,fieldTop+12);
-  ctx.restore();
-  const maxR=Math.max(...ions.map(i=>i.result?.radius||0),.001),scale=Math.min((h*.20)/maxR,150/maxR);const offsets=[];
-  ions.forEach((ion,i)=>{
-    if(!ion.result?.valid)return;const rp=ion.result.radius*scale,steps=80,limit=Math.max(0,Math.min(1,progress)),sign=ion.q>=0?1:-1;const cx=entryX,cy=centerY+sign*rp;ctx.save();ctx.strokeStyle=ion.color;ctx.lineWidth=i===selectedIndex?3.6:2;ctx.globalAlpha=i===selectedIndex?1:.72;ctx.beginPath();for(let k=0;k<=steps*limit;k++){const a=sign>0?-Math.PI/2+Math.PI*(k/steps):Math.PI/2-Math.PI*(k/steps);const x=cx+rp*Math.cos(a),y=cy+rp*Math.sin(a);if(k===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}ctx.stroke();ctx.restore();
-    const landingY=centerY+sign*2*rp;offsets.push({ion,y:landingY});
-    if(showLabels&&limit>=.98){ctx.fillStyle=ion.color;ctx.font='10px DM Mono, monospace';ctx.fillText(ion.label,entryX+rp+7,landingY+3);}
-    if(showRadii&&limit>=.98){ctx.strokeStyle=ion.color+'99';ctx.setLineDash([3,4]);ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(entryX,centerY);ctx.lineTo(entryX,centerY+sign*rp);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=ion.color;ctx.font='9px DM Mono';ctx.fillText(`r=${(ion.result.radius*100).toFixed(2)}cm`,entryX+rp*.65,centerY+sign*rp*.5-i*11);}
-  });
-  ctx.save();ctx.fillStyle='#a7b9ce';ctx.font='9px Noto Sans SC';ctx.fillText('轨道半径越大，探测器落点偏移越大',w-205,h-16);ctx.restore();return offsets;
-}
-function drawSpectrum(canvas,ions,selectedIndex=-1){
-  const {ctx,w,h}=canvasCtx(canvas);ctx.fillStyle='#0a1626';ctx.fillRect(0,0,w,h);ctx.strokeStyle='rgba(120,151,184,.2)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(24,h-24);ctx.lineTo(w-8,h-24);ctx.moveTo(24,12);ctx.lineTo(24,h-24);ctx.stroke();
-  const maxA=Math.max(...ions.map(i=>i.A||0),1),minA=Math.min(...ions.map(i=>i.A||0),0),maxAb=Math.max(...ions.map(i=>i.abundance||0),1);const usable=w-45;ions.forEach((ion,i)=>{const x=35+(ion.A-minA)/(maxA-minA||1)*usable;const barH=(ion.abundance/maxAb)*(h-50);ctx.fillStyle=ion.color;ctx.globalAlpha=.85;ctx.fillRect(x-7,h-25-barH,14,barH);if(i===selectedIndex){ctx.strokeStyle='#f1f6ff';ctx.lineWidth=1.5;ctx.strokeRect(x-9,h-27-barH,18,barH+4);}ctx.globalAlpha=1;ctx.fillStyle='#b8c8da';ctx.font='8px DM Mono';ctx.textAlign='center';ctx.fillText(String(ion.A),x,h-10);ctx.fillStyle=ion.color;ctx.fillText(ion.label,x,h-30-barH);});ctx.textAlign='left';ctx.fillStyle='#6f849d';ctx.font='8px DM Mono';ctx.fillText('m / u',w-40,h-10);
-}
-function renderMassBasic(){
-  const U=Number($('massUNum').value),B=Number($('massBNum').value),z=Number($('massCharge').value),key=$('massSpecies').value;const ions=getIonGroup(key,z).map(ion=>({...ion,result:massSpectrometerIon({m:ion.m,q:ion.q,U,B})}));massState.basicSelected=clamp(massState.basicSelected,0,ions.length-1);
-  drawMassBase($('massCanvas'),ions,massState.basicProgress,$('massShowLabels').checked,$('massShowRadii').checked,massState.basicSelected);drawSpectrum($('spectrumBasic'),ions,massState.basicSelected);
-  const first=ions[0];if(first?.result?.valid){$('massSpeed').textContent=expFmt(first.result.v);$('massRadius').textContent=(first.result.radius*100).toFixed(3);$('massEnergy').textContent=(first.result.kineticEnergy/CONSTANTS.e).toFixed(2);$('massQM').textContent=expFmt(first.result.qmRatio);$('massMOverQ').textContent=expFmt(first.result.massToCharge);}
-  $('massResults').innerHTML=ions.map((i,index)=>`<button class="result-chip ${index===massState.basicSelected?'selected':''}" data-ion-index="${index}"><b>${i.label}</b>　${i.result.valid?`v ${expFmt(i.result.v)} m/s　r ${(i.result.radius*100).toFixed(2)} cm`:i.result.reason}</button>`).join('');$('massResults').querySelectorAll('[data-ion-index]').forEach(b=>b.addEventListener('click',()=>{massState.basicSelected=Number(b.dataset.ionIndex);renderMassBasic();}));
-}
-function renderMassSelector(){
-  const E=Number($('selectorENum').value),B1=Number($('selectorB1Num').value),B2=Number($('selectorB2Num').value),v=Number($('selectorVNum').value),key=$('selectorSpecies').value;
-  let ions=getIonGroup(key==='mixed'?'neon':key,1).map((ion,i)=>({...ion,v:v*(key==='mixed'?[.84,1,1.16][i]||1:key==='carbon'?[.92,1.08][i]:1),result:null}));
-  ions=ions.map(ion=>{const path=selectorTrajectory({m:ion.m,q:ion.q,v:ion.v,E,B:B1,length:.12,gap:.004,samples:260});return {...ion,pass:selectorPasses(ion.v,E,B1,.025),path,transmitted:path.reachedExit&&!path.hitPlate,result:massSpectrometerIon({m:ion.m,q:ion.q,U:0,B:B2,vInput:ion.v})};});
-  massState.selectorSelected=clamp(massState.selectorSelected,0,ions.length-1);drawSelectorDiagram(ions,E,B1,B2,massState.selectorProgress,massState.selectorSelected);const passed=ions.filter(i=>i.transmitted&&i.result.valid);drawSpectrum($('spectrumSelector'),passed,passed.findIndex(i=>i===ions[massState.selectorSelected]));$('selectorTarget').textContent=expFmt(B1?E/B1:Infinity)+' m/s';
-  $('selectorStatus').innerHTML=ions.map((i,index)=>`<button class="status-row ${i.transmitted?'pass':'fail'} ${index===massState.selectorSelected?'selected':''}" data-selector-index="${index}"><span>${i.label} · ${(i.v/1e5).toFixed(2)}×10⁵ m/s</span><b>${i.transmitted?(i.pass?'✓ 速度匹配':'△ 近似通过'):'× 撞板 / 未通过'}</b></button>`).join('');$('selectorStatus').querySelectorAll('[data-selector-index]').forEach(b=>b.addEventListener('click',()=>{massState.selectorSelected=Number(b.dataset.selectorIndex);renderMassSelector();}));
-  $('selectorResults').innerHTML=ions.map((i,index)=>`<button class="result-chip ${index===massState.selectorSelected?'selected':''}" data-selector-index="${index}"><b>${i.label}</b>　${i.transmitted?(i.result.valid?`通过 · r ${(i.result.radius*100).toFixed(2)} cm`:'B₂=0 无偏转'):'未到分析器'}</button>`).join('');$('selectorResults').querySelectorAll('[data-selector-index]').forEach(b=>b.addEventListener('click',()=>{massState.selectorSelected=Number(b.dataset.selectorIndex);renderMassSelector();}));
-}
-function drawSelectorDiagram(ions,E,B1,B2,progress=1,selectedIndex=0){
-  const c=$('selectorCanvas'),{ctx,w,h}=canvasCtx(c);ctx.fillStyle='#091321';ctx.fillRect(0,0,w,h);ctx.save();ctx.strokeStyle='rgba(112,145,180,.1)';for(let x=20;x<w;x+=35){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,h);ctx.stroke();}ctx.restore();
-  const y=h*.5,x0=42,selectorX=w*.28,selW=w*.22,analyzerX=w*.63;
-  ctx.fillStyle='rgba(255,189,102,.07)';ctx.fillRect(selectorX,y-h*.29,selW,h*.58);ctx.strokeStyle='rgba(255,189,102,.4)';ctx.setLineDash([4,4]);ctx.strokeRect(selectorX,y-h*.29,selW,h*.58);ctx.setLineDash([]);
-  ctx.fillStyle='#ffcf8b';ctx.font='10px Noto Sans SC';ctx.fillText('速度选择器',selectorX+10,y-h*.32);ctx.fillStyle='#dce8f5';ctx.fillText('E ↑',selectorX+12,y-9);ctx.fillText('B₁ ⊙',selectorX+selW-42,y-9);
-  ctx.fillStyle='rgba(72,163,177,.1)';ctx.fillRect(analyzerX,y-h*.4,w-analyzerX-14,h*.8);ctx.strokeStyle='rgba(89,216,197,.4)';ctx.setLineDash([5,4]);ctx.strokeRect(analyzerX,y-h*.4,w-analyzerX-14,h*.8);ctx.setLineDash([]);ctx.fillStyle='#8ce8d8';ctx.fillText('偏转分析器 B₂',analyzerX+10,y-h*.42);
-  ctx.fillStyle='#c3d2e3';ctx.font='9px Noto Sans SC';ctx.fillText('离子源',18,y-30);ctx.strokeStyle='#dce8f5';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(24,y);ctx.lineTo(selectorX,y);ctx.stroke();
-  ions.forEach((ion,i)=>{
-    const col=ion.color;ctx.save();ctx.strokeStyle=col;ctx.lineWidth=i===selectedIndex?3.6:1.8;ctx.globalAlpha=i===selectedIndex?1:.7;
-    const selectorLength=.12,plateGap=.004,path=ion.path||selectorTrajectory({m:ion.m,q:ion.q,v:ion.v,E,B:B1,length:selectorLength,gap:plateGap,samples:260});
-    const yScale=(h*.58)/plateGap,visibleCount=Math.max(1,Math.ceil(path.points.length*progress)),visiblePoints=path.points.slice(0,visibleCount),pathComplete=progress>=.999;ctx.beginPath();visiblePoints.forEach((pt,k)=>{const px=selectorX+pt.x/selectorLength*selW,py=y-pt.y*yScale;if(k===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);});ctx.stroke();
-    const visibleEnd=visiblePoints[visiblePoints.length-1]||{x:0,y:0},visibleX=selectorX+visibleEnd.x/selectorLength*selW,visibleY=y-visibleEnd.y*yScale,endY=y-path.exitY*yScale;
-    if(pathComplete&&ion.transmitted){
-      if(ion.result.valid){ctx.beginPath();ctx.moveTo(selectorX+selW,endY);ctx.lineTo(analyzerX,endY);ctx.stroke();const maxRadius=Math.max(...ions.filter(x=>x.pass&&x.result.valid).map(x=>x.result.radius),.001);const rr=clamp(ion.result.radius/maxRadius*(h*.21),18,h*.21),sign=ion.q>=0?1:-1,cx=analyzerX,cy=endY+sign*rr;ctx.beginPath();for(let k=0;k<=64;k++){const a=sign>0?-Math.PI/2+Math.PI*k/64:Math.PI/2-Math.PI*k/64;const px=cx+rr*Math.cos(a),py=cy+rr*Math.sin(a);if(k===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}ctx.stroke();ctx.fillStyle=col;ctx.beginPath();ctx.arc(analyzerX,endY+sign*2*rr,3.5,0,TAU);ctx.fill();ctx.font='9px DM Mono';ctx.fillText(ion.label,analyzerX+rr*.55,cy+sign*rr*.85+i*10);
-      }else{ctx.beginPath();ctx.moveTo(selectorX+selW,endY);ctx.lineTo(w-16,endY);ctx.stroke();ctx.fillStyle=col;ctx.font='9px DM Mono';ctx.fillText(`${ion.label} 通过选择器，B₂=0 不偏转`,analyzerX+8,endY-8);}
-    }else{
-      ctx.fillStyle=col;ctx.beginPath();ctx.arc(visibleX,visibleY,3.5,0,TAU);ctx.fill();if(pathComplete){ctx.font='9px DM Mono';ctx.fillText(path.hitPlate?`${ion.label} 撞击极板`:`${ion.label} 未到分析器`,visibleX-10,visibleY-8);}
-    }
-    ctx.restore();
-  });
-  ctx.fillStyle='#91a6bd';ctx.font='9px DM Mono';ctx.fillText(`v₀ = E/B₁ = ${B1?expFmt(E/B1):'—'} m/s`,18,h-17);
-}
-function bindMass(){
-  syncRangeNumber('massU','massUNum',renderMassBasic);syncRangeNumber('massB','massBNum',renderMassBasic);['massCharge','massSpecies','massShowLabels','massShowRadii','massCustomM'].forEach(id=>$(id).addEventListener('change',()=>{if(id==='massSpecies')$('massCustomFields').classList.toggle('hidden',$('massSpecies').value!=='custom');renderMassBasic();}));
-  $('massPlay').addEventListener('click',()=>{massState.playing=!massState.playing;if(massState.playing){massState.basicProgress=0;requestAnimationFrame(animateMassBasic);}});$('massReset').addEventListener('click',()=>{massState.playing=false;massState.basicProgress=0;renderMassBasic();});
-  syncRangeNumber('selectorE','selectorENum',renderMassSelector);syncRangeNumber('selectorB1','selectorB1Num',renderMassSelector);syncRangeNumber('selectorB2','selectorB2Num',renderMassSelector);syncRangeNumber('selectorV','selectorVNum',renderMassSelector);$('selectorSpecies').addEventListener('change',renderMassSelector);
-  $('selectorPlay').addEventListener('click',()=>{massState.selectorPlaying=!massState.selectorPlaying;if(massState.selectorPlaying){massState.selectorProgress=0;requestAnimationFrame(animateSelector);}});$('selectorReset').addEventListener('click',()=>{massState.selectorPlaying=false;massState.selectorProgress=0;renderMassSelector();});
-}
-let massLast=0;function animateMassBasic(stamp){if(!massState.playing)return;if(!massLast)massLast=stamp;massState.basicProgress=Math.min(1,massState.basicProgress+(stamp-massLast)/1600);massLast=stamp;renderMassBasic();if(massState.basicProgress>=1){massState.playing=false;massLast=0;}else requestAnimationFrame(animateMassBasic);}
-let selectorLast=0;function animateSelector(stamp){if(!massState.selectorPlaying)return;if(!selectorLast)selectorLast=stamp;massState.selectorProgress=Math.min(1,massState.selectorProgress+(stamp-selectorLast)/1500);selectorLast=stamp;renderMassSelector();if(massState.selectorProgress>=1){massState.selectorPlaying=false;selectorLast=0;}else requestAnimationFrame(animateSelector);}
-
-// Cyclotron model and energy-time chart.
-function readCyclotronParams(){const base=PARTICLE_PRESETS[$('cyParticle').value];return {m:base.m,q:base.q,B:Number($('cyBNum').value),U:Number($('cyUNum').value),rfFrequency:Number($('cyFNum').value),phaseDeg:Number($('cyPhaseNum').value),boxRadius:Number($('cyRNum').value),initialSpeed:Number($('cyV0Num').value),relativistic:$('cyRelativity').checked};}
-function recomputeCyclotron(){const p=readCyclotronParams();cyState.simulation=simulateCyclotron(p);cyState.time=0;cyState.playing=false;$('cyPlay').textContent='▶ 播放';renderCyclotron();}
-function drawCyclotron(){const c=$('cyclotronCanvas');if(!c||!cyState.simulation)return;const {ctx,w,h}=canvasCtx(c);ctx.fillStyle='#091321';ctx.fillRect(0,0,w,h);const p=readCyclotronParams(),sim=cyState.simulation,R=p.boxRadius,scale=Math.min((w*.36)/R,(h*.38)/R),cx=w*.5,cy=h*.51;
-  // Subtle floor grid
-  ctx.save();ctx.strokeStyle='rgba(112,145,180,.09)';for(let i=-7;i<=7;i++){ctx.beginPath();ctx.moveTo(cx+i*25,0);ctx.lineTo(cx+i*25,h);ctx.stroke();ctx.beginPath();ctx.moveTo(0,cy+i*25);ctx.lineTo(w,cy+i*25);ctx.stroke();}ctx.restore();
-  // Two D-shaped electrodes: left and right half-disks.
-  ctx.save();ctx.fillStyle='rgba(75,127,174,.19)';ctx.strokeStyle='rgba(112,185,255,.78)';ctx.lineWidth=2;
-  ctx.beginPath();ctx.arc(cx,cy,R*scale,-Math.PI/2,Math.PI/2);ctx.lineTo(cx,cy-R*scale);ctx.closePath();ctx.fill();ctx.stroke();
-  ctx.beginPath();ctx.arc(cx,cy,R*scale,Math.PI/2,Math.PI*1.5);ctx.lineTo(cx,cy+R*scale);ctx.closePath();ctx.fill();ctx.stroke();
-  // Magnetic field symbols in D regions
-  for(let x=cx-R*scale+18;x<cx+R*scale-10;x+=28)for(let y=cy-R*scale+18;y<cy+R*scale-10;y+=28){if(Math.hypot(x-cx,y-cy)>R*scale-10||Math.abs(x-cx)<8)continue;ctx.fillStyle='rgba(115,211,211,.45)';ctx.beginPath();ctx.arc(x,y,1.5,0,TAU);ctx.fill();}
-  ctx.fillStyle='#9eb3ca';ctx.font='10px Noto Sans SC';ctx.fillText('D₁',cx-R*scale*.72,cy-5);ctx.fillText('D₂',cx+R*scale*.58,cy-5);ctx.fillStyle='#ffbd66';ctx.fillText('粒子源',cx+8,cy+18);ctx.strokeStyle='#ffbd66';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(cx,cy+8);ctx.lineTo(cx,cy-9);ctx.stroke();ctx.fillStyle='#ffbd66';ctx.beginPath();ctx.arc(cx,cy,3.5,0,TAU);ctx.fill();ctx.restore();
-  // The gap field is an alternating electric field. The small arrows show instantaneous voltage sign.
-  const phase=(p.phaseDeg*Math.PI/180),vnow=p.U*Math.sin(TAU*p.rfFrequency*cyState.time+phase);ctx.save();ctx.fillStyle='#0a1626';ctx.fillRect(cx-4,cy-R*scale,8,2*R*scale);ctx.strokeStyle='rgba(255,189,102,.75)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(cx-14,cy-30);ctx.lineTo(cx+14,cy-30);ctx.moveTo(cx-14,cy+30);ctx.lineTo(cx+14,cy+30);ctx.stroke();ctx.fillStyle=vnow>=0?'#ffbd66':'#8aa6c6';ctx.font='9px DM Mono';ctx.fillText(`U(t) ${vnow>=0?'+':'−'}`,cx+12,cy-R*scale+16);ctx.restore();
-  // Exact half-circle arc segments, clipped at the visible simulation time.
-  sim.arcs.forEach((arc,i)=>{if(cyState.time<arc.startTime)return;const local=clamp(cyState.time-arc.startTime,0,arc.duration);const n=Math.max(3,Math.ceil(Math.abs(arc.omega*local)/(Math.PI/32)));ctx.save();ctx.strokeStyle=i%2===0?'#65c8ff':'#ffbd66';ctx.lineWidth=2.4;ctx.shadowColor=ctx.strokeStyle;ctx.shadowBlur=5;ctx.beginPath();for(let k=0;k<=n;k++){const point=segmentPoint(arc,local*k/n),s={x:cx+point.x*scale,y:cy-point.y*scale};if(k===0)ctx.moveTo(s.x,s.y);else ctx.lineTo(s.x,s.y);}ctx.stroke();ctx.restore();});
-  const current=sim.arcs.filter(a=>a.startTime<=cyState.time).slice(-1)[0];if(current){const st=segmentPoint(current,clamp(cyState.time-current.startTime,0,current.duration));ctx.fillStyle='#f5f8fc';ctx.beginPath();ctx.arc(cx+st.x*scale,cy-st.y*scale,4.5,0,TAU);ctx.fill();}
-  // Ideal maximum orbit envelope.
-  ctx.save();ctx.strokeStyle='rgba(255,189,102,.35)';ctx.setLineDash([4,5]);ctx.beginPath();ctx.arc(cx,cy,R*scale,0,TAU);ctx.stroke();ctx.restore();
-  $('cyTime').textContent=`t = ${(cyState.time*1e6).toFixed(2)} μs`;
-}
-function drawEnergyChart(){const c=$('energyChart');if(!c||!cyState.simulation)return;const {ctx,w,h}=canvasCtx(c);ctx.fillStyle='#0a1626';ctx.fillRect(0,0,w,h);const sim=cyState.simulation,vals=[{time:0,K:.5*readCyclotronParams().m*readCyclotronParams().initialSpeed**2},...sim.crossings.map(x=>({time:x.time,K:x.kineticEnergy}))];const maxT=Math.max(sim.finalTime,1e-9),maxK=Math.max(...vals.map(x=>x.K),1e-25);ctx.strokeStyle='rgba(128,154,184,.2)';ctx.beginPath();ctx.moveTo(24,h-20);ctx.lineTo(w-8,h-20);ctx.moveTo(24,8);ctx.lineTo(24,h-20);ctx.stroke();ctx.strokeStyle='#59d8c5';ctx.lineWidth=2;ctx.beginPath();vals.forEach((v,i)=>{const x=24+(v.time/maxT)*(w-38),y=h-20-(v.K/maxK)*(h-36);if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);});ctx.stroke();vals.forEach(v=>{const x=24+(v.time/maxT)*(w-38),y=h-20-(v.K/maxK)*(h-36);ctx.fillStyle='#ffbd66';ctx.beginPath();ctx.arc(x,y,2.5,0,TAU);ctx.fill();});ctx.fillStyle='#72869e';ctx.font='8px DM Mono';ctx.fillText('t',w-13,h-8);ctx.fillText('Eₖ',6,12);}
-function renderCyclotron(){if(!cyState.simulation)return;const p=readCyclotronParams(),sim=cyState.simulation,f0=sim.idealFrequency,rf=p.rfFrequency,ratio=rf/f0,phaseIdeal=(p.q>=0?-90:90),phaseError=Math.abs((((p.phaseDeg-phaseIdeal)+540)%360)-180),isSync=Math.abs(ratio-1)<.01&&phaseError<7;const current=sim.arcs.filter(a=>a.startTime<=cyState.time).slice(-1)[0],crossings=sim.crossings.filter(x=>x.time<=cyState.time),K=current?.kineticEnergy??.5*p.m*p.initialSpeed**2,gamma=p.relativistic?1+K/(p.m*CONSTANTS.c**2):1,speed=p.relativistic?CONSTANTS.c*Math.sqrt(1-1/(gamma*gamma)):Math.sqrt(2*K/p.m),radius=speed*gamma*p.m/(Math.abs(p.q*p.B));
-  $('cyTheoryF').textContent=expFmt(f0);$('cyPeriod').textContent=(TAU*gamma*p.m/(Math.abs(p.q*p.B))*1e6).toFixed(4);$('cyCurrentF').textContent=expFmt(Math.abs(p.q*p.B)/(TAU*gamma*p.m));$('cySpeed').textContent=expFmt(speed);$('cyRadius').textContent=(radius*100).toFixed(3);$('cyEnergy').textContent=(K/CONSTANTS.e).toFixed(2);$('cyTurns').textContent=String(crossings.length);const maxV=p.relativistic?CONSTANTS.c*Math.sqrt(1-1/(1+sim.maxKineticEnergy/(p.m*CONSTANTS.c**2))**2):Math.abs(p.q*p.B)*sim.maxRadius/p.m;$('cyMaxSpeed').textContent=expFmt(maxV);$('cyMaxEnergy').textContent=(sim.maxKineticEnergy/CONSTANTS.e).toExponential(2);$('cyProgressLabel').textContent=`${crossings.length} 次过缝`;$('cyEndLabel').textContent=sim.stopped;
-  $('syncIndicator').className=`sync-indicator ${isSync?'good':Math.abs(ratio-1)<.03?'':'bad'}`;$('syncIndicator').innerHTML=`<span class="sync-icon">${isSync?'✓':'≈'}</span><div><b>${isSync?'频率同步条件基本满足':Math.abs(ratio-1)<.03?'频率接近同步':'频率失配'}</b><small>f / f₀ = ${ratio.toFixed(4)} · 相位差 ${phaseError.toFixed(1)}°</small></div>`;
-  $('cyStateText').textContent=`${sim.stopped}；当前模拟 ${sim.arcs.length} 段半圆轨道，${crossings.length} 次完成过缝。`;$('relativityTag').textContent=p.relativistic?'相对论拓展模型':'非相对论模型';$('relativityTag').style.color=p.relativistic?'#b69aff':'#9eafc5';
-  $('cyProgress').value=sim.finalTime?Math.round(cyState.time/sim.finalTime*1000):0;drawCyclotron();drawEnergyChart();
-}
-function bindCyclotron(){
-  syncRangeNumber('cyB','cyBNum',recomputeCyclotron);syncRangeNumber('cyR','cyRNum',recomputeCyclotron);syncRangeNumber('cyU','cyUNum',recomputeCyclotron);syncRangeNumber('cyF','cyFNum',recomputeCyclotron);syncRangeNumber('cyPhase','cyPhaseNum',recomputeCyclotron);syncRangeNumber('cyV0','cyV0Num',recomputeCyclotron);
-  $('cyParticle').addEventListener('change',recomputeCyclotron);$('cyRelativity').addEventListener('change',recomputeCyclotron);
-  $('setSync').addEventListener('click',()=>{const p=readCyclotronParams(),f=Math.abs(p.q*p.B)/(TAU*p.m);$('cyF').value=$('cyFNum').value=f;$('cyPhase').value=$('cyPhaseNum').value=p.q>=0?-90:90;recomputeCyclotron();});
-  $('setMismatch').addEventListener('click',()=>{const p=readCyclotronParams(),f=Math.abs(p.q*p.B)/(TAU*p.m)*1.12;$('cyF').value=$('cyFNum').value=f;recomputeCyclotron();});
-  $('cyPlay').addEventListener('click',()=>{cyState.playing=!cyState.playing;$('cyPlay').textContent=cyState.playing?'Ⅱ 暂停':'▶ 播放';if(cyState.playing)requestAnimationFrame(animateCyclotron);});
-  $('cyStep').addEventListener('click',()=>{cyState.playing=false;$('cyPlay').textContent='▶ 播放';const next=cyState.simulation.arcs.find(a=>a.startTime>cyState.time+1e-15);cyState.time=next?Math.min(cyState.simulation.finalTime,next.startTime+next.duration):cyState.simulation.finalTime;renderCyclotron();});
-  $('cyReset').addEventListener('click',()=>{cyState.playing=false;cyState.time=0;$('cyPlay').textContent='▶ 播放';renderCyclotron();});
-  $('cyProgress').addEventListener('input',()=>{cyState.playing=false;$('cyPlay').textContent='▶ 播放';cyState.time=Number($('cyProgress').value)/1000*cyState.simulation.finalTime;renderCyclotron();});
-}
-function animateCyclotron(stamp){if(!cyState.playing)return;if(!cyState.lastStamp)cyState.lastStamp=stamp;const dt=Math.min(50,stamp-cyState.lastStamp);cyState.lastStamp=stamp;cyState.time+=dt/1000*cyState.simulation.finalTime/10;if(cyState.time>=cyState.simulation.finalTime){cyState.time=cyState.simulation.finalTime;cyState.playing=false;$('cyPlay').textContent='▶ 播放';cyState.lastStamp=0;}renderCyclotron();if(cyState.playing)requestAnimationFrame(animateCyclotron);}
-
 // Experiment persistence and exports.
 function configSnapshot(){return {version:1,createdAt:new Date().toISOString(),fields:state.fields,particles:state.particles.map(p=>({...p})),selectedField:state.selectedField,selectedParticle:state.selectedParticle,showGrid:state.showGrid,showVectors:state.showVectors,showCircle:state.showCircle,showCenters:state.showCenters,showEntry:state.showEntry,showForce:state.showForce,showLabels:state.showLabels};}
 function applyConfig(data){if(!data||!Array.isArray(data.fields)||!Array.isArray(data.particles))throw new Error('配置文件结构不正确');state.fields=data.fields;state.particles=data.particles;state.selectedField=data.selectedField||state.fields[0]?.id;state.selectedParticle=data.selectedParticle||state.particles[0]?.id;for(const k of ['showGrid','showVectors','showCircle','showCenters','showEntry','showForce','showLabels'])if(k in data)state[k]=data[k];$('gridToggle').classList.toggle('active',state.showGrid);$('vectorToggle').classList.toggle('active',state.showVectors);$('circleToggle').classList.toggle('active',state.showCircle);$('showCenters').checked=state.showCenters;$('showEntry').checked=state.showEntry;$('showForce').checked=state.showForce;$('showLabels').checked=state.showLabels;renderFieldList();renderParticleList();rebuildTrajectories();}
@@ -566,19 +439,17 @@ function bindPersistence(){
   $('exportTrajectory').addEventListener('click',()=>{drawPlane();const a=document.createElement('a');a.download='带电粒子运动轨迹.png';a.href=$('planeCanvas').toDataURL('image/png');a.click();});
 }
 function bindGlobal(){
-  document.querySelectorAll('[data-module]').forEach(b=>b.addEventListener('click',()=>{state.module=b.dataset.module;document.querySelectorAll('[data-module]').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.module-view').forEach(x=>x.classList.toggle('active',x.id===`module-${state.module}`));requestAnimationFrame(resizeAll);}));
   document.querySelectorAll('[data-magnet-mode]').forEach(b=>b.addEventListener('click',()=>{state.magnetMode=b.dataset.magnetMode;document.querySelectorAll('[data-magnet-mode]').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.magnet-mode').forEach(x=>x.classList.toggle('active',x.id===`magnet-${state.magnetMode}`));requestAnimationFrame(resizeAll);}));
-  document.querySelectorAll('[data-mass-mode]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('[data-mass-mode]').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.mass-mode').forEach(x=>x.classList.toggle('active',x.id===`mass-${b.dataset.massMode}`));requestAnimationFrame(resizeAll);}));
-  $('collapseControlsGlobal').addEventListener('click',()=>{const active=document.querySelector('.module-view.active');const layout=active?.querySelector('.lab-grid,.mass-grid,.cyclotron-grid,.helix-layout,.beam-layout');if(layout){layout.classList.toggle('controls-collapsed');$('collapseControlsGlobal').classList.toggle('active',layout.classList.contains('controls-collapsed'));requestAnimationFrame(resizeAll);}});
+  $('collapseControlsGlobal').addEventListener('click',()=>{const active=document.querySelector('.module-view.active');const layout=active?.querySelector('.lab-grid,.helix-layout,.beam-layout');if(layout){layout.classList.toggle('controls-collapsed');$('collapseControlsGlobal').classList.toggle('active',layout.classList.contains('controls-collapsed'));requestAnimationFrame(resizeAll);}});
   $('fullscreenBtn').addEventListener('click',()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.();else document.exitFullscreen?.();});$('fullscreenCanvas').addEventListener('click',()=>{$('planeCanvasWrap').classList.toggle('full-screen-mode');if($('planeCanvasWrap').classList.contains('full-screen-mode'))$('planeCanvasWrap').requestFullscreen?.();else if(document.fullscreenElement)document.exitFullscreen?.();});
   $('helpBtn').addEventListener('click',()=>$('helpDialog').showModal());$('closeHelp').addEventListener('click',()=>$('helpDialog').close());
   window.addEventListener('resize',resizeAll);
 }
-function resizeAll(){drawPlane();drawOrbitStudy();drawHelix();drawBeam();renderMassBasic();renderMassSelector();renderCyclotron();refreshV12();}
+function resizeAll(){drawPlane();drawOrbitStudy();drawHelix();drawBeam();refreshV12();}
 function init(){
-  renderFieldList();renderParticleList();rebuildTrajectories();bindPlaneControls();bindHelix();bindBeam();bindMass();bindCyclotron();bindPersistence();bindGlobal();
+  renderFieldList();renderParticleList();rebuildTrajectories();bindPlaneControls();bindHelix();bindBeam();bindPersistence();bindGlobal();
   refreshV12=bindV12({getState:()=>state,getSelectedParticle,getSelectedField,loadMagnetPreset});
-  loadMagnetPreset('rectangle');syncHelix();launchBeam();renderMassBasic();renderMassSelector();recomputeCyclotron();
+  loadMagnetPreset('rectangle');syncHelix();launchBeam();
   try{const saved=localStorage.getItem('charged-particle-lab-config');if(saved)applyConfig(JSON.parse(saved));}catch{}
 }
 init();
