@@ -23,7 +23,7 @@ let planeView={cx:0,cy:0,scale:3100};
 let helixState={B:.05,v:3e5,angle:55,preset:'proton',time:0,playing:false,yaw:-.55,pitch:.55,drag:null};
 
 function createParticle(preset='proton',values={}){
-  const base=preset==='custom'?{label:'自定义粒子',m:CONSTANTS.mp,q:CONSTANTS.e,color:'#9ed8a8'}:(PARTICLE_PRESETS[preset]||PARTICLE_PRESETS.proton);
+  const base=preset==='custom'?{label:'自定义粒子',m:CONSTANTS.mp,q:CONSTANTS.e,color:'#32866a'}:(PARTICLE_PRESETS[preset]||PARTICLE_PRESETS.proton);
   const m=values.m??base.m,q=values.q??base.q,v=values.v??2e5,angle=values.angle??0;
   return {id:values.id??`p-${Date.now()}-${Math.random().toString(36).slice(2,5)}`,label:values.label??base.label,preset,m,q,x:values.x??-.075,y:values.y??0,v,angle,vx:v*Math.cos(angle*Math.PI/180),vy:v*Math.sin(angle*Math.PI/180),color:values.color??base.color};
 }
