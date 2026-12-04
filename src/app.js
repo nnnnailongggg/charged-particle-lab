@@ -285,9 +285,11 @@ function drawHelix(){
   const metrics=helixMetrics(params),period=metrics.period;
   const span=Number.isFinite(period)?period*4:4e-6;
   const radius=Number.isFinite(metrics.radius)?metrics.radius:0;
-  const maxExtent=Math.max(radius,Number.isFinite(metrics.pitch)?Math.abs(metrics.pitch*4):0,.03);
+  const pathExtent=Number.isFinite(metrics.pitch)?Math.abs(metrics.pitch*4):Math.hypot(metrics.vParallel*span,metrics.vPerp*span);
+  const maxExtent=Math.max(radius,pathExtent,.03);
   const scale=Math.min((w*.32)/maxExtent,(h*.38)/maxExtent);
-  const axisEnd=helixProject({x:0,y:0,z:Number.isFinite(metrics.pitch)?Math.max(.08,metrics.pitch*2.5):.08},w,h,scale);
+  const axisLength=Number.isFinite(metrics.pitch)?Math.max(.08,metrics.pitch*2.5):Math.max(.08,maxExtent*.55);
+  const axisEnd=helixProject({x:0,y:0,z:axisLength},w,h,scale);
   const origin=helixProject({x:0,y:0,z:0},w,h,scale);
 
   // A restrained floor grid gives depth without competing with the trajectory.
@@ -298,8 +300,12 @@ function drawHelix(){
   }
   ctx.restore();
 
-  if(helixState.B!==0)screenArrow(ctx,origin,axisEnd,'#168d8d',2);
-  ctx.fillStyle='#168d8d';ctx.font='11px Noto Sans SC';ctx.fillText('磁场方向 B（+z）',axisEnd.x+8,axisEnd.y);
+  if(helixState.B!==0){
+    screenArrow(ctx,origin,axisEnd,'#168d8d',2);
+    ctx.fillStyle='#168d8d';ctx.font='11px Noto Sans SC';ctx.fillText('磁场方向 B（+z）',axisEnd.x+8,axisEnd.y);
+  }else{
+    ctx.fillStyle='#637a92';ctx.font='11px Noto Sans SC';ctx.fillText('B = 0 T · 直线运动',18,64);
+  }
 
   const stateAtTime=t=>helixStateAt({...params,t});
   const projectAt=t=>helixProject(stateAtTime(t),w,h,scale);
@@ -318,13 +324,11 @@ function drawHelix(){
   const particleState=stateAtTime(now),screen=helixProject(particleState,w,h,scale);
   ctx.save();ctx.fillStyle='#c9852c';ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(screen.x,screen.y,6,0,TAU);ctx.fill();ctx.stroke();ctx.restore();
 
-  const velocityScale=1e-7;
+  const velocityScale=helixState.v>0?.12*maxExtent/helixState.v:0;
   const parallel=helixProject({x:particleState.x,y:particleState.y,z:particleState.z+particleState.vz*velocityScale},w,h,scale);
   const perpendicular=helixProject({x:particleState.x+particleState.vx*velocityScale,y:particleState.y+particleState.vy*velocityScale,z:particleState.z},w,h,scale);
-  screenArrow(ctx,screen,parallel,'#168d8d',2);
-  screenArrow(ctx,screen,perpendicular,'#c9852c',2);
-  ctx.fillStyle='#2b4056';ctx.font='12px Noto Sans SC';ctx.fillText('v∥',parallel.x+6,parallel.y);
-  ctx.fillStyle='#a66a21';ctx.fillText('v⊥',perpendicular.x+6,perpendicular.y);
+  if(metrics.vParallel>1e-9){screenArrow(ctx,screen,parallel,'#168d8d',2);ctx.fillStyle='#2b4056';ctx.font='12px Noto Sans SC';ctx.fillText('v∥',parallel.x+6,parallel.y);}
+  if(metrics.vPerp>1e-9){screenArrow(ctx,screen,perpendicular,'#c9852c',2);ctx.fillStyle='#a66a21';ctx.font='12px Noto Sans SC';ctx.fillText('v⊥',perpendicular.x+6,perpendicular.y);}
   ctx.fillStyle='#637a92';ctx.font='11px Noto Sans SC';
   ctx.fillText(`θ = ${helixState.angle}°`,18,24);
   ctx.fillText(`r = ${Number.isFinite(metrics.radius)?(metrics.radius*100).toFixed(2)+' cm':'∞'}   h = ${Number.isFinite(metrics.pitch)?(metrics.pitch*100).toFixed(2)+' cm':'—'}`,18,44);
