@@ -7,10 +7,10 @@ export const CONSTANTS = {
 };
 
 export const PARTICLE_PRESETS = {
-  electron: { label: '电子', m: CONSTANTS.me, q: -CONSTANTS.e, color: '#ffbd66' },
-  proton: { label: '质子', m: CONSTANTS.mp, q: CONSTANTS.e, color: '#66c7ff' },
-  alpha: { label: 'α 粒子', m: 4 * CONSTANTS.amu, q: 2 * CONSTANTS.e, color: '#b89cff' },
-  neutron: { label: '中子（不偏转）', m: CONSTANTS.amu, q: 0, color: '#aab6c8' },
+  electron: { label: '电子', m: CONSTANTS.me, q: -CONSTANTS.e, color: '#c9852c' },
+  proton: { label: '质子', m: CONSTANTS.mp, q: CONSTANTS.e, color: '#2878b9' },
+  alpha: { label: 'α 粒子', m: 4 * CONSTANTS.amu, q: 2 * CONSTANTS.e, color: '#8061b2' },
+  neutron: { label: '中子（不偏转）', m: CONSTANTS.amu, q: 0, color: '#667c91' },
 };
 
 const TAU = Math.PI * 2;
