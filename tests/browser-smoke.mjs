@@ -10,6 +10,7 @@ const mime = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; chars
 const server = http.createServer(async (req, res) => {
   try {
     const pathname = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
+    if (pathname === '/favicon.ico') { res.writeHead(204);res.end();return; }
     const relative = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
     const filename = path.resolve(root, relative);
     if (!filename.startsWith(root + path.sep) && filename !== path.join(root, 'index.html')) {
