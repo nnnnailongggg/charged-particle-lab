@@ -257,9 +257,13 @@ function bindPlaneControls(){
   $('circleToggle').addEventListener('click',()=>{state.showCircle=!state.showCircle;$('circleToggle').classList.toggle('active',state.showCircle);drawPlane();});
   $('addModeToggle').addEventListener('click',()=>{state.addMode=!state.addMode;$('addModeToggle').classList.toggle('active',state.addMode);$('planeCanvas').style.cursor=state.addMode?'copy':'default';});
   $('resetView').addEventListener('click',()=>{planeView={cx:0,cy:0,scale:3100};drawPlane();});
-  $('playBtn').addEventListener('click',()=>{state.playing=!state.playing;$('playBtn').textContent=state.playing?'Ⅱ':'▶';if(state.playing)requestAnimationFrame(animatePlane);});
-  $('stepBtn').addEventListener('click',()=>{state.playing=false;$('playBtn').textContent='▶';state.simTime=Math.min(state.duration,state.simTime+state.duration/120);updateMetrics();drawPlane();});
-  $('resetBtn').addEventListener('click',()=>{state.playing=false;$('playBtn').textContent='▶';state.simTime=0;updateMetrics();drawPlane();});
+  $('playBtn').addEventListener('click',()=>{
+    if(!state.playing&&state.simTime>=state.duration)state.simTime=0;
+    state.playing=!state.playing;planeLast=0;$('playBtn').textContent=state.playing?'Ⅱ':'▶';
+    if(state.playing)requestAnimationFrame(animatePlane);
+  });
+  $('stepBtn').addEventListener('click',()=>{state.playing=false;planeLast=0;$('playBtn').textContent='▶';state.simTime=Math.min(state.duration,state.simTime+state.duration/120);updateMetrics();drawPlane();});
+  $('resetBtn').addEventListener('click',()=>{state.playing=false;planeLast=0;$('playBtn').textContent='▶';state.simTime=0;updateMetrics();drawPlane();});
   $('clearTrailsBtn').addEventListener('click',()=>{state.history=[];state.overlay=false;state.simTime=0;$('overlayTrails').checked=false;updateMetrics();drawPlane();});
   $('timeSlider').addEventListener('input',()=>{state.playing=false;$('playBtn').textContent='▶';state.simTime=Number($('timeSlider').value)/1000*state.duration;updateMetrics();drawPlane();});
   $('playbackSpeed').addEventListener('change',()=>state.playback=Number($('playbackSpeed').value));
@@ -336,7 +340,18 @@ function drawHelix(){
 function syncHelix(){helixState.B=Number($('helixBNum').value);helixState.v=Number($('helixVNum').value);helixState.angle=Number($('helixAngleNum').value);helixState.preset=$('helixParticle').value;helixState.time=0;drawHelix();}
 function bindHelix(){
   syncRangeNumber('helixB','helixBNum',()=>syncHelix());syncRangeNumber('helixV','helixVNum',()=>syncHelix());syncRangeNumber('helixAngle','helixAngleNum',()=>syncHelix());$('helixParticle').addEventListener('change',syncHelix);
-  $('helixPlay').addEventListener('click',()=>{helixState.playing=!helixState.playing;$('helixPlay').textContent=helixState.playing?'Ⅱ 暂停':'▶ 播放';if(helixState.playing)requestAnimationFrame(animateHelix);});$('helixReset').addEventListener('click',()=>{helixState.time=0;drawHelix();});
+  $('helixPlay').addEventListener('click',()=>{
+    const p=PARTICLE_PRESETS[helixState.preset],period=helixMetrics({m:p.m,q:p.q,B:helixState.B,v:helixState.v,angleDeg:helixState.angle}).period;
+    const duration=Number.isFinite(period)?period*4:4e-6;
+    if(!helixState.playing&&helixState.time>=duration)helixState.time=0;
+    helixState.playing=!helixState.playing;helixLast=0;
+    $('helixPlay').textContent=helixState.playing?'Ⅱ 暂停':'▶ 播放';
+    if(helixState.playing)requestAnimationFrame(animateHelix);
+  });
+  $('helixReset').addEventListener('click',()=>{
+    helixState.playing=false;helixState.time=0;helixLast=0;
+    $('helixPlay').textContent='▶ 播放';drawHelix();
+  });
   const c=$('helixCanvas');c.addEventListener('pointerdown',e=>{helixState.drag={x:e.clientX,y:e.clientY};c.setPointerCapture(e.pointerId);});c.addEventListener('pointermove',e=>{if(!helixState.drag)return;helixState.yaw+=(e.clientX-helixState.drag.x)*.008;helixState.pitch=clamp(helixState.pitch+(e.clientY-helixState.drag.y)*.008,-1.2,1.2);helixState.drag={x:e.clientX,y:e.clientY};drawHelix();});c.addEventListener('pointerup',()=>helixState.drag=null);c.addEventListener('pointercancel',()=>helixState.drag=null);
 }
 let helixLast=0;function animateHelix(stamp){if(!helixState.playing)return;if(!helixLast)helixLast=stamp;const p=PARTICLE_PRESETS[helixState.preset],m=helixMetrics({m:p.m,q:p.q,B:helixState.B,v:helixState.v,angleDeg:helixState.angle}),duration=Number.isFinite(m.period)?m.period*4:4e-6;helixState.time+=Math.min(50,stamp-helixLast)/1000*duration/8;helixLast=stamp;if(helixState.time>=duration){helixState.time=duration;helixState.playing=false;$('helixPlay').textContent='▶ 播放';helixLast=0;}drawHelix();if(helixState.playing)requestAnimationFrame(animateHelix);}
