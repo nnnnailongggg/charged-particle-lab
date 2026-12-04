@@ -2,8 +2,8 @@ import {
   CONSTANTS, PARTICLE_PRESETS, makeField, fieldBz, fieldAt, containsPoint,
   simulateParticle, stateAt, orbitMetrics, helixMetrics,
   orbitStudySeries, circularMagneticFocus, circularMagneticDivergence, helixStateAt,
-} from './physics.js';
-import { bindV12 } from './v12.js';
+} from './physics.js?v=1.2.4';
+import { bindV12 } from './v12.js?v=1.2.4';
 
 const $ = (id) => document.getElementById(id);
 const TAU = Math.PI * 2;
