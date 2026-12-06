@@ -16,7 +16,18 @@ const expFmt=(value,digits=3)=>{
   const abs=Math.abs(n);
   if(abs>=1e-2&&abs<1e4)return Number(n.toPrecision(digits)).toString();
   const [mantissa,exponent]=n.toExponential(Math.max(0,digits-1)).split('e');
-  return mantissa+' × 10^'+Number(exponent);
+  return Number(mantissa)+' × 10^'+Number(exponent);
+};
+// Display formatting only: simulation state retains full precision.
+const compactNum=(value,digits=3)=>{
+  const n=Number(value);
+  return Number.isFinite(n)?String(Number(n.toPrecision(digits))):'—';
+};
+const compactDecimal=(value,places=2)=>{
+  const n=Number(value);
+  if(!Number.isFinite(n))return '—';
+  const rounded=Number(n.toFixed(places));
+  return rounded===0&&n!==0?compactNum(n,2):String(rounded);
 };
 const colorSet=['#2878b9','#c9852c','#8061b2','#23876f','#c85c68','#a77a18','#526eb6','#b45b91','#278b9a'];
 const escHtml=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -87,7 +98,7 @@ function drawField(ctx,f,view,w,h,index=0){
   }}
   ctx.restore();
   const labelPos=f.shape==='circle'?{x:f.x,y:f.y}:{x:f.x+(f.w||0)/2,y:f.y+(f.h||0)/2};const s=toLabel(labelPos,view,w,h);
-  ctx.save();ctx.font='13px system-ui, sans-serif';ctx.fillStyle=outward?'#147f80':'#b34e5a';ctx.fillText(`B = ${Math.abs(f.B).toFixed(3)} T`,s.x+6,s.y-7);ctx.restore();
+  ctx.save();ctx.font='13px system-ui, sans-serif';ctx.fillStyle=outward?'#147f80':'#b34e5a';ctx.fillText(`B = ${compactNum(Math.abs(f.B))} T`,s.x+6,s.y-7);ctx.restore();
 }
 function toLabel(p,view,w,h){return worldToScreen(p,view,w,h)}
 function segmentPoint(seg,t){const {x,y,vx,vy,omega}=seg;if(Math.abs(omega)<1e-18)return{x:x+vx*t,y:y+vy*t};const s=Math.sin(omega*t),c=Math.cos(omega*t);return{x:x+(vx*s+vy*(1-c))/omega,y:y+(vy*s-vx*(1-c))/omega};}
@@ -113,13 +124,13 @@ function drawPlane(){
   });
   if(state.particles.length===0){ctx.fillStyle='rgba(84,105,130,.72)';ctx.font='12px Noto Sans SC';ctx.textAlign='center';ctx.fillText('添加一个带电粒子，开始实验',w/2,h/2);ctx.textAlign='left';}
   const sel=getSelectedParticle(),traj=state.trajectories[state.particles.findIndex(p=>p.id===sel?.id)];const st=sel&&traj?stateAt(traj,state.simTime):null;
-  if(st){const s=worldToScreen({x:st.x,y:st.y},planeView,w,h);$('canvasReadout').textContent=`x：${(st.x*100).toFixed(2)} cm　y：${(st.y*100).toFixed(2)} cm`;}
+  if(st){const s=worldToScreen({x:st.x,y:st.y},planeView,w,h);$('canvasReadout').textContent=`x：${compactDecimal(st.x*100)} cm　y：${compactDecimal(st.y*100)} cm`;}
 }
 function updateDuration(){
   const periods=state.particles.map(p=>{const B=Math.max(...state.fields.filter(f=>f.enabled).map(f=>Math.abs(f.B)),0);return p.q&&B?TAU*p.m/(Math.abs(p.q)*B):0;}).filter(v=>v>0&&Number.isFinite(v));
   state.duration=periods.length?clamp(Math.max(...periods)*3,1e-10,1e-3):4e-6;
   state.simTime=clamp(state.simTime,0,state.duration);
-  $('timeSlider').max=1000;$('durationLabel').textContent=`演示时长 ${(state.duration*1e6).toFixed(2)} μs`;$('timeEndLabel').textContent=`${(state.duration*1e6).toFixed(2)} μs`;
+  $('timeSlider').max=1000;$('durationLabel').textContent=`演示时长 ${compactDecimal(state.duration*1e6)} μs`;$('timeEndLabel').textContent=`${compactDecimal(state.duration*1e6)} μs`;
 }
 function rebuildTrajectories(keepHistory=false){
   if(keepHistory&&state.overlay&&state.trajectories.length)state.history.push({trajectories:state.trajectories.map(t=>({...t,segments:t.segments.map(s=>({...s}))}))});
@@ -130,9 +141,9 @@ function updateMetrics(){
   const i=state.particles.findIndex(x=>x.id===p.id),traj=state.trajectories[i],st=traj?stateAt(traj,state.simTime):null;
   const speed=st?Math.hypot(st.vx,st.vy):p.v, B=st?fieldAt({x:st.x+st.vx/(speed||1)*1e-8,y:st.y+st.vy/(speed||1)*1e-8},state.fields):fieldAt({x:p.x,y:p.y},state.fields),met=orbitMetrics({m:p.m,q:p.q,vx:speed,vy:0},B),energy=.5*p.m*speed*speed;
   const label=p.label||'自定义粒子';$('selectedInfo').innerHTML=`<span class="particle-avatar" style="color:${escHtml(p.color)}">${p.q<0?'e⁻':p.q>0?'p⁺':'0'}</span><div><b>${escHtml(label)}</b><small>${p.q<0?'负电':p.q>0?'正电':'不带电'} · 当前选中</small></div>`;
-  $('metricSpeed').textContent=expFmt(speed);$('metricRadius').textContent=Number.isFinite(met.radius)?(met.radius*100).toFixed(3):'∞';$('metricPeriod').textContent=Number.isFinite(met.period)?(met.period*1e6).toFixed(3):'—';$('metricEnergy').textContent=expFmt(energy);
+  $('metricSpeed').textContent=expFmt(speed);$('metricRadius').textContent=Number.isFinite(met.radius)?compactDecimal(met.radius*100):'∞';$('metricPeriod').textContent=Number.isFinite(met.period)?compactDecimal(met.period*1e6):'—';$('metricEnergy').textContent=expFmt(energy);
   const rel=Math.abs(speed-p.v)/Math.max(p.v,1);$('energyCheck').textContent=`当前速率相对初值变化 ${(rel*100).toExponential(1)}%；纯磁场中理论值为 0。`;
-  $('simTimeLabel').textContent=`${(state.simTime*1e6).toFixed(3)} μs`;$('timeSlider').value=Math.round(state.simTime/state.duration*1000||0);
+  $('simTimeLabel').textContent=`${compactDecimal(state.simTime*1e6)} μs`;$('timeSlider').value=Math.round(state.simTime/state.duration*1000||0);
 }
 function drawOrbitStudy(){
   const panel=$('orbitStudyPanel'),canvas=$('orbitStudyChart');if(!panel?.open||!canvas)return;
@@ -159,10 +170,10 @@ function drawOrbitStudy(){
 
 function renderFieldList(){
   $('fieldCount').textContent=`${state.fields.length} 个区域`;
-  $('fieldList').innerHTML=state.fields.map(f=>`<button class="field-row ${f.id===state.selectedField?'active':''}" data-field-id="${escHtml(f.id)}"><i class="field-color" style="background:${f.direction==='out'?'#59d8c5':'#ff8996'}"></i><span>${escHtml(f.name)}</span><small>${f.B.toFixed(3)} T</small></button>`).join('');
+  $('fieldList').innerHTML=state.fields.map(f=>`<button class="field-row ${f.id===state.selectedField?'active':''}" data-field-id="${escHtml(f.id)}"><i class="field-color" style="background:${f.direction==='out'?'#59d8c5':'#ff8996'}"></i><span>${escHtml(f.name)}</span><small>${compactNum(f.B)} T</small></button>`).join('');
   $('fieldList').querySelectorAll('[data-field-id]').forEach(b=>b.addEventListener('click',()=>{state.selectedField=b.dataset.fieldId;renderFieldList();renderFieldEditor();drawPlane();drawOrbitStudy();refreshV12();}));renderFieldEditor();
 }
-function editorInput(label,key,value,unit='',step='0.001',wide=false){return `<div class="editor-field ${wide?'wide':''}"><label>${label}${unit?'（'+unit+'）':''}</label><input type="number" data-field-key="${key}" value="${Number(Number(value).toPrecision(5))}" step="${step}"></div>`;}
+function editorInput(label,key,value,unit='',step='0.001',wide=false){return `<div class="editor-field ${wide?'wide':''}"><label>${label}${unit?'（'+unit+'）':''}</label><input type="number" data-field-key="${key}" value="${compactNum(value)}" step="${step}"></div>`;}
 function renderFieldEditor(){
   const f=getSelectedField(),box=$('fieldEditor');if(!f){box.innerHTML='';return;}
   let html=editorInput('磁感应强度 B','B',f.B,'T','0.001')+`<div class="editor-field"><label>磁场方向</label><select data-field-key="direction"><option value="out" ${f.direction==='out'?'selected':''}>⊙ 向外</option><option value="in" ${f.direction==='in'?'selected':''}>⊗ 向里</option></select></div>`;
@@ -170,7 +181,7 @@ function renderFieldEditor(){
   if(f.shape==='rect')html+=editorInput('宽度 w','w',f.w,'m','0.001')+editorInput('高度 h','h',f.h,'m','0.001');
   if(f.shape==='circle')html+=editorInput('半径 r','r',f.r,'m','0.001');
   if(f.shape==='halfplane'||f.shape==='strip'){html+=editorInput('边界方向角','angle',f.angle,'°','1');if(f.shape==='strip')html+=editorInput('两边界间距','width',f.width,'m','0.001');}
-  if(f.shape==='triangle'||f.shape==='polygon')html+=`<div class="editor-field wide"><label>顶点坐标（x,y；单位 m）</label><textarea data-field-key="points" rows="3" style="width:100%;background:#fbfcfd;color:#2f465c;border:1px solid #d8e2eb;border-radius:8px;padding:9px;font:12px 'DM Mono'">${(f.points||[]).map(p=>`${p.x.toFixed(3)}, ${p.y.toFixed(3)}`).join('\n')}</textarea></div>`;
+  if(f.shape==='triangle'||f.shape==='polygon')html+=`<div class="editor-field wide"><label>顶点坐标（x,y；单位 m）</label><textarea data-field-key="points" rows="3" style="width:100%;background:#fbfcfd;color:#2f465c;border:1px solid #d8e2eb;border-radius:8px;padding:9px;font:12px 'DM Mono'">${(f.points||[]).map(p=>`${compactNum(p.x,4)}, ${compactNum(p.y,4)}`).join('\n')}</textarea></div>`;
   html+=`<div class="editor-field wide"><label>区域名称</label><input data-field-key="name" type="text" value="${escHtml(f.name)}"></div><div class="editor-field wide"><button class="btn btn-quiet" id="deleteField" type="button">删除当前磁场区域</button></div>`;
   box.innerHTML=html;
   box.querySelectorAll('[data-field-key]').forEach(input=>input.addEventListener('change',()=>{
@@ -187,7 +198,7 @@ function renderParticleList(){
 }
 function renderParticleEditor(){
   const p=getSelectedParticle(),box=$('particleEditor');if(!p){box.innerHTML='';return;}
-  box.innerHTML=`<div class="editor-field"><label>质量 m（kg）</label><input type="number" data-particle-key="m" value="${p.m}" step="1e-30" min="1e-40"></div><div class="editor-field"><label>电荷量 q（C）</label><input type="number" data-particle-key="q" value="${p.q}" step="1e-20"></div><div class="editor-field"><label>位置 x（cm）</label><input type="number" data-particle-key="xcm" value="${(p.x*100).toFixed(3)}" step="0.1"></div><div class="editor-field"><label>位置 y（cm）</label><input type="number" data-particle-key="ycm" value="${(p.y*100).toFixed(3)}" step="0.1"></div><div class="editor-field"><label>速度 v（m/s）</label><input type="number" data-particle-key="v" value="${p.v}" step="1000" min="0"></div><div class="editor-field"><label>初速度方向 θ（°）</label><input type="number" data-particle-key="angle" value="${p.angle.toFixed(2)}" step="1"></div><div class="editor-field"><label>初始动能（eV）</label><input type="number" data-particle-key="energyEV" value="${(.5*p.m*p.v*p.v/CONSTANTS.e).toPrecision(5)}" step="1" min="0"></div><div class="editor-field"><label>电荷符号可正可负</label><span style="font-size:12px;color:#71849a">${p.q<0?'负电荷':p.q>0?'正电荷':'中性粒子'}</span></div><div class="editor-field wide"><label>粒子名称</label><input type="text" data-particle-key="label" value="${escHtml(p.label)}"></div><div class="editor-field wide"><button class="btn btn-quiet" id="deleteParticle" type="button">删除当前粒子</button></div>`;
+  box.innerHTML=`<div class="editor-field"><label>质量 m（kg）</label><input type="number" data-particle-key="m" value="${compactNum(p.m)}" step="1e-30" min="1e-40"></div><div class="editor-field"><label>电荷量 q（C）</label><input type="number" data-particle-key="q" value="${compactNum(p.q)}" step="1e-20"></div><div class="editor-field"><label>位置 x（cm）</label><input type="number" data-particle-key="xcm" value="${compactDecimal(p.x*100)}" step="0.1"></div><div class="editor-field"><label>位置 y（cm）</label><input type="number" data-particle-key="ycm" value="${compactDecimal(p.y*100)}" step="0.1"></div><div class="editor-field"><label>速度 v（m/s）</label><input type="number" data-particle-key="v" value="${compactNum(p.v)}" step="1000" min="0"></div><div class="editor-field"><label>初速度方向 θ（°）</label><input type="number" data-particle-key="angle" value="${compactDecimal(p.angle,1)}" step="1"></div><div class="editor-field"><label>初始动能（eV）</label><input type="number" data-particle-key="energyEV" value="${compactNum(.5*p.m*p.v*p.v/CONSTANTS.e)}" step="1" min="0"></div><div class="editor-field"><label>电荷符号可正可负</label><span style="font-size:12px;color:#71849a">${p.q<0?'负电荷':p.q>0?'正电荷':'中性粒子'}</span></div><div class="editor-field wide"><label>粒子名称</label><input type="text" data-particle-key="label" value="${escHtml(p.label)}"></div><div class="editor-field wide"><button class="btn btn-quiet" id="deleteParticle" type="button">删除当前粒子</button></div>`;
   box.querySelectorAll('[data-particle-key]').forEach(input=>input.addEventListener('change',()=>{
     const k=input.dataset.particleKey,v=input.type==='text'?input.value:Number(input.value);
     if(k==='xcm')p.x=v/100;else if(k==='ycm')p.y=v/100;else if(k==='energyEV')p.v=Math.sqrt(Math.max(0,2*v*CONSTANTS.e/p.m));else p[k]=v;
