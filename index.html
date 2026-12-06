@@ -4,11 +4,70 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
   <meta name="theme-color" content="#f5f7fa" />
-  <meta name="description" content="高中物理带电粒子在磁场中运动的交互实验室：二维轨迹、粒子束、磁聚焦与磁发散、三维螺旋运动。" />
+  <meta name="description" content="高中物理带电粒子在磁场中运动的交互实验室：自定义磁场和粒子，实时观察二维运动轨迹。" />
   <title>带电粒子运动实验室 · PHYSICS LAB</title>
   <link rel="stylesheet" href="./styles.css?v=1.2.5" />
+  <style>
+/* V1.3 — focused classroom simulation; retain original simulation DOM and engine. */
+body.minimal-lab{background:#f2f5f8;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Microsoft YaHei",sans-serif;color:#23364a}
+.minimal-lab .app-shell{max-width:1600px;padding:0 28px 24px}
+.minimal-lab .topbar{height:70px;gap:12px;margin-bottom:20px;border-bottom:1px solid #dfe6ed}
+.minimal-lab .brand{min-width:0;gap:10px}.minimal-lab .brand strong{font-size:18px;letter-spacing:0}
+.minimal-lab .brand-mark{width:38px;height:38px;background:#e5f3f1;border:0}
+.minimal-lab .top-actions{gap:8px}.minimal-lab .icon-btn{background:white;border:1px solid #dce5eb;color:#42586b;width:38px;height:38px}
+.minimal-lab .intro-row,.minimal-lab .workspace-head,.minimal-lab .subnav,
+.minimal-lab #magnet-helix,.minimal-lab #magnet-beam,
+.minimal-lab .lab-grid>.insight-panel,.minimal-lab #orbitStudyPanel,.minimal-lab .v12-analysis-grid,
+.minimal-lab #magnet-plane .compact-section{display:none!important}
+.minimal-lab .lab-grid{display:grid;grid-template-columns:330px minmax(0,1fr);gap:16px;align-items:start}
+.minimal-lab .lab-grid.controls-collapsed{grid-template-columns:minmax(0,1fr)}
+.minimal-lab #magnet-plane .control-panel,.minimal-lab #magnet-plane .visual-panel{background:white;border:1px solid #dfe7ed;border-radius:16px;box-shadow:0 4px 18px #23364a08}
+.minimal-lab #magnet-plane .control-panel{padding:18px;max-height:calc(100dvh - 116px);overflow:auto;scrollbar-width:thin;scrollbar-color:#c6d5dc transparent}
+.minimal-lab .panel-title{font-size:15px;color:#23364a;padding-bottom:12px}
+.minimal-lab .section-heading{margin-bottom:10px}.minimal-lab .section-heading b{font-size:15px;color:#23364a}
+.minimal-lab .section-count{display:block!important;color:#647a8c;font-size:11px}
+.minimal-lab .control-section{padding:16px 0}.minimal-lab .control-section:nth-child(3){border-bottom:0;padding-bottom:0}
+.minimal-lab .field-row,.minimal-lab .particle-row{font-size:13px;padding:10px 9px;border-radius:9px}
+.minimal-lab .field-row.active,.minimal-lab .particle-row.active{background:#eaf5f2;border-color:#b8dcd4}
+.minimal-lab .add-row select,.minimal-lab .editor-field input,.minimal-lab .editor-field select{background:white;border-color:#d9e3e9;min-height:38px;font-size:14px}
+.minimal-lab .add-row .btn-add{background:#167d76;color:white;border-color:#167d76;font-size:13px;padding:8px 11px;border-radius:9px}
+.minimal-lab .editor-card{background:#f7f9fb;padding:11px;gap:10px;border:1px solid #e4ebef}
+.minimal-lab .editor-field label{font-size:12px;color:#536c80}
+.minimal-lab .editor-field:has([data-field-key="name"]),.minimal-lab .editor-field:has([data-particle-key="label"]),.minimal-lab .editor-field:has([data-particle-key="energyEV"]),.minimal-lab #particleEditor .editor-field:has(>span):not(:has(input)){display:none}
+.minimal-lab #deleteField,.minimal-lab #deleteParticle{font-size:12px;color:#a64d54;border-color:#ead9dc;background:white;padding:8px;width:100%}
+.minimal-lab .visual-toolbar{min-height:55px;height:auto;padding:10px 16px;gap:10px;flex-wrap:wrap}
+.minimal-lab .canvas-title b{font-size:15px}.minimal-lab .canvas-title small{display:block!important;font-size:11px;color:#71859a}
+.minimal-lab .toolbar-tools{gap:4px}.minimal-lab .tool-btn{font-size:12px;padding:8px 9px}
+.minimal-lab #planeCanvasWrap{height:clamp(480px,calc(100dvh - 235px),780px);min-height:420px;background:#f8fafc}
+.minimal-lab #planeCanvasWrap.full-screen-mode{height:100dvh!important;min-height:0}
+.minimal-lab #planeCanvasWrap:fullscreen{height:100vh!important;min-height:0}
+.minimal-lab .transport-bar{padding:14px 16px;gap:13px;background:white}
+.minimal-lab .transport-btn{width:42px;height:40px;font-size:17px;border-radius:9px}
+.minimal-lab .transport-btn.primary{background:#167d76;border-color:#167d76;color:#fff}
+.minimal-lab .timeline input{height:5px;margin:8px 0 5px}
+.minimal-lab .canvas-bottom-row{justify-content:flex-end;padding:8px 16px}
+.minimal-lab .field-legend{font-size:11px}.minimal-lab .bottom-right{gap:9px}
+.minimal-lab .canvas-overlay.bottom-left{font-size:11px}
+@media(max-width:1050px){.minimal-lab .lab-grid{grid-template-columns:290px minmax(0,1fr)}.minimal-lab .lab-grid.controls-collapsed{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){
+ .minimal-lab .app-shell{padding:0 10px 16px}.minimal-lab .topbar{height:59px;margin-bottom:10px}
+ .minimal-lab .brand strong{font-size:15px}.minimal-lab .brand-mark{width:32px;height:32px}.minimal-lab .brand-mark svg{width:27px;height:27px}
+ .minimal-lab .top-actions{gap:4px}.minimal-lab .icon-btn{width:33px;height:33px}
+ .minimal-lab .lab-grid{grid-template-columns:minmax(0,1fr);gap:12px}
+ .minimal-lab #magnet-plane .visual-panel{grid-row:1}.minimal-lab #magnet-plane .control-panel{grid-row:2;max-height:none;padding:14px}
+ .minimal-lab #planeCanvasWrap{height:clamp(300px,47dvh,460px);min-height:300px}
+ .minimal-lab .visual-toolbar{padding:10px 12px}.minimal-lab .canvas-title small{display:none!important}
+ .minimal-lab .toolbar-tools{width:100%;justify-content:flex-start;gap:2px}
+ .minimal-lab .tool-btn{padding:7px 6px;font-size:11px}
+ .minimal-lab .transport-bar{padding:12px;gap:9px;flex-wrap:wrap}
+ .minimal-lab .transport-buttons{gap:4px}.minimal-lab .transport-btn{width:38px;height:38px}
+ .minimal-lab .timeline{flex:1 1 130px;order:3}.minimal-lab .speed-control{margin-left:auto}
+ .minimal-lab .canvas-overlay.bottom-left{bottom:28px;left:8px;font-size:10px}
+ .minimal-lab .bottom-right{bottom:8px;right:8px}
+}
+</style>
 </head>
-<body>
+<body class="minimal-lab">
   <div class="app-shell">
     <header class="topbar">
       <a class="brand" href="#top" aria-label="带电粒子运动实验室首页">
@@ -77,12 +136,12 @@
 
             <section class="visual-panel">
               <div class="visual-toolbar">
-                <div class="canvas-title"><span class="canvas-live"></span><b>二维实验画布</b><small>单位：m · B 垂直纸面</small></div>
+                <div class="canvas-title"><span class="canvas-live"></span><b>运动模拟</b><small>单位：m · B 垂直纸面</small></div>
                 <div class="toolbar-tools"><button class="tool-btn active" id="gridToggle" title="显示网格">▦ 网格</button><button class="tool-btn active" id="vectorToggle" title="显示速度和洛伦兹力">↗ 矢量</button><button class="tool-btn" id="circleToggle" title="辅助圆">◯ 辅助圆</button><button class="tool-btn" id="addModeToggle" title="点击画布添加粒子">＋ 添加粒子</button><button class="tool-btn" id="resetView" title="重置视角">⌖ 视角</button></div>
               </div>
               <div class="canvas-wrap" id="planeCanvasWrap"><canvas id="planeCanvas" aria-label="二维带电粒子运动实验画布"></canvas><div class="canvas-overlay top-left"><span class="key-pill">拖动粒子</span><span class="key-pill">拖动速度箭头</span><span class="key-pill">滚轮缩放</span></div><div class="canvas-overlay bottom-left" id="canvasReadout">x：0.00 cm　y：0.00 cm</div><div class="canvas-overlay bottom-right"><span class="field-legend"><i class="dot-symbol"></i> B ⊙ 出屏</span><span class="field-legend"><i class="cross-symbol">×</i> B ⊗ 入屏</span></div></div>
               <div class="transport-bar">
-                <div class="transport-buttons"><button class="transport-btn primary" id="playBtn">▶</button><button class="transport-btn" id="stepBtn" title="单步运行">▸|</button><button class="transport-btn" id="resetBtn" title="重新发射">↺</button><button class="transport-btn" id="clearTrailsBtn" title="清除轨迹">⌫</button></div>
+                <div class="transport-buttons"><button class="transport-btn primary" id="playBtn" title="播放 / 暂停" aria-label="播放或暂停">▶</button><button class="transport-btn" id="stepBtn" title="单步运行" aria-label="单步运行">▸|</button><button class="transport-btn" id="resetBtn" title="重新发射" aria-label="重新发射">↺</button><button class="transport-btn" id="clearTrailsBtn" title="清除轨迹" aria-label="清除轨迹">⌫</button></div>
                 <div class="timeline"><div class="timeline-labels"><span>物理时间</span><strong id="simTimeLabel">0.000 μs</strong></div><input type="range" id="timeSlider" min="0" max="1000" value="0" /><div class="timeline-foot"><span>0</span><span id="durationLabel">演示时长 4.00 μs</span><span id="timeEndLabel">4.00 μs</span></div></div>
                 <div class="speed-control"><label for="playbackSpeed">播放倍率</label><select id="playbackSpeed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></div>
               </div>
@@ -166,7 +225,7 @@
     <footer class="footer"><div><b>PHYSICS LAB</b><span>带电粒子运动实验室</span></div><p>教学仿真模型 · 结果用于高中物理原理探究，不替代精密实验仪器。</p><span>教材依据：人教版（2019）选择性必修第二册 第一章</span></footer>
   </div>
 
-  <dialog id="helpDialog" class="help-dialog"><div class="dialog-head"><div><div class="eyebrow">QUICK GUIDE</div><h3>实验室使用说明</h3></div><button class="icon-btn" id="closeHelp">×</button></div><div class="help-content"><h4>二维磁场实验</h4><ul><li>添加磁场区域，设置磁感应强度、方向、位置和形状；多个区域的磁场按矢量方向叠加。</li><li>添加电子、质子或 α 粒子，修改初始位置、质量、电荷量、速率和方向。</li><li>拖动粒子改变位置；拖动速度箭头改变初速度；滚轮缩放，拖动画布空白处平移。</li><li>播放、暂停、单步运行。动画播放倍率只改变演示快慢，不改变物理计算。</li></ul><h4>V1.2：复杂磁场与临界轨迹</h4><ul><li>合磁场分析显示当前粒子初始位置处，各磁场区域的有符号贡献及叠加结果。</li><li>轨迹分段分析列出每一段的磁场、轨道半径、转角和边界事件。</li><li>圆形磁场临界探究通过调节 b/R，比较未进入、临界相切和穿入三种情况；此探究使用独立单圆形磁场模型，不修改主实验配置。</li></ul><p class="help-footnote">符号约定：二维画布 x 向右、y 向上；B ⊙ 表示出屏（+z），B ⊗ 表示入屏（−z）。</p></div></dialog>
+  <dialog id="helpDialog" class="help-dialog"><div class="dialog-head"><div><div class="eyebrow">QUICK GUIDE</div><h3>实验室使用说明</h3></div><button class="icon-btn" id="closeHelp">×</button></div><div class="help-content"><h4>二维磁场实验</h4><ul><li>添加磁场区域，设置磁感应强度、方向、位置和形状；多个区域的磁场按矢量方向叠加。</li><li>添加电子、质子或 α 粒子，修改初始位置、质量、电荷量、速率和方向。</li><li>拖动粒子改变位置；拖动速度箭头改变初速度；滚轮缩放，拖动画布空白处平移。</li><li>播放、暂停、单步运行。动画播放倍率只改变演示快慢，不改变物理计算。</li></ul><p class="help-footnote">符号约定：二维画布 x 向右、y 向上；B ⊙ 表示出屏（+z），B ⊗ 表示入屏（−z）。</p></div></dialog>
   <input type="file" id="configFile" accept="application/json" hidden />
   <script type="module" src="./src/app.js?v=1.2.5"></script>
 </body>
