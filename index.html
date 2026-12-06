@@ -8,63 +8,58 @@
   <title>带电粒子运动实验室 · PHYSICS LAB</title>
   <link rel="stylesheet" href="./styles.css?v=1.2.5" />
   <style>
-/* V1.3 — focused classroom simulation; retain original simulation DOM and engine. */
-body.minimal-lab{background:#f2f5f8;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Microsoft YaHei",sans-serif;color:#23364a}
-.minimal-lab .app-shell{max-width:1600px;padding:0 28px 24px}
-.minimal-lab .topbar{height:70px;gap:12px;margin-bottom:20px;border-bottom:1px solid #dfe6ed}
-.minimal-lab .brand{min-width:0;gap:10px}.minimal-lab .brand strong{font-size:18px;letter-spacing:0}
-.minimal-lab .brand-mark{width:38px;height:38px;background:#e5f3f1;border:0}
-.minimal-lab .top-actions{gap:8px}.minimal-lab .icon-btn{background:white;border:1px solid #dce5eb;color:#42586b;width:38px;height:38px}
-.minimal-lab .intro-row,.minimal-lab .workspace-head,.minimal-lab .subnav,
-.minimal-lab #magnet-helix,.minimal-lab #magnet-beam,
-.minimal-lab .lab-grid>.insight-panel,.minimal-lab #orbitStudyPanel,.minimal-lab .v12-analysis-grid,
-.minimal-lab #magnet-plane .compact-section{display:none!important}
-.minimal-lab .lab-grid{display:grid;grid-template-columns:330px minmax(0,1fr);gap:16px;align-items:start}
+/* V1.4 | minimal classroom workspace */
+body.minimal-lab{background:#f5f5f3;color:#202c35;font:15px system-ui,-apple-system,BlinkMacSystemFont,"Microsoft YaHei",sans-serif}
+.minimal-lab .app-shell{max-width:1660px;padding:0 32px 24px}
+.minimal-lab .topbar{height:76px;margin-bottom:24px;gap:12px;border:0}
+.minimal-lab .brand{min-width:0;gap:12px}.minimal-lab .brand strong{font-size:22px;letter-spacing:-.02em;color:#24333a;font-weight:650}
+.minimal-lab .brand-mark{width:42px;height:42px;border:0;background:#e2ece8;color:#276b5e}
+.minimal-lab .top-actions{gap:8px}.minimal-lab .icon-btn{width:42px;height:42px;border:0;background:transparent;color:#4c635f;font-size:22px}.minimal-lab .icon-btn:hover{background:#e5eae7}
+.minimal-lab .intro-row,.minimal-lab .workspace-head,.minimal-lab .subnav,.minimal-lab #magnet-helix,.minimal-lab #magnet-beam,.minimal-lab .lab-grid>.insight-panel,.minimal-lab #orbitStudyPanel,.minimal-lab .v12-analysis-grid,.minimal-lab #magnet-plane .compact-section,.minimal-lab .canvas-bottom-row,.minimal-lab .canvas-live,.minimal-lab .canvas-title small,.minimal-lab .section-icon,.minimal-lab .section-count,.minimal-lab .control-panel>.panel-title,.minimal-lab .section-heading,.minimal-lab .timeline-foot,.minimal-lab .speed-control label,.minimal-lab #canvasReadout,.minimal-lab .canvas-overlay.top-left,.minimal-lab #clearTrailsBtn{display:none!important}
+.minimal-lab .lab-grid{display:grid;grid-template-columns:350px minmax(0,1fr);gap:24px;align-items:start}
 .minimal-lab .lab-grid.controls-collapsed{grid-template-columns:minmax(0,1fr)}
-.minimal-lab #magnet-plane .control-panel,.minimal-lab #magnet-plane .visual-panel{background:white;border:1px solid #dfe7ed;border-radius:16px;box-shadow:0 4px 18px #23364a08}
-.minimal-lab #magnet-plane .control-panel{padding:18px;max-height:calc(100dvh - 116px);overflow:auto;scrollbar-width:thin;scrollbar-color:#c6d5dc transparent}
-.minimal-lab .panel-title{font-size:15px;color:#23364a;padding-bottom:12px}
-.minimal-lab .section-heading{margin-bottom:10px}.minimal-lab .section-heading b{font-size:15px;color:#23364a}
-.minimal-lab .section-count{display:block!important;color:#647a8c;font-size:11px}
-.minimal-lab .control-section{padding:16px 0}.minimal-lab .control-section:nth-child(3){border-bottom:0;padding-bottom:0}
-.minimal-lab .field-row,.minimal-lab .particle-row{font-size:13px;padding:10px 9px;border-radius:9px}
-.minimal-lab .field-row.active,.minimal-lab .particle-row.active{background:#eaf5f2;border-color:#b8dcd4}
-.minimal-lab .add-row select,.minimal-lab .editor-field input,.minimal-lab .editor-field select{background:white;border-color:#d9e3e9;min-height:38px;font-size:14px}
-.minimal-lab .add-row .btn-add{background:#167d76;color:white;border-color:#167d76;font-size:13px;padding:8px 11px;border-radius:9px}
-.minimal-lab .editor-card{background:#f7f9fb;padding:11px;gap:10px;border:1px solid #e4ebef}
-.minimal-lab .editor-field label{font-size:12px;color:#536c80}
-.minimal-lab .editor-field:has([data-field-key="name"]),.minimal-lab .editor-field:has([data-particle-key="label"]),.minimal-lab .editor-field:has([data-particle-key="energyEV"]),.minimal-lab #particleEditor .editor-field:has(>span):not(:has(input)){display:none}
-.minimal-lab #deleteField,.minimal-lab #deleteParticle{font-size:12px;color:#a64d54;border-color:#ead9dc;background:white;padding:8px;width:100%}
-.minimal-lab .visual-toolbar{min-height:55px;height:auto;padding:10px 16px;gap:10px;flex-wrap:wrap}
-.minimal-lab .canvas-title b{font-size:15px}.minimal-lab .canvas-title small{display:block!important;font-size:11px;color:#71859a}
-.minimal-lab .toolbar-tools{gap:4px}.minimal-lab .tool-btn{font-size:12px;padding:8px 9px}
-.minimal-lab #planeCanvasWrap{height:clamp(480px,calc(100dvh - 235px),780px);min-height:420px;background:#f8fafc}
-.minimal-lab #planeCanvasWrap.full-screen-mode{height:100dvh!important;min-height:0}
-.minimal-lab #planeCanvasWrap:fullscreen{height:100vh!important;min-height:0}
-.minimal-lab .transport-bar{padding:14px 16px;gap:13px;background:white}
-.minimal-lab .transport-btn{width:42px;height:40px;font-size:17px;border-radius:9px}
-.minimal-lab .transport-btn.primary{background:#167d76;border-color:#167d76;color:#fff}
-.minimal-lab .timeline input{height:5px;margin:8px 0 5px}
-.minimal-lab .canvas-bottom-row{justify-content:flex-end;padding:8px 16px}
-.minimal-lab .field-legend{font-size:11px}.minimal-lab .bottom-right{gap:9px}
-.minimal-lab .canvas-overlay.bottom-left{font-size:11px}
-@media(max-width:1050px){.minimal-lab .lab-grid{grid-template-columns:290px minmax(0,1fr)}.minimal-lab .lab-grid.controls-collapsed{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:760px){
- .minimal-lab .app-shell{padding:0 10px 16px}.minimal-lab .topbar{height:59px;margin-bottom:10px}
- .minimal-lab .brand strong{font-size:15px}.minimal-lab .brand-mark{width:32px;height:32px}.minimal-lab .brand-mark svg{width:27px;height:27px}
- .minimal-lab .top-actions{gap:4px}.minimal-lab .icon-btn{width:33px;height:33px}
- .minimal-lab .lab-grid{grid-template-columns:minmax(0,1fr);gap:12px}
- .minimal-lab #magnet-plane .visual-panel{grid-row:1}.minimal-lab #magnet-plane .control-panel{grid-row:2;max-height:none;padding:14px}
- .minimal-lab #planeCanvasWrap{height:clamp(300px,47dvh,460px);min-height:300px}
- .minimal-lab .visual-toolbar{padding:10px 12px}.minimal-lab .canvas-title small{display:none!important}
- .minimal-lab .toolbar-tools{width:100%;justify-content:flex-start;gap:2px}
- .minimal-lab .tool-btn{padding:7px 6px;font-size:11px}
- .minimal-lab .transport-bar{padding:12px;gap:9px;flex-wrap:wrap}
- .minimal-lab .transport-buttons{gap:4px}.minimal-lab .transport-btn{width:38px;height:38px}
- .minimal-lab .timeline{flex:1 1 130px;order:3}.minimal-lab .speed-control{margin-left:auto}
- .minimal-lab .canvas-overlay.bottom-left{bottom:28px;left:8px;font-size:10px}
- .minimal-lab .bottom-right{bottom:8px;right:8px}
-}
+.minimal-lab #magnet-plane .control-panel,.minimal-lab #magnet-plane .visual-panel{background:white;border:1px solid #e2e6e2;border-radius:20px;box-shadow:0 3px 15px #253d3005}
+.minimal-lab #magnet-plane .control-panel{padding:20px;max-height:calc(100dvh - 124px);overflow:auto;scrollbar-width:thin;scrollbar-color:#d0d9d4 transparent}
+.minimal-lab .settings-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:#f0f2ef;padding:4px;border-radius:12px;margin-bottom:20px}
+.minimal-lab .settings-radio{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.minimal-lab .settings-tabs label{padding:12px 6px;text-align:center;color:#586760;font-size:16px;font-weight:550;border-radius:9px;cursor:pointer}
+.minimal-lab #settingsField:checked~.settings-tabs label[for=settingsField],.minimal-lab #settingsParticle:checked~.settings-tabs label[for=settingsParticle]{background:#fff;color:#255b4e;box-shadow:0 1px 5px #23382a12}
+.minimal-lab #settingsField:focus-visible~.settings-tabs label[for=settingsField],.minimal-lab #settingsParticle:focus-visible~.settings-tabs label[for=settingsParticle]{outline:2px solid #297c6a}
+.minimal-lab #settingsField:checked~.particle-settings,.minimal-lab #settingsParticle:checked~.field-settings{display:none}
+.minimal-lab .control-section{padding:0!important;border:0!important}
+.minimal-lab .field-list,.minimal-lab .particle-list{gap:5px;margin-bottom:16px}
+.minimal-lab .field-row,.minimal-lab .particle-row{font-size:15px;padding:11px 12px;border-radius:10px;background:#f6f7f5;color:#46554c;min-height:44px}
+.minimal-lab .field-row.active,.minimal-lab .particle-row.active{background:#e8f1eb;border:1px solid #c8ded0;color:#255b4e}
+.minimal-lab .field-row small,.minimal-lab .particle-row small{font-size:13px!important;color:#52665a!important}
+.minimal-lab .add-row{gap:8px;align-items:stretch;margin-bottom:22px}
+.minimal-lab .add-row select,.minimal-lab .editor-field input,.minimal-lab .editor-field select{background:#f6f7f5;border:1px solid transparent;min-height:45px;font-size:15px;color:#263b34;border-radius:10px;padding:10px}
+.minimal-lab .add-row select:focus,.minimal-lab .editor-field input:focus,.minimal-lab .editor-field select:focus{border-color:#7aab96;outline:none;background:white}
+.minimal-lab .add-row .btn-add{background:#2b715e;color:white;border:0;font-size:15px;padding:10px 15px;border-radius:10px}
+.minimal-lab .editor-card{background:transparent;padding:0;gap:18px 12px;border:0;margin:0}
+.minimal-lab .editor-field{gap:7px}.minimal-lab .editor-field label{font-size:14px;color:#455b50;line-height:1.3}
+.minimal-lab .editor-unit{display:none}
+.minimal-lab .editor-field:has([data-field-key="name"]),.minimal-lab .editor-field:has([data-particle-key="label"]),.minimal-lab .editor-field:has([data-particle-key="energyEV"]),.minimal-lab #particleEditor .editor-field:has(>span):not(:has(input)),.minimal-lab .editor-field:has(input[data-unused="true"]){display:none}
+.minimal-lab #deleteField,.minimal-lab #deleteParticle{font-size:14px;color:#a65350;border:0;background:#faf1ef;padding:12px;width:100%;margin-top:8px}
+.minimal-lab .visual-toolbar{min-height:68px;height:auto;padding:14px 22px;gap:12px;flex-wrap:wrap;border:0}
+.minimal-lab .canvas-title b{font-size:18px;font-weight:650;color:#273b33}
+.minimal-lab .toolbar-tools{gap:5px}.minimal-lab .tool-btn,.minimal-lab .view-options>summary{font-size:14px;padding:9px 12px;border-radius:9px;color:#56685f;background:transparent;border:0;cursor:pointer}
+.minimal-lab .tool-btn.active,.minimal-lab .tool-btn:hover,.minimal-lab .view-options[open]>summary{color:#276b59;background:#e7f0e9;border:0}
+.minimal-lab .view-options{position:relative}.minimal-lab .view-options>summary{list-style:none;white-space:nowrap}.minimal-lab .view-options>summary::-webkit-details-marker{display:none}
+.minimal-lab .options-menu{position:absolute;right:0;top:calc(100% + 8px);z-index:20;min-width:190px;background:white;border:1px solid #dce5df;border-radius:13px;box-shadow:0 12px 28px #223b3020;padding:9px;display:grid;gap:3px}
+.minimal-lab .options-menu .tool-btn{text-align:left;width:100%}.minimal-lab .options-menu label{display:flex;align-items:center;gap:9px;font-size:14px;padding:8px 10px;color:#43594e;white-space:nowrap}
+.minimal-lab .options-menu input{accent-color:#2b715e;width:16px;height:16px}
+.minimal-lab #magnet-plane .visual-panel{overflow:visible}
+.minimal-lab #planeCanvasWrap{margin:0 16px;border:1px solid #e1e8e3;border-radius:13px;height:clamp(460px,calc(100dvh - 240px),820px);min-height:420px;background:#fcfdfb}
+.minimal-lab #planeCanvasWrap.full-screen-mode,.minimal-lab #planeCanvasWrap:fullscreen{margin:0;border:0;border-radius:0;height:100dvh!important;min-height:0}
+.minimal-lab .transport-bar{padding:18px 20px;gap:16px;background:white;border:0;border-radius:0 0 20px 20px}
+.minimal-lab .transport-btn{width:44px;height:44px;font-size:18px;border:0;background:#f0f3ef;color:#385748;border-radius:11px}
+.minimal-lab .transport-btn.primary{width:60px;background:#2b715e;color:#fff}
+.minimal-lab .timeline-labels{justify-content:flex-end}.minimal-lab .timeline-labels>span{display:none}.minimal-lab .timeline-labels strong{font:14px system-ui;color:#52675d;font-variant-numeric:tabular-nums}
+.minimal-lab .timeline input{height:5px;margin:10px 0 6px;accent-color:#2b715e}
+.minimal-lab .speed-control select{font-size:14px;border:0;background:#f0f3ef;color:#385748;border-radius:10px;padding:11px;min-height:44px}
+.minimal-lab .field-legend{font-size:13px;color:#64766c}.minimal-lab .bottom-right{bottom:12px;right:12px;gap:13px}
+@media(max-width:1150px){.minimal-lab .lab-grid{grid-template-columns:300px minmax(0,1fr);gap:16px}.minimal-lab .lab-grid.controls-collapsed{grid-template-columns:minmax(0,1fr)}.minimal-lab .app-shell{padding:0 20px 20px}}
+@media(max-width:760px){.minimal-lab .app-shell{padding:0 12px 16px}.minimal-lab .topbar{height:62px;margin-bottom:10px}.minimal-lab .brand strong{font-size:17px}.minimal-lab .brand-mark{width:32px;height:32px}.minimal-lab .top-actions{gap:2px}.minimal-lab .icon-btn{width:34px;height:36px;font-size:19px}.minimal-lab .lab-grid{grid-template-columns:minmax(0,1fr);gap:14px}.minimal-lab #magnet-plane .visual-panel{grid-row:1}.minimal-lab #magnet-plane .control-panel{grid-row:2;max-height:none;padding:16px}.minimal-lab #planeCanvasWrap{margin:0 10px;height:clamp(300px,48dvh,490px);min-height:300px}.minimal-lab .visual-toolbar{padding:12px 14px;gap:6px}.minimal-lab .canvas-title b{font-size:16px}.minimal-lab .toolbar-tools{gap:2px;flex-wrap:wrap}.minimal-lab .tool-btn,.minimal-lab .view-options>summary{font-size:13px;padding:8px}.minimal-lab .transport-bar{padding:12px;gap:8px;flex-wrap:wrap}.minimal-lab .transport-buttons{gap:4px}.minimal-lab .transport-btn{width:36px;height:40px}.minimal-lab .transport-btn.primary{width:45px}.minimal-lab .timeline{flex:1 1 110px;order:3}.minimal-lab .speed-control{margin-left:auto}.minimal-lab .bottom-right{gap:8px;bottom:8px;right:8px}.minimal-lab .field-legend{font-size:12px}}
 </style>
 </head>
 <body class="minimal-lab">
@@ -113,14 +108,14 @@ body.minimal-lab{background:#f2f5f8;font-family:system-ui,-apple-system,BlinkMac
         <div class="magnet-mode active" id="magnet-plane">
           <div class="lab-grid">
             <aside class="control-panel">
-              <div class="panel-title"><span>实验设置</span><span class="panel-step">01 / 03</span></div>
-              <div class="control-section">
+              <input class="settings-radio" type="radio" name="settingsTab" id="settingsField" checked aria-label="磁场设置"><input class="settings-radio" type="radio" name="settingsTab" id="settingsParticle" aria-label="粒子设置"><div class="settings-tabs"><label for="settingsField">磁场</label><label for="settingsParticle">粒子</label></div>
+              <div class="control-section field-settings">
                 <div class="section-heading"><span class="section-icon cyan">⌁</span><b>磁场区域</b><span class="section-count" id="fieldCount">1 个区域</span></div>
                 <div class="field-list" id="fieldList"></div>
                 <div class="add-row"><select id="newFieldShape" aria-label="磁场形状"><option value="plane">无限大匀强磁场</option><option value="halfplane">单直线边界磁场</option><option value="strip">平行双边界磁场</option><option value="rect" selected>矩形磁场</option><option value="circle">圆形磁场</option><option value="triangle">三角形磁场</option><option value="polygon">任意多边形磁场</option></select><button class="btn btn-add" id="addField">＋ 添加</button></div>
                 <div id="fieldEditor" class="editor-card"></div>
               </div>
-              <div class="control-section">
+              <div class="control-section particle-settings">
                 <div class="section-heading"><span class="section-icon amber">＋</span><b>带电粒子</b><span class="section-count" id="particleCount">1 个粒子</span></div>
                 <div class="particle-list" id="particleList"></div>
                 <div class="add-row"><select id="newParticlePreset" aria-label="粒子预设"><option value="proton">质子</option><option value="electron">电子</option><option value="alpha">α 粒子</option><option value="custom">自定义粒子</option></select><button class="btn btn-add" id="addParticle">＋ 添加</button></div>
@@ -137,13 +132,13 @@ body.minimal-lab{background:#f2f5f8;font-family:system-ui,-apple-system,BlinkMac
             <section class="visual-panel">
               <div class="visual-toolbar">
                 <div class="canvas-title"><span class="canvas-live"></span><b>运动模拟</b><small>单位：m · B 垂直纸面</small></div>
-                <div class="toolbar-tools"><button class="tool-btn active" id="gridToggle" title="显示网格">▦ 网格</button><button class="tool-btn active" id="vectorToggle" title="显示速度和洛伦兹力">↗ 矢量</button><button class="tool-btn" id="circleToggle" title="辅助圆">◯ 辅助圆</button><button class="tool-btn" id="addModeToggle" title="点击画布添加粒子">＋ 添加粒子</button><button class="tool-btn" id="resetView" title="重置视角">⌖ 视角</button></div>
+                <div class="toolbar-tools"><button class="tool-btn active" id="vectorToggle" title="显示速度和洛伦兹力">矢量</button><button class="tool-btn" id="circleToggle" title="辅助圆">辅助圆</button><details class="view-options"><summary>更多 ···</summary><div class="options-menu"><button class="tool-btn active" id="gridToggle" title="显示网格">网格</button><button class="tool-btn" id="addModeToggle" title="点击画布添加粒子">点击添加粒子</button><button class="tool-btn" id="resetView" title="重置视角">重置视角</button><label><input type="checkbox" id="showCenters" /> <span>圆心与半径</span></label><label><input type="checkbox" id="showEntry" /> <span>入射点 / 出射点</span></label><label><input type="checkbox" id="showForce" checked /> <span>洛伦兹力方向</span></label><label><input type="checkbox" id="showLabels" /> <span>坐标与数值标签</span></label><label><input type="checkbox" id="overlayTrails" /> <span>保留参数变化前的轨迹</span></label></div></details></div>
               </div>
-              <div class="canvas-wrap" id="planeCanvasWrap"><canvas id="planeCanvas" aria-label="二维带电粒子运动实验画布"></canvas><div class="canvas-overlay top-left"><span class="key-pill">拖动粒子</span><span class="key-pill">拖动速度箭头</span><span class="key-pill">滚轮缩放</span></div><div class="canvas-overlay bottom-left" id="canvasReadout">x：0.00 cm　y：0.00 cm</div><div class="canvas-overlay bottom-right"><span class="field-legend"><i class="dot-symbol"></i> B ⊙ 出屏</span><span class="field-legend"><i class="cross-symbol">×</i> B ⊗ 入屏</span></div></div>
+              <div class="canvas-wrap" id="planeCanvasWrap"><canvas id="planeCanvas" aria-label="二维带电粒子运动实验画布"></canvas><div class="canvas-overlay top-left"><span class="key-pill">拖动粒子</span><span class="key-pill">拖动速度箭头</span><span class="key-pill">滚轮缩放</span></div><div class="canvas-overlay bottom-left" id="canvasReadout">x：0.00 cm　y：0.00 cm</div><div class="canvas-overlay bottom-right"><span class="field-legend"><i class="dot-symbol"></i> 向外</span><span class="field-legend"><i class="cross-symbol">×</i> 向里</span></div></div>
               <div class="transport-bar">
                 <div class="transport-buttons"><button class="transport-btn primary" id="playBtn" title="播放 / 暂停" aria-label="播放或暂停">▶</button><button class="transport-btn" id="stepBtn" title="单步运行" aria-label="单步运行">▸|</button><button class="transport-btn" id="resetBtn" title="重新发射" aria-label="重新发射">↺</button><button class="transport-btn" id="clearTrailsBtn" title="清除轨迹" aria-label="清除轨迹">⌫</button></div>
-                <div class="timeline"><div class="timeline-labels"><span>物理时间</span><strong id="simTimeLabel">0.000 μs</strong></div><input type="range" id="timeSlider" min="0" max="1000" value="0" /><div class="timeline-foot"><span>0</span><span id="durationLabel">演示时长 4.00 μs</span><span id="timeEndLabel">4.00 μs</span></div></div>
-                <div class="speed-control"><label for="playbackSpeed">播放倍率</label><select id="playbackSpeed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></div>
+                <div class="timeline"><div class="timeline-labels"><span>物理时间</span><strong id="simTimeLabel">0.000 μs</strong></div><input type="range" id="timeSlider" aria-label="运动时间" min="0" max="1000" value="0" /><div class="timeline-foot"><span>0</span><span id="durationLabel">演示时长 4.00 μs</span><span id="timeEndLabel">4.00 μs</span></div></div>
+                <div class="speed-control"><label for="playbackSpeed">播放倍率</label><select id="playbackSpeed" aria-label="播放倍率"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></div>
               </div>
               <div class="canvas-bottom-row"><span>提示：磁场方向按右手坐标系定义；⊙ 表示垂直纸面向外，⊗ 表示垂直纸面向里。</span><button id="fullscreenCanvas" class="text-action">画布全屏 ↗</button></div>
             </section>
@@ -159,7 +154,7 @@ body.minimal-lab{background:#f2f5f8;font-family:system-ui,-apple-system,BlinkMac
               </div>
               <div class="formula-card"><div class="formula-heading">核心规律 <span>匀强磁场 · v ⟂ B</span></div><div class="formula-main">|q|vB = <span>mv²</span>/<span>r</span></div><div class="formula-result">r = <b>mv</b> / <b>|q|B</b></div><div class="formula-result">T = <b>2πm</b> / <b>|q|B</b></div><p>洛伦兹力始终与速度垂直，只改变速度方向，不改变速率和动能。</p></div>
               <div class="insight-subtitle">显示辅助量</div>
-              <div class="toggle-list"><label><input type="checkbox" id="showCenters" checked /> <span>圆心与半径</span></label><label><input type="checkbox" id="showEntry" checked /> <span>入射点 / 出射点</span></label><label><input type="checkbox" id="showForce" checked /> <span>洛伦兹力方向</span></label><label><input type="checkbox" id="showLabels" checked /> <span>坐标与数值标签</span></label><label><input type="checkbox" id="overlayTrails" /> <span>保留参数变化前的轨迹</span></label></div>
+              <div class="toggle-list"></div>
               <div class="conservation-note"><span>✓</span><div><b>能量守恒检查</b><small id="energyCheck">纯磁场段：速率恒定，动能不变。</small></div></div>
             </aside>
           </div>
@@ -227,6 +222,6 @@ body.minimal-lab{background:#f2f5f8;font-family:system-ui,-apple-system,BlinkMac
 
   <dialog id="helpDialog" class="help-dialog"><div class="dialog-head"><div><div class="eyebrow">QUICK GUIDE</div><h3>实验室使用说明</h3></div><button class="icon-btn" id="closeHelp">×</button></div><div class="help-content"><h4>二维磁场实验</h4><ul><li>添加磁场区域，设置磁感应强度、方向、位置和形状；多个区域的磁场按矢量方向叠加。</li><li>添加电子、质子或 α 粒子，修改初始位置、质量、电荷量、速率和方向。</li><li>拖动粒子改变位置；拖动速度箭头改变初速度；滚轮缩放，拖动画布空白处平移。</li><li>播放、暂停、单步运行。动画播放倍率只改变演示快慢，不改变物理计算。</li></ul><p class="help-footnote">符号约定：二维画布 x 向右、y 向上；B ⊙ 表示出屏（+z），B ⊗ 表示入屏（−z）。</p></div></dialog>
   <input type="file" id="configFile" accept="application/json" hidden />
-  <script type="module" src="./src/app.js?v=1.2.5"></script>
+  <script type="module" src="./src/app.js?v=1.4.0"></script>
 </body>
 </html>
