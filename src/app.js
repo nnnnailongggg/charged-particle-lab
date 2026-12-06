@@ -25,7 +25,7 @@ const state={
   magnetMode:'plane',fields:[makeField('rect',{id:'field-1',name:'矩形匀强磁场',x:-0.045,y:-0.035,w:0.09,h:0.07,B:0.05,direction:'out'})],
   particles:[{id:'p-1',label:'质子',preset:'proton',m:CONSTANTS.mp,q:CONSTANTS.e,x:-0.075,y:0,v:2e5,angle:0,vx:2e5,vy:0,color:PARTICLE_PRESETS.proton.color}],
   selectedField:'field-1',selectedParticle:'p-1',trajectories:[],history:[],simTime:0,duration:0,playing:false,playback:1,addMode:false,
-  showGrid:true,showVectors:true,showCircle:false,showCenters:true,showEntry:true,showForce:true,showLabels:true,overlay:false,
+  showGrid:true,showVectors:true,showCircle:false,showCenters:false,showEntry:false,showForce:true,showLabels:false,overlay:false,
   beamParticles:[],beamTrajectories:[],beamFields:[],beamTime:0,beamDuration:0,beamRunning:false,beamMode:null,beamSource:null,beamFocusPoint:null,beamReferencePeriod:0,beamFocusValid:false,beamOrbitRadius:0,beamFieldRadius:0,
 };
 let refreshV12=()=>{};
@@ -59,9 +59,9 @@ function drawGrid(ctx,view,w,h){
   const left=view.cx-w/(2*view.scale),right=view.cx+w/(2*view.scale),bottom=view.cy-h/(2*view.scale),top=view.cy+h/(2*view.scale);
   const x0=Math.floor(left/step)*step,y0=Math.floor(bottom/step)*step;
   ctx.save();ctx.lineWidth=1;
-  for(let x=x0;x<=right+step;x+=step){const sx=worldToScreen({x,y:0},view,w,h).x;ctx.strokeStyle=Math.abs(x)<step/4?'rgba(81,111,145,.34)':'rgba(89,116,147,.13)';ctx.beginPath();ctx.moveTo(sx,0);ctx.lineTo(sx,h);ctx.stroke();}
-  for(let y=y0;y<=top+step;y+=step){const sy=worldToScreen({x:0,y},view,w,h).y;ctx.strokeStyle=Math.abs(y)<step/4?'rgba(81,111,145,.34)':'rgba(89,116,147,.13)';ctx.beginPath();ctx.moveTo(0,sy);ctx.lineTo(w,sy);ctx.stroke();}
-  ctx.fillStyle='rgba(84,105,130,.72)';ctx.font='9px DM Mono, monospace';ctx.fillText('x / m',w-42,h/2-8);ctx.fillText('y / m',w/2+8,13);ctx.restore();
+  for(let x=x0;x<=right+step;x+=step){const sx=worldToScreen({x,y:0},view,w,h).x;ctx.strokeStyle=Math.abs(x)<step/4?'rgba(104,126,112,.25)':'rgba(116,138,123,.10)';ctx.beginPath();ctx.moveTo(sx,0);ctx.lineTo(sx,h);ctx.stroke();}
+  for(let y=y0;y<=top+step;y+=step){const sy=worldToScreen({x:0,y},view,w,h).y;ctx.strokeStyle=Math.abs(y)<step/4?'rgba(104,126,112,.25)':'rgba(116,138,123,.10)';ctx.beginPath();ctx.moveTo(0,sy);ctx.lineTo(w,sy);ctx.stroke();}
+  ctx.fillStyle='rgba(84,105,130,.72)';ctx.font='12px system-ui, sans-serif';ctx.fillText('x / m',w-42,h/2-8);ctx.fillText('y / m',w/2+8,13);ctx.restore();
 }
 function fieldPath(ctx,f,view,w,h){
   const to=(p)=>worldToScreen(p,view,w,h);ctx.beginPath();
@@ -80,14 +80,14 @@ function drawField(ctx,f,view,w,h,index=0){
   if(!f.enabled)return;
   const outward=f.direction==='out';const tint=outward?'rgba(22,141,141,.10)':'rgba(200,92,104,.09)';const stroke=outward?'rgba(22,141,141,.72)':'rgba(200,92,104,.72)';
   ctx.save();fieldPath(ctx,f,view,w,h);ctx.fillStyle=tint;ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=1.2;ctx.setLineDash(f.shape==='halfplane'||f.shape==='strip'?[5,4]:[]);ctx.stroke();ctx.setLineDash([]);ctx.clip();
-  const step=Math.max(22,Math.min(42,view.scale*.012));ctx.fillStyle=outward?'rgba(22,141,141,.72)':'rgba(200,92,104,.78)';ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=1.25;
+  const step=Math.max(30,Math.min(48,view.scale*.015));ctx.fillStyle=outward?'rgba(22,141,141,.48)':'rgba(200,92,104,.55)';ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=1.25;
   for(let x=step/2;x<w;x+=step){for(let y=step/2;y<h;y+=step){
     const p=screenToWorld({x,y},view,w,h);if(!containsPoint(f,p))continue;
     if(outward){ctx.beginPath();ctx.arc(x,y,1.7,0,TAU);ctx.fill();}else{ctx.beginPath();ctx.moveTo(x-3,y-3);ctx.lineTo(x+3,y+3);ctx.moveTo(x-3,y+3);ctx.lineTo(x+3,y-3);ctx.stroke();}
   }}
   ctx.restore();
   const labelPos=f.shape==='circle'?{x:f.x,y:f.y}:{x:f.x+(f.w||0)/2,y:f.y+(f.h||0)/2};const s=toLabel(labelPos,view,w,h);
-  ctx.save();ctx.font='10px DM Mono, monospace';ctx.fillStyle=outward?'#147f80':'#b34e5a';ctx.fillText(`B = ${Math.abs(f.B).toFixed(3)} T`,s.x+6,s.y-7);ctx.restore();
+  ctx.save();ctx.font='13px system-ui, sans-serif';ctx.fillStyle=outward?'#147f80':'#b34e5a';ctx.fillText(`B = ${Math.abs(f.B).toFixed(3)} T`,s.x+6,s.y-7);ctx.restore();
 }
 function toLabel(p,view,w,h){return worldToScreen(p,view,w,h)}
 function segmentPoint(seg,t){const {x,y,vx,vy,omega}=seg;if(Math.abs(omega)<1e-18)return{x:x+vx*t,y:y+vy*t};const s=Math.sin(omega*t),c=Math.cos(omega*t);return{x:x+(vx*s+vy*(1-c))/omega,y:y+(vy*s-vx*(1-c))/omega};}
@@ -97,15 +97,15 @@ function drawTrajectory(ctx,traj,upto,view,w,h,color,alpha=1,width=2){
   ctx.stroke();ctx.restore();
 }
 function drawCircle(ctx,c,r,view,w,h,color,dash=[4,4],width=1){const p=worldToScreen(c,view,w,h);ctx.save();ctx.strokeStyle=color;ctx.lineWidth=width;ctx.setLineDash(dash);ctx.beginPath();ctx.arc(p.x,p.y,Math.abs(r*view.scale),0,TAU);ctx.stroke();ctx.restore();}
-function drawParticle(ctx,p,ps,view,w,h,selected){const s=worldToScreen(p,view,w,h);ctx.save();ctx.shadowColor=ps.color;ctx.shadowBlur=selected?14:7;ctx.fillStyle=ps.color;ctx.beginPath();ctx.arc(s.x,s.y,selected?5.8:4.2,0,TAU);ctx.fill();ctx.shadowBlur=0;ctx.strokeStyle='#ffffff';ctx.lineWidth=1.5;ctx.stroke();if(selected){ctx.strokeStyle=ps.color+'88';ctx.setLineDash([3,4]);ctx.beginPath();ctx.arc(s.x,s.y,11,0,TAU);ctx.stroke();ctx.setLineDash([]);}if(state.showLabels){ctx.fillStyle='#30465d';ctx.font='10px DM Mono, monospace';ctx.fillText(ps.label,s.x+9,s.y-8);}ctx.restore();}
-function drawVector(ctx,origin,vec,view,w,h,color,label,scaleWorld){const a=worldToScreen(origin,view,w,h);const mag=Math.hypot(vec.x,vec.y);if(mag<1e-20)return;const n={x:vec.x/mag,y:vec.y/mag};const len=scaleWorld*view.scale;const b={x:a.x+n.x*len,y:a.y-n.y*len};screenArrow(ctx,a,b,color,2);ctx.save();ctx.font='10px DM Mono, monospace';ctx.fillStyle=color;ctx.fillText(label,b.x+5,b.y-5);ctx.restore();}
+function drawParticle(ctx,p,ps,view,w,h,selected){const s=worldToScreen(p,view,w,h);ctx.save();ctx.shadowColor=ps.color;ctx.shadowBlur=selected?5:2;ctx.fillStyle=ps.color;ctx.beginPath();ctx.arc(s.x,s.y,selected?6.5:5,0,TAU);ctx.fill();ctx.shadowBlur=0;ctx.strokeStyle='#ffffff';ctx.lineWidth=1.5;ctx.stroke();if(selected){ctx.strokeStyle=ps.color+'88';ctx.setLineDash([3,4]);ctx.beginPath();ctx.arc(s.x,s.y,11,0,TAU);ctx.stroke();ctx.setLineDash([]);}if(state.showLabels){ctx.fillStyle='#30465d';ctx.font='10px DM Mono, monospace';ctx.fillText(ps.label,s.x+9,s.y-8);}ctx.restore();}
+function drawVector(ctx,origin,vec,view,w,h,color,label,scaleWorld){const a=worldToScreen(origin,view,w,h);const mag=Math.hypot(vec.x,vec.y);if(mag<1e-20)return;const n={x:vec.x/mag,y:vec.y/mag};const len=scaleWorld*view.scale;const b={x:a.x+n.x*len,y:a.y-n.y*len};screenArrow(ctx,a,b,color,2);ctx.save();ctx.font='13px system-ui, sans-serif';ctx.fillStyle=color;ctx.fillText(label,b.x+5,b.y-5);ctx.restore();}
 function drawPlane(){
-  const canvas=$('planeCanvas');if(!canvas)return;const {ctx,w,h}=canvasCtx(canvas);if(w<2||h<2)return;ctx.clearRect(0,0,w,h);const grad=ctx.createLinearGradient(0,0,w,h);grad.addColorStop(0,'#fbfdff');grad.addColorStop(1,'#f1f5fa');ctx.fillStyle=grad;ctx.fillRect(0,0,w,h);
+  const canvas=$('planeCanvas');if(!canvas)return;const {ctx,w,h}=canvasCtx(canvas);if(w<2||h<2)return;ctx.clearRect(0,0,w,h);const grad=ctx.createLinearGradient(0,0,w,h);grad.addColorStop(0,'#fdfefc');grad.addColorStop(1,'#f9fbf8');ctx.fillStyle=grad;ctx.fillRect(0,0,w,h);
   drawGrid(ctx,planeView,w,h);state.fields.forEach((f,i)=>drawField(ctx,f,planeView,w,h,i));
   const selectedField=getSelectedField();if(selectedField){ctx.save();ctx.fillStyle='#d99a38';ctx.strokeStyle='#ffffff';ctx.lineWidth=1.5;if(selectedField.points){selectedField.points.forEach(pt=>{const sp=worldToScreen(pt,planeView,w,h);ctx.beginPath();ctx.arc(sp.x,sp.y,5,0,TAU);ctx.fill();ctx.stroke();});}else if(selectedField.shape==='circle'){const sp=worldToScreen({x:selectedField.x+selectedField.r,y:selectedField.y},planeView,w,h);ctx.beginPath();ctx.arc(sp.x,sp.y,5,0,TAU);ctx.fill();ctx.stroke();}else if(selectedField.shape==='rect'){const sp=worldToScreen({x:selectedField.x+selectedField.w,y:selectedField.y+selectedField.h},planeView,w,h);ctx.beginPath();ctx.arc(sp.x,sp.y,5,0,TAU);ctx.fill();ctx.stroke();}ctx.restore();}
   if(state.overlay){state.history.forEach((item)=>item.trajectories.forEach((t,i)=>drawTrajectory(ctx,t,t.duration,planeView,w,h,colorSet[(i+4)%colorSet.length],.23,1.3)));}
-  state.particles.forEach((p,i)=>{const traj=state.trajectories[i];if(!traj)return;drawTrajectory(ctx,traj,state.simTime,planeView,w,h,p.color,.9,2);if(state.showEntry){traj.segments.slice(1).forEach(seg=>{const a=worldToScreen({x:seg.x,y:seg.y},planeView,w,h);ctx.fillStyle='#647b92';ctx.beginPath();ctx.arc(a.x,a.y,2.7,0,TAU);ctx.fill();});}
-    const st=stateAt(traj,state.simTime);if(!st)return;drawParticle(ctx,p,st,planeView,w,h,p.id===state.selectedParticle);
+  state.particles.forEach((p,i)=>{const traj=state.trajectories[i];if(!traj)return;drawTrajectory(ctx,traj,state.simTime,planeView,w,h,p.color,.97,2.8);if(state.showEntry){traj.segments.slice(1).forEach(seg=>{const a=worldToScreen({x:seg.x,y:seg.y},planeView,w,h);ctx.fillStyle='#647b92';ctx.beginPath();ctx.arc(a.x,a.y,2.7,0,TAU);ctx.fill();});}
+    const st=stateAt(traj,state.simTime);if(!st)return;drawParticle(ctx,st,p,planeView,w,h,p.id===state.selectedParticle);
     if(p.id===state.selectedParticle){const B=fieldAt({x:st.x+st.vx/(Math.hypot(st.vx,st.vy)||1)*1e-8,y:st.y+st.vy/(Math.hypot(st.vx,st.vy)||1)*1e-8},state.fields);if(state.showVectors){drawVector(ctx,{x:st.x,y:st.y},{x:st.vx,y:st.vy},planeView,w,h,'#2878bd','v',.018);if(state.showForce){const F={x:p.q*st.vy*B,y:-p.q*st.vx*B};drawVector(ctx,{x:st.x,y:st.y},F,planeView,w,h,'#c9852c','F洛',.013);}}
       if(state.showCircle&&Math.abs(st.omega)>1e-18){const c={x:st.x+st.vy/st.omega,y:st.y-st.vx/st.omega};const r=Math.hypot(st.vx,st.vy)/Math.abs(st.omega);drawCircle(ctx,c,r,planeView,w,h,'rgba(201,133,44,.78)',[3,4],1.3);}
       if(state.showCenters&&Math.abs(st.omega)>1e-18){const c={x:st.x+st.vy/st.omega,y:st.y-st.vx/st.omega};const sc=worldToScreen(c,planeView,w,h);ctx.fillStyle='#c9852c';ctx.beginPath();ctx.arc(sc.x,sc.y,3,0,TAU);ctx.fill();ctx.fillStyle='#a66a21';ctx.font='9px DM Mono, monospace';ctx.fillText('O',sc.x+6,sc.y-5);const p0=worldToScreen({x:st.x,y:st.y},planeView,w,h);worldLine(ctx,c,{x:st.x,y:st.y},planeView,w,h,'rgba(201,133,44,.72)',1,[3,3]);}
@@ -162,10 +162,10 @@ function renderFieldList(){
   $('fieldList').innerHTML=state.fields.map(f=>`<button class="field-row ${f.id===state.selectedField?'active':''}" data-field-id="${escHtml(f.id)}"><i class="field-color" style="background:${f.direction==='out'?'#59d8c5':'#ff8996'}"></i><span>${escHtml(f.name)}</span><small>${f.B.toFixed(3)} T</small></button>`).join('');
   $('fieldList').querySelectorAll('[data-field-id]').forEach(b=>b.addEventListener('click',()=>{state.selectedField=b.dataset.fieldId;renderFieldList();renderFieldEditor();drawPlane();drawOrbitStudy();refreshV12();}));renderFieldEditor();
 }
-function editorInput(label,key,value,unit='',step='0.001',wide=false){return `<div class="editor-field ${wide?'wide':''}"><label>${label}</label><input type="number" data-field-key="${key}" value="${Number(value).toPrecision(5)}" step="${step}"><span class="editor-unit">${unit}</span></div>`;}
+function editorInput(label,key,value,unit='',step='0.001',wide=false){return `<div class="editor-field ${wide?'wide':''}"><label>${label}${unit?'（'+unit+'）':''}</label><input type="number" data-field-key="${key}" value="${Number(Number(value).toPrecision(5))}" step="${step}"></div>`;}
 function renderFieldEditor(){
   const f=getSelectedField(),box=$('fieldEditor');if(!f){box.innerHTML='';return;}
-  let html=editorInput('磁感应强度 B','B',f.B,'T','0.001')+`<div class="editor-field"><label>磁场方向</label><select data-field-key="direction"><option value="out" ${f.direction==='out'?'selected':''}>⊙ 垂直纸面向外</option><option value="in" ${f.direction==='in'?'selected':''}>⊗ 垂直纸面向里</option></select></div>`;
+  let html=editorInput('磁感应强度 B','B',f.B,'T','0.001')+`<div class="editor-field"><label>磁场方向</label><select data-field-key="direction"><option value="out" ${f.direction==='out'?'selected':''}>⊙ 向外</option><option value="in" ${f.direction==='in'?'selected':''}>⊗ 向里</option></select></div>`;
   html+=editorInput('参考点 x','x',f.x,'m','0.001')+editorInput('参考点 y','y',f.y,'m','0.001');
   if(f.shape==='rect')html+=editorInput('宽度 w','w',f.w,'m','0.001')+editorInput('高度 h','h',f.h,'m','0.001');
   if(f.shape==='circle')html+=editorInput('半径 r','r',f.r,'m','0.001');
@@ -187,7 +187,7 @@ function renderParticleList(){
 }
 function renderParticleEditor(){
   const p=getSelectedParticle(),box=$('particleEditor');if(!p){box.innerHTML='';return;}
-  box.innerHTML=`<div class="editor-field"><label>质量 m（kg）</label><input type="number" data-particle-key="m" value="${p.m}" step="1e-30" min="1e-40"></div><div class="editor-field"><label>电荷量 q（C）</label><input type="number" data-particle-key="q" value="${p.q}" step="1e-20"></div><div class="editor-field"><label>初始位置 x（cm）</label><input type="number" data-particle-key="xcm" value="${(p.x*100).toFixed(3)}" step="0.1"></div><div class="editor-field"><label>初始位置 y（cm）</label><input type="number" data-particle-key="ycm" value="${(p.y*100).toFixed(3)}" step="0.1"></div><div class="editor-field"><label>初速度大小 v（m/s）</label><input type="number" data-particle-key="v" value="${p.v}" step="1000" min="0"></div><div class="editor-field"><label>初速度方向 θ</label><input type="number" data-particle-key="angle" value="${p.angle.toFixed(2)}" step="1"></div><div class="editor-field"><label>初始动能（eV）</label><input type="number" data-particle-key="energyEV" value="${(.5*p.m*p.v*p.v/CONSTANTS.e).toPrecision(5)}" step="1" min="0"></div><div class="editor-field"><label>电荷符号可正可负</label><span style="font-size:12px;color:#71849a">${p.q<0?'负电荷':p.q>0?'正电荷':'中性粒子'}</span></div><div class="editor-field wide"><label>粒子名称</label><input type="text" data-particle-key="label" value="${escHtml(p.label)}"></div><div class="editor-field wide"><button class="btn btn-quiet" id="deleteParticle" type="button">删除当前粒子</button></div>`;
+  box.innerHTML=`<div class="editor-field"><label>质量 m（kg）</label><input type="number" data-particle-key="m" value="${p.m}" step="1e-30" min="1e-40"></div><div class="editor-field"><label>电荷量 q（C）</label><input type="number" data-particle-key="q" value="${p.q}" step="1e-20"></div><div class="editor-field"><label>位置 x（cm）</label><input type="number" data-particle-key="xcm" value="${(p.x*100).toFixed(3)}" step="0.1"></div><div class="editor-field"><label>位置 y（cm）</label><input type="number" data-particle-key="ycm" value="${(p.y*100).toFixed(3)}" step="0.1"></div><div class="editor-field"><label>速度 v（m/s）</label><input type="number" data-particle-key="v" value="${p.v}" step="1000" min="0"></div><div class="editor-field"><label>初速度方向 θ（°）</label><input type="number" data-particle-key="angle" value="${p.angle.toFixed(2)}" step="1"></div><div class="editor-field"><label>初始动能（eV）</label><input type="number" data-particle-key="energyEV" value="${(.5*p.m*p.v*p.v/CONSTANTS.e).toPrecision(5)}" step="1" min="0"></div><div class="editor-field"><label>电荷符号可正可负</label><span style="font-size:12px;color:#71849a">${p.q<0?'负电荷':p.q>0?'正电荷':'中性粒子'}</span></div><div class="editor-field wide"><label>粒子名称</label><input type="text" data-particle-key="label" value="${escHtml(p.label)}"></div><div class="editor-field wide"><button class="btn btn-quiet" id="deleteParticle" type="button">删除当前粒子</button></div>`;
   box.querySelectorAll('[data-particle-key]').forEach(input=>input.addEventListener('change',()=>{
     const k=input.dataset.particleKey,v=input.type==='text'?input.value:Number(input.value);
     if(k==='xcm')p.x=v/100;else if(k==='ycm')p.y=v/100;else if(k==='energyEV')p.v=Math.sqrt(Math.max(0,2*v*CONSTANTS.e/p.m));else p[k]=v;
