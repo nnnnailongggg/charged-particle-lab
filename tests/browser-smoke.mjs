@@ -50,30 +50,41 @@ async function assertCanvasPainted(selector, label) {
 try {
   await page.goto('http://127.0.0.1:4173/', { waitUntil:'networkidle' });
   assert.equal(await page.title(), '带电粒子运动实验室 · PHYSICS LAB');
-  const startupError = await page.locator('#runtimeError').textContent().catch(() => '');
-  assert.equal(await page.locator('#runtimeError').count(), 0, 'startup should not show runtime error. Message: ' + startupError + ' Console: ' + errors.join(' | '));
+  const runtimeError = page.locator('#runtimeError');
+  const startupError = (await runtimeError.allTextContents()).join(' | ');
+  assert.equal(await runtimeError.count(), 0, 'startup should not show runtime error. Message: ' + startupError + ' Console: ' + errors.join(' | '));
   await assertCanvasPainted('#planeCanvas','2D');
 
-  await page.locator('[data-magnet-mode="helix"]').click();
-  await page.waitForFunction(() => document.querySelector('#magnet-helix')?.classList.contains('active'));
-  await assertCanvasPainted('#helixCanvas','3D helix');
-  await page.locator('#helixParticle').selectOption('electron');
-  await assertCanvasPainted('#helixCanvas','electron helix');
+  assert.equal(await page.locator('#fieldEditor [data-field-key="B"]').inputValue(), '0.05',
+    'default field strength should not have trailing zeros');
+  const fieldRows = page.locator('#fieldList [data-field-id]');
+  const fieldCount = await fieldRows.count();
+  assert.ok(fieldCount > 0, 'the initial field list is empty');
+  await page.locator('#newFieldShape').selectOption('circle');
+  await page.locator('#addField').click();
+  assert.equal(await fieldRows.count(), fieldCount + 1, 'adding a magnetic field did not add a row');
+  assert.equal(await page.locator('#fieldEditor [data-field-key="r"]').isVisible(), true,
+    'the selected circular field should expose an editable radius');
 
-  await page.locator('[data-magnet-mode="beam"]').click();
-  await page.waitForFunction(() => document.querySelector('#magnet-beam')?.classList.contains('active'));
-  await assertCanvasPainted('#beamCanvas','beam focus');
-  assert.equal(await page.locator('#beamPreset').inputValue(), 'focus');
-  await page.locator('#beamDivergeQuick').click();
-  assert.equal(await page.locator('#beamPreset').inputValue(), 'diverge');
-  await page.waitForFunction(() => document.querySelector('#beamReadout').textContent.includes('磁发散'));
-  await assertCanvasPainted('#beamCanvas','beam divergence');
-  await page.locator('#beamFocusQuick').click();
-  assert.equal(await page.locator('#beamPreset').inputValue(), 'focus');
-  await page.waitForFunction(() => document.querySelector('#beamReadout').textContent.includes('磁聚焦'));
+  await page.locator('label[for="settingsParticle"]').click();
+  const particleRows = page.locator('#particleList [data-particle-id]');
+  const particleCount = await particleRows.count();
+  assert.ok(particleCount > 0, 'the initial particle list is empty');
+  await page.locator('#newParticlePreset').selectOption('electron');
+  await page.locator('#addParticle').click();
+  assert.equal(await particleRows.count(), particleCount + 1, 'adding an electron did not add a row');
+  assert.match(await page.locator('#particleList .particle-row.active').textContent(), /电子/);
 
-  await page.locator('[data-magnet-mode="plane"]').click();
-  await page.waitForFunction(() => document.querySelector('#magnet-plane')?.classList.contains('active'));
+  const time = page.locator('#timeSlider');
+  assert.equal(await time.inputValue(), '0');
+  await page.locator('#playBtn').click();
+  await page.waitForFunction(() => Number(document.querySelector('#timeSlider')?.value) > 0,
+    undefined, { timeout: 5000 });
+  await assertCanvasPainted('#planeCanvas','2D simulation');
+  await page.locator('#resetBtn').click();
+  assert.equal(await time.inputValue(), '0', 'reset should return the timeline to zero');
+  assert.equal(await page.locator('#simTimeLabel').textContent(), '0 μs');
+
   await page.setViewportSize({ width:390, height:844 });
   await page.waitForTimeout(150);
   const mobile = await page.evaluate(() => ({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,canvas:document.querySelector('#planeCanvas').getBoundingClientRect().width}));
@@ -81,7 +92,7 @@ try {
   assert.ok(mobile.canvas > 250, 'mobile canvas is too narrow: ' + JSON.stringify(mobile));
 
   assert.deepEqual(errors, [], 'browser console/runtime errors: ' + errors.join(' | '));
-  process.stdout.write('Browser smoke passed: 2D, 3D (proton/electron), beam focus/divergence, mobile layout.\n');
+  process.stdout.write('Browser smoke passed: 2D fields, particles, playback/reset, and mobile layout.\n');
 } finally {
   await browser.close();
   await new Promise(resolve => server.close(resolve));
