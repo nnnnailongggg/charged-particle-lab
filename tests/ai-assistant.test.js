@@ -83,3 +83,32 @@ test('prompt does not require numeric values for symbolic variables and avoids g
  assert.match(prompt,/不能擅自认定为质子或电子/);
  assert.match(prompt,/shape:"polygon"/);
 });
+
+test('recognizes and sanitizes orbit-radius ratios as first-class AI constraints',()=>{
+ const p=sanitizeProposal({
+  summary:'轨迹半径是圆形磁场半径的三倍',
+  field:{action:'update',shape:'circle',r:.04,B:.05,direction:'out'},
+  particle:{action:'update',preset:'proton',v:null,m:null,q:null},
+  relation:{enabled:true,type:'orbit_radius_ratio',measureKey:'radius',ratio:3,adjust:'speed'},
+  questions:[],warnings:[],assumptions:[],confidence:.94
+ });
+ assert.deepEqual(p.relation,{enabled:true,type:'orbit_radius_ratio',measureKey:'radius',ratio:3,adjust:'speed'});
+});
+
+test('rejects unsupported geometric reference keys and out-of-range ratios',()=>{
+ const p=sanitizeProposal({
+  field:{action:'update',shape:'triangle'},
+  particle:{action:'update',preset:'proton'},
+  relation:{enabled:true,type:'orbit_radius_ratio',measureKey:'inventedLength',ratio:3,adjust:'speed'},
+  warnings:[],questions:[],assumptions:[]
+ });
+ assert.equal(p.relation,null);
+ assert.ok(p.warnings.some(x=>x.includes('参照量或比例')));
+});
+
+test('AI prompt distinguishes geometric ratio constraints from absolute values and chooses a free parameter',()=>{
+ const prompt=buildPrompt('粒子轨迹半径是圆形磁场半径的三倍，速度未给出', {});
+ assert.match(prompt,/必须输出 relation\.enabled=true/);
+ assert.match(prompt,/relation\.adjust="speed"/);
+ assert.match(prompt,/不能擅自修改/);
+});
