@@ -661,7 +661,7 @@ function applyAssistantProposal(proposal,{start=false}={}){
     const patch=clean(particlePatch,particleKeys);
     const chargeSign=patch.chargeSign;delete patch.chargeSign;
     if(patch.preset==='custom'){
-      const currentIndex=config.particles.findIndex(p=>p.id===config.selectedParticle);
+      const currentIndex=particlePatch.action==='update'?config.particles.findIndex(p=>p.id===config.selectedParticle):-1;
       const old=currentIndex>=0?config.particles[currentIndex]:null;
       patch.m=patch.m??old?.m??PARTICLE_PRESETS.proton.m;
       if(patch.q===undefined||patch.q===null){
