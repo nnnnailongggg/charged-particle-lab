@@ -3,6 +3,7 @@ import {
   simulateParticle, stateAt, trajectoryCircle, orbitMetrics, helixMetrics,
   orbitStudySeries, circularMagneticFocus, circularMagneticDivergence, helixStateAt,
 } from './physics.js?v=1.7.1';
+import { getFieldReferenceMeasures, solveOrbitRadiusRatio } from './constraints.js?v=1.0.0';
 import { bindV12 } from './v12.js?v=1.2.5';
 import { initAIAssistant } from './ai-assistant.js?v=1.8.1';
 
@@ -36,7 +37,7 @@ const escHtml=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':
 const state={
   magnetMode:'plane',fields:[makeField('rect',{id:'field-1',name:'矩形匀强磁场',x:-0.045,y:-0.035,w:0.09,h:0.07,B:0.05,direction:'out'})],
   particles:[{id:'p-1',label:'质子',preset:'proton',m:CONSTANTS.mp,q:CONSTANTS.e,x:-0.075,y:0,v:2e5,angle:0,vx:2e5,vy:0,color:PARTICLE_PRESETS.proton.color}],
-  selectedField:'field-1',selectedParticle:'p-1',trajectories:[],history:[],simTime:0,duration:0,playing:false,playback:1,addMode:false,
+  selectedField:'field-1',selectedParticle:'p-1',relation:{enabled:false,fieldId:'field-1',particleId:'p-1',measureKey:'width',ratio:3,adjust:'speed'},trajectories:[],history:[],simTime:0,duration:0,playing:false,playback:1,addMode:false,
   showGrid:true,showVectors:true,showCircle:new URLSearchParams(location.search).get('circle')==='1',showCenters:false,showEntry:false,showForce:true,showLabels:false,overlay:false,
   beamParticles:[],beamTrajectories:[],beamFields:[],beamTime:0,beamDuration:0,beamRunning:false,beamMode:null,beamSource:null,beamFocusPoint:null,beamReferencePeriod:0,beamFocusValid:false,beamOrbitRadius:0,beamFieldRadius:0,
 };
@@ -189,12 +190,118 @@ function drawOrbitStudy(){
 function renderFieldList(){
   $('fieldCount').textContent=`${state.fields.length} 个区域`;
   $('fieldList').innerHTML=state.fields.map(f=>`<button class="field-row ${f.id===state.selectedField?'active':''}" data-field-id="${escHtml(f.id)}"><i class="field-color" style="background:${f.direction==='out'?'#59d8c5':'#ff8996'}"></i><span>${escHtml(f.name)}</span><small>${compactNum(f.B)} T</small></button>`).join('');
-  $('fieldList').querySelectorAll('[data-field-id]').forEach(b=>b.addEventListener('click',()=>{state.selectedField=b.dataset.fieldId;renderFieldList();renderFieldEditor();drawPlane();drawOrbitStudy();refreshV12();}));renderFieldEditor();
+  $('fieldList').querySelectorAll('[data-field-id]').forEach(b=>b.addEventListener('click',()=>{state.selectedField=b.dataset.fieldId;renderFieldList();renderFieldEditor();drawPlane();drawOrbitStudy();refreshV12();}));renderFieldEditor();renderRelationControls();
 }
-function editorInput(label,key,value,unit='',step='0.001',wide=false){return `<div class="editor-field ${wide?'wide':''}"><label>${label}${unit?'（'+unit+'）':''}</label><input type="number" data-field-key="${key}" value="${compactNum(value)}" step="${step}"></div>`;}
+function editorInput(label,key,value,unit='',step='0.001',wide=false,disabled=false){return `<div class="editor-field ${wide?'wide':''}"><label>${label}${unit?'（'+unit+'）':''}</label><input type="number" data-field-key="${key}" value="${compactNum(value)}" step="${step}" ${disabled?'disabled title="由比例关系自动计算"':''}></div>`;}
+function relationMeasureLabel(field,key){
+  return getFieldReferenceMeasures(field).find(item=>item.key===key)?.label||'几何参照量';
+}
+function setRelationStatus(message,kind=''){
+  const node=$('relationStatus');if(!node)return;
+  node.textContent=message;node.classList.toggle('success',kind==='success');node.classList.toggle('error',kind==='error');
+}
+function renderRelationControls(){
+  const rel=state.relation;if(!rel)return;
+  const fieldSelect=$('relationFieldSelect'),particleSelect=$('relationParticleSelect'),measureSelect=$('relationMeasureSelect');
+  if(!fieldSelect||!particleSelect||!measureSelect)return;
+  if(!rel.enabled){
+    if(!state.fields.some(f=>f.id===rel.fieldId))rel.fieldId=state.selectedField||state.fields[0]?.id||'';
+    if(!state.particles.some(p=>p.id===rel.particleId))rel.particleId=state.selectedParticle||state.particles[0]?.id||'';
+  }
+  fieldSelect.innerHTML=state.fields.map(f=>`<option value="${escHtml(f.id)}">${escHtml(f.name||f.id)}</option>`).join('')||'<option value="">暂无磁场区域</option>';
+  particleSelect.innerHTML=state.particles.map(p=>`<option value="${escHtml(p.id)}">${escHtml(p.label||p.id)}</option>`).join('')||'<option value="">暂无粒子</option>';
+  fieldSelect.value=rel.fieldId;particleSelect.value=rel.particleId;
+  const field=state.fields.find(f=>f.id===rel.fieldId),particle=state.particles.find(p=>p.id===rel.particleId);
+  const measures=field?getFieldReferenceMeasures(field):[];
+  measureSelect.innerHTML=measures.map(item=>`<option value="${item.key}">${item.label}</option>`).join('')||'<option value="">当前磁场没有有限几何尺度</option>';
+  if(measures.some(item=>item.key===rel.measureKey))measureSelect.value=rel.measureKey;
+  else if(!rel.enabled&&measures.length){rel.measureKey=measures[0].key;measureSelect.value=rel.measureKey;}
+  else measureSelect.value='';
+  $('relationRatioInput').value=String(rel.ratio??3);
+  $('relationAdjustSelect').value=rel.adjust||'speed';
+  $('relationMeasureLabel').textContent=relationMeasureLabel(field,measureSelect.value);
+  $('relationStateLabel').textContent=rel.enabled?'已锁定':'未启用';
+  $('relationRelease').disabled=!rel.enabled;
+  $('relationApply').disabled=!field||!particle||!measures.length;
+  $('relationMeasureSelect').disabled=!measures.length;
+  if(rel.enabled){
+    const measure=getFieldReferenceMeasures(field).find(item=>item.key===rel.measureKey);
+    if(!field||!particle||!measure){
+      setRelationStatus('当前锁定关系的参照对象已不存在或几何量不可用，请重新选择后更新关系。','error');
+    }else{
+      const action=rel.adjust==='speed'?'自动调整粒子速度':rel.adjust==='field'?'自动调整磁感应强度':'检查现有物理参数';
+      setRelationStatus(`已锁定：轨迹半径 r = ${rel.ratio} × ${measure.label}；${action}。修改参照尺寸、粒子质量/电荷量或未锁定的物理量时，会自动重新计算。`,'success');
+    }
+  }else{
+    setRelationStatus('设置 r 与几何参照量的倍数。推荐自动调整速度；如果题目给定速度而未给定 B，可以选择自动调整磁感应强度。');
+  }
+}
+function applyRelationConstraint(){
+  const rel=state.relation;if(!rel?.enabled)return null;
+  const field=state.fields.find(f=>f.id===rel.fieldId),particle=state.particles.find(p=>p.id===rel.particleId);
+  if(!field||!particle)throw new Error('比例关系指定的磁场区域或粒子已不存在。');
+  const result=solveOrbitRadiusRatio({field,particle,measureKey:rel.measureKey,ratio:rel.ratio,adjust:rel.adjust});
+  Object.assign(field,result.field);Object.assign(particle,result.particle);
+  return result;
+}
+function reapplyRelationAfterEdit(){
+  if(!state.relation?.enabled)return true;
+  try{
+    const result=applyRelationConstraint();
+    if(result)setRelationStatus(`比例已自动保持：轨迹半径 = ${state.relation.ratio} × ${result.measure.label}。`,'success');
+    return true;
+  }catch(error){setRelationStatus(error.message,'error');return false;}
+}
+function commitRelationFromControls(){
+  const previous={...state.relation};
+  state.relation={enabled:true,fieldId:$('relationFieldSelect').value,particleId:$('relationParticleSelect').value,measureKey:$('relationMeasureSelect').value,ratio:Number($('relationRatioInput').value),adjust:$('relationAdjustSelect').value};
+  try{
+    const result=applyRelationConstraint();
+    state.playing=false;planeLast=0;$('playBtn').textContent='▶';
+    rebuildTrajectories(true);renderFieldList();renderParticleList();renderRelationControls();
+    setRelationStatus(`已锁定：轨迹半径 = ${state.relation.ratio} × ${result.measure.label}。系统已自动调整${state.relation.adjust==='speed'?'粒子速度 v':state.relation.adjust==='field'?'磁感应强度 B':'并检查现有参数'}。`,'success');
+  }catch(error){
+    state.relation=previous;renderRelationControls();setRelationStatus(error.message,'error');
+  }
+}
+function bindRelationControls(){
+  $('relationApply').addEventListener('click',commitRelationFromControls);
+  $('relationRelease').addEventListener('click',()=>{
+    state.relation.enabled=false;renderFieldList();renderParticleList();renderRelationControls();
+    setRelationStatus('已解除比例锁定。当前速度和磁感应强度保留为解除前的数值。');
+  });
+  $('relationFieldSelect').addEventListener('change',()=>{
+    state.relation.fieldId=$('relationFieldSelect').value;
+    const measures=getFieldReferenceMeasures(state.fields.find(f=>f.id===state.relation.fieldId));
+    if(!measures.some(item=>item.key===state.relation.measureKey))state.relation.measureKey=measures[0]?.key||'';
+    if(state.relation.enabled){try{applyRelationConstraint();rebuildTrajectories(true);renderFieldList();renderParticleList();}catch(error){setRelationStatus(error.message,'error');}}
+    renderRelationControls();
+  });
+  $('relationParticleSelect').addEventListener('change',()=>{
+    state.relation.particleId=$('relationParticleSelect').value;
+    if(state.relation.enabled){try{applyRelationConstraint();rebuildTrajectories(true);renderFieldList();renderParticleList();}catch(error){setRelationStatus(error.message,'error');}}
+    renderRelationControls();
+  });
+  $('relationMeasureSelect').addEventListener('change',()=>{
+    state.relation.measureKey=$('relationMeasureSelect').value;
+    if(state.relation.enabled){try{applyRelationConstraint();rebuildTrajectories(true);renderFieldList();renderParticleList();}catch(error){setRelationStatus(error.message,'error');}}
+    renderRelationControls();
+  });
+  $('relationRatioInput').addEventListener('change',()=>{
+    state.relation.ratio=Number($('relationRatioInput').value);
+    if(state.relation.enabled){try{applyRelationConstraint();rebuildTrajectories(true);renderFieldList();renderParticleList();}catch(error){setRelationStatus(error.message,'error');}}
+    renderRelationControls();
+  });
+  $('relationAdjustSelect').addEventListener('change',()=>{
+    state.relation.adjust=$('relationAdjustSelect').value;
+    if(state.relation.enabled){try{applyRelationConstraint();rebuildTrajectories(true);renderFieldList();renderParticleList();}catch(error){setRelationStatus(error.message,'error');}}
+    renderRelationControls();
+  });
+}
 function renderFieldEditor(){
   const f=getSelectedField(),box=$('fieldEditor');if(!f){box.innerHTML='';return;}
-  let html=editorInput('磁感应强度 B','B',f.B,'T','0.001')+`<div class="editor-field"><label>磁场方向</label><select data-field-key="direction"><option value="out" ${f.direction==='out'?'selected':''}>⊙ 向外</option><option value="in" ${f.direction==='in'?'selected':''}>⊗ 向里</option></select></div>`;
+  const derivedB=state.relation.enabled&&state.relation.adjust==='field'&&state.relation.fieldId===f.id;
+  let html=editorInput(derivedB?'磁感应强度 B（自动）':'磁感应强度 B','B',f.B,'T','0.001',false,derivedB)+`<div class="editor-field"><label>磁场方向</label><select data-field-key="direction"><option value="out" ${f.direction==='out'?'selected':''}>⊙ 向外</option><option value="in" ${f.direction==='in'?'selected':''}>⊗ 向里</option></select></div>`;
   if(f.arc){
     html+=editorInput('圆弧圆心 x','arcCx',f.arc.cx??0,'m','0.001')+editorInput('圆弧圆心 y','arcCy',f.arc.cy??0,'m','0.001');
     html+=editorInput('圆弧半径 R','r',f.r,'m','0.001')+editorInput('圆弧起始角','arcStartAngle',f.arc.startAngle??90,'°','1')+editorInput('圆弧终止角','arcEndAngle',f.arc.endAngle??180,'°','1');
@@ -220,18 +327,19 @@ function renderFieldEditor(){
     else if(key==='arcEndAngle')f.arc={...f.arc,endAngle:Number(input.value)};
     else f[key]=Number(input.value);
     if(f.arc)f.points=makeArcSectorPoints({...f.arc,radius:f.r},f.r);
+    reapplyRelationAfterEdit();
     rebuildTrajectories(true);renderFieldList();
   }));
-  $('deleteField').addEventListener('click',()=>{state.fields=state.fields.filter(x=>x.id!==f.id);state.selectedField=state.fields[0]?.id||null;renderFieldList();rebuildTrajectories(true);});
+  $('deleteField').addEventListener('click',()=>{state.fields=state.fields.filter(x=>x.id!==f.id);state.selectedField=state.fields[0]?.id||null;if(state.relation.fieldId===f.id)state.relation.enabled=false;renderFieldList();rebuildTrajectories(true);});
 }
 function renderParticleList(){
   $('particleCount').textContent=`${state.particles.length} 个粒子`;
   $('particleList').innerHTML=state.particles.map(p=>`<button class="particle-row ${p.id===state.selectedParticle?'active':''}" data-particle-id="${escHtml(p.id)}"><i class="particle-color" style="background:${escHtml(p.color)}"></i><span>${escHtml(p.label)}</span><small>${p.q<0?'−':p.q>0?'+':'0'}</small></button>`).join('');
-  $('particleList').querySelectorAll('[data-particle-id]').forEach(b=>b.addEventListener('click',()=>{state.selectedParticle=b.dataset.particleId;renderParticleList();renderParticleEditor();updateMetrics();drawPlane();drawOrbitStudy();refreshV12();}));renderParticleEditor();
+  $('particleList').querySelectorAll('[data-particle-id]').forEach(b=>b.addEventListener('click',()=>{state.selectedParticle=b.dataset.particleId;renderParticleList();renderParticleEditor();updateMetrics();drawPlane();drawOrbitStudy();refreshV12();}));renderParticleEditor();renderRelationControls();
 }
 function renderParticleEditor(){
   const p=getSelectedParticle(),box=$('particleEditor');if(!p){box.innerHTML='';return;}
-  box.innerHTML=`<div class="editor-field"><label>质量 m（kg）</label><input type="number" data-particle-key="m" value="${compactNum(p.m)}" step="1e-30" min="1e-40"></div><div class="editor-field"><label>电荷量 q（C）</label><input type="number" data-particle-key="q" value="${compactNum(p.q)}" step="1e-20"></div><div class="editor-field"><label>位置 x（cm）</label><input type="number" data-particle-key="xcm" value="${compactDecimal(p.x*100)}" step="0.1"></div><div class="editor-field"><label>位置 y（cm）</label><input type="number" data-particle-key="ycm" value="${compactDecimal(p.y*100)}" step="0.1"></div><div class="editor-field"><label>速度 v（m/s）</label><input type="number" data-particle-key="v" value="${compactNum(p.v)}" step="1000" min="0"></div><div class="editor-field"><label>初速度方向 θ（°）</label><input type="number" data-particle-key="angle" value="${compactDecimal(p.angle,1)}" step="1"></div><div class="editor-field"><label>初始动能（eV）</label><input type="number" data-particle-key="energyEV" value="${compactNum(.5*p.m*p.v*p.v/CONSTANTS.e)}" step="1" min="0"></div><div class="editor-field"><label>电荷符号可正可负</label><span style="font-size:12px;color:#71849a">${p.q<0?'负电荷':p.q>0?'正电荷':'中性粒子'}</span></div><div class="editor-field wide"><label>粒子名称</label><input type="text" data-particle-key="label" value="${escHtml(p.label)}"></div><div class="editor-field wide"><button class="btn btn-quiet" id="deleteParticle" type="button">删除当前粒子</button></div>`;
+  box.innerHTML=`<div class="editor-field"><label>质量 m（kg）</label><input type="number" data-particle-key="m" value="${compactNum(p.m)}" step="1e-30" min="1e-40"></div><div class="editor-field"><label>电荷量 q（C）</label><input type="number" data-particle-key="q" value="${compactNum(p.q)}" step="1e-20"></div><div class="editor-field"><label>位置 x（cm）</label><input type="number" data-particle-key="xcm" value="${compactDecimal(p.x*100)}" step="0.1"></div><div class="editor-field"><label>位置 y（cm）</label><input type="number" data-particle-key="ycm" value="${compactDecimal(p.y*100)}" step="0.1"></div><div class="editor-field"><label>速度 v（${state.relation.enabled&&state.relation.adjust==='speed'&&state.relation.particleId===p.id?'由比例关系自动计算':'m/s'}）</label><input type="number" data-particle-key="v" value="${compactNum(p.v)}" step="1000" min="0" ${state.relation.enabled&&state.relation.adjust==='speed'&&state.relation.particleId===p.id?'disabled title="由比例关系自动计算"':''}></div><div class="editor-field"><label>初速度方向 θ（°）</label><input type="number" data-particle-key="angle" value="${compactDecimal(p.angle,1)}" step="1"></div><div class="editor-field"><label>初始动能（eV）</label><input type="number" data-particle-key="energyEV" value="${compactNum(.5*p.m*p.v*p.v/CONSTANTS.e)}" step="1" min="0" ${state.relation.enabled&&state.relation.adjust==='speed'&&state.relation.particleId===p.id?'disabled title="由比例关系自动计算"':''}></div><div class="editor-field"><label>电荷符号可正可负</label><span style="font-size:12px;color:#71849a">${p.q<0?'负电荷':p.q>0?'正电荷':'中性粒子'}</span></div><div class="editor-field wide"><label>粒子名称</label><input type="text" data-particle-key="label" value="${escHtml(p.label)}"></div><div class="editor-field wide"><button class="btn btn-quiet" id="deleteParticle" type="button">删除当前粒子</button></div>`;
   box.querySelectorAll('[data-particle-key]').forEach(input=>{
     const k=input.dataset.particleKey,live=['xcm','ycm','v','angle'].includes(k);let liveEdited=false;
     const apply=()=>{
@@ -240,13 +348,14 @@ function renderParticleEditor(){
       if(k==='xcm')p.x=v/100;else if(k==='ycm')p.y=v/100;else if(k==='energyEV')p.v=Math.sqrt(Math.max(0,2*v*CONSTANTS.e/p.m));else p[k]=v;
       if(k==='m')p.m=Math.max(1e-40,p.m);
       if(['v','angle','energyEV','m'].includes(k)){p.v=Math.max(0,p.v);p.vx=p.v*Math.cos(p.angle*Math.PI/180);p.vy=p.v*Math.sin(p.angle*Math.PI/180);}
+      reapplyRelationAfterEdit();
       state.playing=false;planeLast=0;$('playBtn').textContent='▶';
       rebuildTrajectories(!live||!state.showCircle||!liveEdited);return true;
     };
     if(live)input.addEventListener('input',()=>{if(state.showCircle&&apply())liveEdited=true;});
     input.addEventListener('change',()=>{if(!liveEdited)apply();liveEdited=false;renderParticleList();});
   });
-  $('deleteParticle').addEventListener('click',()=>{state.particles=state.particles.filter(x=>x.id!==p.id);state.selectedParticle=state.particles[0]?.id||null;renderParticleList();rebuildTrajectories(true);});
+  $('deleteParticle').addEventListener('click',()=>{state.particles=state.particles.filter(x=>x.id!==p.id);state.selectedParticle=state.particles[0]?.id||null;if(state.relation.particleId===p.id)state.relation.enabled=false;renderParticleList();rebuildTrajectories(true);});
 }
 function addField(shape){
   const names={plane:'无限大匀强磁场',halfplane:'单边界磁场',strip:'双边界磁场',rect:'矩形磁场',circle:'圆形磁场',triangle:'三角形磁场',polygon:'多边形磁场'};
@@ -255,6 +364,7 @@ function addField(shape){
 function addParticle(preset='proton',x=-.075,y=0){const p=createParticle(preset,{x,y,color:colorSet[state.particles.length%colorSet.length]});state.particles.push(p);state.selectedParticle=p.id;renderParticleList();rebuildTrajectories(true);}
 function setParticlesFromPreset(items){state.particles=items.map((p,i)=>createParticle(p.preset||'proton',{...p,id:`p-${Date.now()}-${i}`,color:p.color||colorSet[i%colorSet.length]}));state.selectedParticle=state.particles[0]?.id||null;renderParticleList();}
 function loadMagnetPreset(name){
+  state.relation.enabled=false;
   state.history=[];state.overlay=false;$('overlayTrails').checked=false;
   const baseParticle={preset:'proton',x:-.075,y:0,v:2e5,angle:0};
   switch(name){
@@ -312,6 +422,7 @@ function setupPlaneInteractions(){
 }
 function bindPlaneControls(){
   $('circleToggle').classList.toggle('active',state.showCircle);$('circleToggle').setAttribute('aria-pressed',String(state.showCircle));
+  bindRelationControls();
   $('addField').addEventListener('click',()=>addField($('newFieldShape').value));$('addParticle').addEventListener('click',()=>addParticle($('newParticlePreset').value));
   $('loadMagnetPreset').addEventListener('click',()=>loadMagnetPreset($('magnetPreset').value));
   $('gridToggle').addEventListener('click',()=>{state.showGrid=!state.showGrid;$('gridToggle').classList.toggle('active',state.showGrid);drawPlane();});
@@ -573,7 +684,7 @@ function bindBeam(){
 }
 
 // Experiment persistence and exports.
-function configSnapshot(){return {version:1,createdAt:new Date().toISOString(),fields:state.fields,particles:state.particles.map(p=>({...p})),selectedField:state.selectedField,selectedParticle:state.selectedParticle,showGrid:state.showGrid,showVectors:state.showVectors,showCircle:state.showCircle,showCenters:state.showCenters,showEntry:state.showEntry,showForce:state.showForce,showLabels:state.showLabels};}
+function configSnapshot(){return {version:2,createdAt:new Date().toISOString(),fields:state.fields,particles:state.particles.map(p=>({...p})),selectedField:state.selectedField,selectedParticle:state.selectedParticle,relation:{...state.relation},showGrid:state.showGrid,showVectors:state.showVectors,showCircle:state.showCircle,showCenters:state.showCenters,showEntry:state.showEntry,showForce:state.showForce,showLabels:state.showLabels};}
 function applyConfig(data){
   if(!data||!Array.isArray(data.fields)||!Array.isArray(data.particles))throw new Error('配置文件结构不正确');
   if(data.fields.length>100||data.particles.length>100)throw new Error('单个实验最多支持 100 个磁场区域和 100 个粒子');
@@ -615,6 +726,9 @@ function applyConfig(data){
   state.fields=fields;state.particles=particles;
   state.selectedField=fields.some(f=>f.id===data.selectedField)?data.selectedField:(fields[0]?.id||null);
   state.selectedParticle=particles.some(p=>p.id===data.selectedParticle)?data.selectedParticle:(particles[0]?.id||null);
+  const savedRelation=data.relation&&typeof data.relation==='object'?data.relation:{};
+  state.relation={enabled:savedRelation.enabled===true,fieldId:fields.some(f=>f.id===savedRelation.fieldId)?savedRelation.fieldId:state.selectedField,particleId:particles.some(p=>p.id===savedRelation.particleId)?savedRelation.particleId:state.selectedParticle,measureKey:typeof savedRelation.measureKey==='string'?savedRelation.measureKey:'',ratio:Number.isFinite(Number(savedRelation.ratio))&&Number(savedRelation.ratio)>0?Number(savedRelation.ratio):3,adjust:['speed','field','none'].includes(savedRelation.adjust)?savedRelation.adjust:'speed'};
+  if(state.relation.enabled){try{applyRelationConstraint();}catch(error){state.relation.enabled=false;console.warn('已保存的比例约束无法恢复',error);}}
   for(const k of ['showGrid','showVectors','showCircle','showCenters','showEntry','showForce','showLabels'])if(typeof data[k]==='boolean')state[k]=data[k];
   $('gridToggle').classList.toggle('active',state.showGrid);$('vectorToggle').classList.toggle('active',state.showVectors);$('circleToggle').classList.toggle('active',state.showCircle);$('circleToggle').setAttribute('aria-pressed',String(state.showCircle));
   $('showCenters').checked=state.showCenters;$('showEntry').checked=state.showEntry;$('showForce').checked=state.showForce;$('showLabels').checked=state.showLabels;
@@ -687,7 +801,11 @@ function applyAssistantProposal(proposal,{start=false}={}){
       changed=true;
     }
   }
-  if(!changed)throw new Error('没有识别到可以应用的磁场或粒子参数');
+  if(proposal.relation&&proposal.relation.enabled===true){
+    config.relation={enabled:true,fieldId:config.selectedField,particleId:config.selectedParticle,measureKey:proposal.relation.measureKey,ratio:proposal.relation.ratio,adjust:proposal.relation.adjust||'speed'};
+    changed=true;
+  }
+  if(!changed)throw new Error('没有识别到可以应用的磁场、粒子或几何比例关系');
   config.showCircle=true;
   state.playing=false;planeLast=0;
   applyConfig(config);
