@@ -74,6 +74,7 @@ export function buildPrompt(text,current){
  '若题目明确描述改变现有实验，field.action / particle.action 用 update；明确要求添加新的区域或粒子时用 add；没有涉及则用 none。默认修改当前选中对象，不要删除其他对象。',
  '当前网页每次自动配置支持一个磁场区域和一个粒子。如果题目要求多个不同区域或多个粒子，先配置主要对象，并将未配置对象作为可选提醒，不要阻止主要配置应用。',
  '几何比例关系非常重要：如果题目明确给出粒子在磁场中的轨迹半径 r 与磁场某个几何长度 L 的倍数或比例（例如 r=3R、r 是矩形宽度的 2 倍、r:AB=3:2），必须输出 relation.enabled=true,type="orbit_radius_ratio",measureKey 和 ratio。ratio 表示 r/L，例如 3:2 输出 1.5。',
+ '识别三角形或多边形时，field.points 必须沿边界顺时针或逆时针连续排列；如果图中标有 A、B、C 等顶点名称，应按这些名称的顺序输出坐标，使 sideAB 确实对应图中的 AB 边、sideBC 对应 BC 边。不要在输出顶点坐标时随意重排。',
  '几何参照量 key：圆形磁场半径用 radius；圆弧半径用 arcRadius；矩形宽度/高度/对角线分别用 width/height/diagonal；条带宽度用 stripWidth；三角形或多边形的边用 sideAB、sideBC、sideCD 等。矩形笼统说“边长”时优先暂按 width，并在 warnings 说明可改选；三角形笼统说“边长”时优先 sideAB，若不能确认是等边三角形则在 warnings 说明这一默认选择。',
  '如果题目明确给出速度 v、但没有给出磁感应强度 B，relation.adjust="field"；如果明确给出 B、但没有给出 v，relation.adjust="speed"；如果 v 和 B 都未给出具体数值，默认 relation.adjust="speed"；如果 v 和 B 都明确给定，relation.adjust="none"，只检查物理参数是否满足比例，不能擅自修改题目给定量。',
  '如果题目没有明确给出轨迹半径与某个几何长度的比例关系，relation 必须为 null。不要从示意图的视觉大小推测比例，不要把“运动轨迹是圆形”误解为“轨迹半径等于磁场半径”。',
