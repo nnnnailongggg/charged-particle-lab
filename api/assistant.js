@@ -1,7 +1,7 @@
 export const config = { maxDuration: 30 };
 const ALLOWED_ORIGINS = new Set(['https://nnnnailongggg.github.io','https://charged-particle-lab.vercel.app','http://localhost:4173','http://127.0.0.1:4173']);
 const rateBuckets = new Map();
-const SHAPES = new Set(['plane','halfplane','strip','rect','circle','triangle','polygon']);
+const SHAPES = new Set(['plane','halfplane','strip','rect','circle','triangle','polygon','arcCorner']);
 const PRESETS = new Set(['proton','electron','alpha','neutron','custom']);
 function json(res,status,payload){res.statusCode=status;res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Cache-Control','no-store');res.end(JSON.stringify(payload));}
 function cors(req,res){const origin=req.headers.origin;if(!origin||!ALLOWED_ORIGINS.has(origin))return false;res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Vary','Origin');res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS');res.setHeader('Access-Control-Allow-Headers','Content-Type');res.setHeader('Access-Control-Max-Age','600');return true;}
@@ -20,10 +20,13 @@ export function sanitizeProposal(raw){
   clockwise:arcRaw.clockwise===true,closure:arcRaw.closure==='segment'?'segment':'sector'
  }:null;
  const shape=arc?'polygon':(SHAPES.has(field.shape)?field.shape:null),preset=PRESETS.has(particle.preset)?particle.preset:null;
+ const quadrant=['NE','NW','SW','SE'].includes(field.quadrant)?field.quadrant:'NE';
  const points=Array.isArray(field.points)?field.points.slice(0,90).map(p=>({x:numberOrNull(p&&p.x,-100,100),y:numberOrNull(p&&p.y,-100,100)})).filter(p=>p.x!==null&&p.y!==null):null;
- const cleanField={action:action(field.action),shape,B:numberOrNull(field.B,0,100),direction:['in','out'].includes(field.direction)?field.direction:null,x:numberOrNull(field.x,-100,100),y:numberOrNull(field.y,-100,100),w:numberOrNull(field.w,.0001,100),h:numberOrNull(field.h,.0001,100),r:numberOrNull(field.r,.0001,100),angle:numberOrNull(field.angle,-3600,3600),width:numberOrNull(field.width,.0001,100),points:points&&points.length>=3?points:null,arc,name:typeof field.name==='string'?field.name.slice(0,60):null};
+ const cleanField={action:action(field.action),shape,B:numberOrNull(field.B,0,100),direction:['in','out'].includes(field.direction)?field.direction:null,x:numberOrNull(field.x,-100,100),y:numberOrNull(field.y,-100,100),w:numberOrNull(field.w,.0001,100),h:numberOrNull(field.h,.0001,100),r:numberOrNull(field.r,.0001,100),angle:numberOrNull(field.angle,-3600,3600),width:numberOrNull(field.width,.0001,100),points:points&&points.length>=3?points:null,arc,quadrant,name:typeof field.name==='string'?field.name.slice(0,60):null};
  const chargeSign=['positive','negative','neutral'].includes(particle.chargeSign)?particle.chargeSign:null;
- const cleanParticle={action:action(particle.action),preset,label:typeof particle.label==='string'?particle.label.slice(0,50):null,chargeSign,m:numberOrNull(particle.m,1e-40,1e-12),q:numberOrNull(particle.q,-1e-12,1e-12),x:numberOrNull(particle.x,-100,100),y:numberOrNull(particle.y,-100,100),v:numberOrNull(particle.v,0,1e9),angle:numberOrNull(particle.angle,-3600,3600)};
+ const anchorRaw=particle.anchor&&typeof particle.anchor==='object'?particle.anchor:null;
+ const anchor=shape==='arcCorner'&&anchorRaw?.kind==='arcCornerO'?{kind:'arcCornerO',offsetRadius:numberOrNull(anchorRaw.offsetRadius,1,10)??2}:null;
+ const cleanParticle={action:action(particle.action),preset,label:typeof particle.label==='string'?particle.label.slice(0,50):null,chargeSign,m:numberOrNull(particle.m,1e-40,1e-12),q:numberOrNull(particle.q,-1e-12,1e-12),x:numberOrNull(particle.x,-100,100),y:numberOrNull(particle.y,-100,100),v:numberOrNull(particle.v,0,1e9),angle:numberOrNull(particle.angle,-3600,3600),anchor};
  if(cleanField.points&&cleanField.shape!=='polygon'&&cleanField.shape!=='triangle')cleanField.points=null;
  if(cleanField.action==='none')Object.keys(cleanField).forEach(k=>{if(k!=='action')cleanField[k]=null;});
  if(cleanParticle.action==='none')Object.keys(cleanParticle).forEach(k=>{if(k!=='action')cleanParticle[k]=null;});
@@ -56,7 +59,7 @@ export function extractCompletion(payload){
  const text=Array.isArray(content)?content.map(part=>part&&String(part.text||part.output_text||'')).join('\n'):(typeof content==='string'?content:'');
  return {text,finishReason:choice.finish_reason||null,refusal:typeof message.refusal==='string'?message.refusal:null};
 }
-function currentContext(current){const fields=Array.isArray(current.fields)?current.fields:[],particles=Array.isArray(current.particles)?current.particles:[],field=fields.find(x=>x.id===current.selectedField)||fields[0]||null,particle=particles.find(x=>x.id===current.selectedParticle)||particles[0]||null;const pick=(obj,keys)=>obj?Object.fromEntries(keys.filter(k=>obj[k]!==undefined).map(k=>[k,obj[k]])):null;return {selectedField:pick(field,['id','shape','B','direction','x','y','w','h','r','angle','width','points','arc','enabled','name']),selectedParticle:pick(particle,['id','preset','label','m','q','x','y','v','angle']),fieldCount:fields.length,particleCount:particles.length};}
+function currentContext(current){const fields=Array.isArray(current.fields)?current.fields:[],particles=Array.isArray(current.particles)?current.particles:[],field=fields.find(x=>x.id===current.selectedField)||fields[0]||null,particle=particles.find(x=>x.id===current.selectedParticle)||particles[0]||null;const pick=(obj,keys)=>obj?Object.fromEntries(keys.filter(k=>obj[k]!==undefined).map(k=>[k,obj[k]])):null;return {selectedField:pick(field,['id','shape','B','direction','x','y','w','h','r','angle','width','points','arc','quadrant','enabled','name']),selectedParticle:pick(particle,['id','preset','label','m','q','x','y','v','angle','anchor']),fieldCount:fields.length,particleCount:particles.length};}
 export function buildPrompt(text,current){
  return [
  '你是高中物理实验参数提取器，不负责求解题目。把题干和示意图中的实验条件转换成当前网站可运行的磁场与粒子配置。',
@@ -67,9 +70,12 @@ export function buildPrompt(text,current){
  '已知粒子物种的标准参数：质子 m=1.67262192369e-27 kg,q=1.602176634e-19 C；电子 m=9.1093837015e-31 kg,q=-1.602176634e-19 C；α 粒子 m=6.6421562664e-27 kg,q=3.204353268e-19 C；中子 m=1.6605390666e-27 kg,q=0 C。',
  '非常重要：高中题目常用 B、m、q、R、v 等字母表示物理量，题目不一定给出具体数值。这不是识别失败，也不是必须追问的缺项。数值未给出时填 null，继续生成其余配置；不要把符号变量当成错误，不要仅因 m、q、R、B 或速度大小没有数值而添加 questions。',
  '未明确提及的数值参数优先沿用当前实验对象的值。若当前对象没有可沿用值，网站会在应用时提供明确标注的演示初值，用户可在编辑器中修改。绝不能把演示初值说成题目给定值。',
- '不要从不按比例的示意图猜测长度或数值。若题目只给出 R 但未给数值，保留 r:null；若识别到四分之一圆弧边界，输出 shape:"polygon" 并用 arc 描述圆心、起止角、顺逆时针和 closure:"sector"，半径沿用 field.r 或由网站提供演示初值。圆心为题图 O 时 arc.cx=0,arc.cy=0。网站会生成可编辑的圆弧边界，不要仅因它不是矩形/圆形而拒绝。',
- '如果能读出弧的方向和端点角度，应按图示坐标系给出 startAngle 与 endAngle；不确定时给出最可能的几何方向，并把不确定性放入 warnings，不要阻止应用。',
- '如果题目明确给出粒子从 O 点出发，设置 x=0,y=0；如果明确垂直某条水平线向上，设置 angle=90；按题意而非默认值判断。',
+ '不要从不按比例的示意图猜测长度或数值。题目只给出 R、B、m、q、v 等符号而未给具体数值时，数值字段填 null，必须保留符号关系，不得从图形像素估算物理数值。',
+ '必须区分“扇形磁场”和“圆弧只是复合边界的一部分”。只有题干明确说明磁场区域本身是扇形、且两条半径边界与圆弧围成扇形时，才用 arc.closure="sector"。若圆弧与两条直线边界共同围成一个直角拐角区域，且磁场位于四分之一圆弧外侧，应使用 shape="arcCorner"，不能用 sector/polygon 扇形近似。',
+ 'arcCorner 的含义：两条互相垂直的直线边界在 P 点所在的延长线相交，四分之一圆弧以 P 为圆心、半径 R；磁场区域是指定象限内、圆弧外侧的区域。field.x,field.y 表示圆心/两条边界延长线交点 P，field.r 表示 R，field.quadrant 为 NE/NW/SW/SE。NE 表示 P 右上方区域且在圆弧外侧，边界由从 (P.x+R,P.y) 向右的水平射线、从 (P.x,P.y+R) 向上的竖直射线及 0° 到 90° 的圆弧组成。其余象限按同样方式镜像。',
+ '对于“ab、cd 的延长线通过圆弧圆心，Ob=R”这一结构，圆弧圆心是两条边界延长线交点 P，不是粒子入射点 O。若图示 O 在 b 的外侧，且 Ob=R、Pb=R，则 PO=2R。应输出 field.shape="arcCorner",field.quadrant="NE",field.x=0,field.y=0，并把粒子初始位置设置为几何锚点 particle.anchor={kind:"arcCornerO",offsetRadius:2}；粒子初速度沿垂直 ab 的入射方向，图示向上则 angle=90。网站会用可编辑演示尺度显示 R，但 O 始终跟随 2R，不得把 O 误当成圆弧圆心。',
+ '坐标原点可以按几何建模方便选择。没有明确坐标轴时，不要因为图中出现字母 O 就强行把 O 设为原点；若圆弧圆心 P 是关键参照点，优先设 P=(0,0)，再用几何锚点表示 O 相对 P 的位置。',
+ '识别一般圆弧时，先判断它是磁场区域的边界、圆形磁场的边界，还是扇形区域的边界。若仅是边界的一部分，不得自动把圆心连到两个端点形成扇形。',
  '未明确提及的参数返回 null，表示沿用当前实验值；不得编造精确数值。当前实验参数如下：'+JSON.stringify(currentContext(current)),
  '若题目明确描述改变现有实验，field.action / particle.action 用 update；明确要求添加新的区域或粒子时用 add；没有涉及则用 none。默认修改当前选中对象，不要删除其他对象。',
  '当前网页每次自动配置支持一个磁场区域和一个粒子。如果题目要求多个不同区域或多个粒子，先配置主要对象，并将未配置对象作为可选提醒，不要阻止主要配置应用。',
@@ -80,7 +86,7 @@ export function buildPrompt(text,current){
  '如果题目没有明确给出轨迹半径与某个几何长度的比例关系，relation 必须为 null。不要从示意图的视觉大小推测比例，不要把“运动轨迹是圆形”误解为“轨迹半径等于磁场半径”。',
  'questions 只用于真正无法从题干或图示判断、且会改变实验含义的关键信息；不能用于要求用户补充题目没有给出的数值。普通不确定性、符号量和演示初值都写入 assumptions 或 warnings。',
  '没有圆弧时 field.arc 必须为 null；识别到圆弧时才返回 arc 对象。只返回一个 JSON 对象，不要 Markdown，不要解释推理过程。严格结构：',
- '{"summary":"简短说明","field":{"action":"update|add|none","shape":"plane|halfplane|strip|rect|circle|triangle|polygon|null","B":null,"direction":"in|out|null","x":null,"y":null,"w":null,"h":null,"r":null,"angle":null,"width":null,"points":null,"arc":null,"name":null},"particle":{"action":"update|add|none","preset":"proton|electron|alpha|neutron|custom|null","label":null,"chargeSign":"positive|negative|neutral|null","m":null,"q":null,"x":null,"y":null,"v":null,"angle":null},"relation":{"enabled":false,"type":"orbit_radius_ratio","measureKey":"radius|arcRadius|width|height|diagonal|stripWidth|sideAB|sideBC|null","ratio":null,"adjust":"speed|field|none"},"assumptions":[],"questions":[],"warnings":[],"confidence":0.0}',
+ '{"summary":"简短说明","field":{"action":"update|add|none","shape":"plane|halfplane|strip|rect|circle|triangle|polygon|arcCorner|null","B":null,"direction":"in|out|null","x":null,"y":null,"w":null,"h":null,"r":null,"angle":null,"width":null,"points":null,"arc":null,"quadrant":"NE|NW|SW|SE|null","name":null},"particle":{"action":"update|add|none","preset":"proton|electron|alpha|neutron|custom|null","label":null,"chargeSign":"positive|negative|neutral|null","m":null,"q":null,"x":null,"y":null,"v":null,"angle":null,"anchor":{"kind":"arcCornerO","offsetRadius":2}},"relation":{"enabled":false,"type":"orbit_radius_ratio","measureKey":"radius|arcRadius|width|height|diagonal|stripWidth|sideAB|sideBC|null","ratio":null,"adjust":"speed|field|none"},"assumptions":[],"questions":[],"warnings":[],"confidence":0.0}',
  '用户补充或口述内容：'+(text||'无，请从图片识别。')
  ].join('\n');
 }
@@ -124,7 +130,8 @@ async function parseRequest(body){
  const addWarning=message=>{if(!proposal.warnings.includes(message))proposal.warnings.push(message);};
  if(f.action!=='none'){
   if(f.B===null&&!(proposal.relation?.enabled&&proposal.relation.adjust==='field'))addWarning(currentField?'磁感应强度 B 未给出具体数值，应用时沿用当前磁场强度。':'磁感应强度 B 未给出具体数值，应用时使用 0.05 T 演示初值，可自行调整。');
-  if(f.arc&&f.r===null)addWarning('圆弧半径 R 未给出具体数值，应用时先使用 0.045 m 演示初值；可在磁场编辑器中修改 R。');
+  if(f.shape==='arcCorner'&&f.r===null)addWarning('圆弧半径 R 未给出具体数值；应用时暂用 0.045 m 作为可修改的演示尺度，O 点仍按 PO=2R 自动定位，不代表题目给定数值。');
+  else if(f.arc&&f.r===null)addWarning('圆弧半径 R 未给出具体数值，应用时先使用 0.045 m 演示初值；可在磁场编辑器中修改 R。');
   else if(f.shape==='circle'&&f.r===null)addWarning('圆形区域半径未给出具体数值，应用时沿用当前半径或使用演示初值。');
  }
  if(p.action!=='none'){
