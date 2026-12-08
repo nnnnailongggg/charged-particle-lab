@@ -11,6 +11,10 @@ export function getFieldReferenceMeasures(field) {
     const radius = Number(field.r ?? field.arc.radius);
     return positive(radius) ? [{ key: 'arcRadius', label: '圆弧半径 R', value: radius }] : [];
   }
+  if (field.shape === 'arcCorner') {
+    const radius = Number(field.r);
+    return positive(radius) ? [{ key: 'arcRadius', label: '四分之一圆弧半径 R', value: radius }] : [];
+  }
   if (field.shape === 'circle') {
     const radius = Number(field.r);
     return positive(radius) ? [{ key: 'radius', label: '磁场半径 R', value: radius }] : [];
