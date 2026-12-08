@@ -101,6 +101,7 @@ export function initAIAssistant({getCurrentConfig,onApply}={}){
   }
   $('aiAssistantOpen').addEventListener('click',async()=>{
     if(typeof dialog.showModal==='function')dialog.showModal();else dialog.setAttribute('open','');
+    if(location.hostname==='127.0.0.1'||location.hostname==='localhost'){setStatus('本地界面测试模式；AI 接口将在正式网站连接。');return;}
     setStatus('正在检查 AI 服务……');
     try{
       const response=await fetch(API_URL,{method:'GET',headers:{Accept:'application/json'}});
