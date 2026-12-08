@@ -1,32 +1,32 @@
 import {orbit,critical,speed} from './dynamic-circle-physics.js?v=1.5';
 const $=id=>document.getElementById(id), canvas=$('scene'),ctx=canvas.getContext('2d');
 const rad=Math.PI/180, fmt=(n,d=2)=>String(Number(n.toFixed(d)));
-const defaults={scale:{r:1.4,theta:-30*rad,y:0},rotate:{r:3,theta:-82*rad,y:0},translate:{r:2,theta:-30*rad,y:-1}};
-const descriptions={scale:'入射点、方向不变，改变速度大小。',rotate:'入射点、速度大小不变，改变速度方向。',translate:'速度大小、方向不变，沿左边界移动粒子源。'};
-let mode='scale',p={...defaults.scale,W:10,H:8},progress=1,playing=false,last=0,frame=0,view=null;
-function range(){
-  if(mode==='scale')return [.3,Math.max(p.W,p.H)*.8];
-  if(mode==='rotate')return [-88*rad,0];
+const defaults={r:2,theta:-30*rad,y:0,W:10,H:8};
+let mode='scale',p={...defaults},progress=1,playing=false,last=0,frame=0,view=null;
+function range(m=mode){
+  if(m==='scale')return [.3,Math.max(p.W,p.H)*.8];
+  if(m==='rotate')return [-88*rad,88*rad];
   return [-p.H/2+.15,p.H/2-.15];
 }
-const key=()=>mode==='scale'?'r':mode==='rotate'?'theta':'y';
-function labelValue(v){return mode==='scale'?fmt(speed(v)/1e5,3)+' × 10⁵ m/s':mode==='rotate'?fmt(v/rad,1)+'°':fmt(v)+' cm';}
+const key=(m=mode)=>m==='scale'?'r':m==='rotate'?'theta':'y';
+const toDisplay=(m,v)=>m==='scale'?speed(v)/1e5:m==='rotate'?v/rad:v;
+const fromDisplay=(m,v)=>m==='scale'?v*1e5/speed(1):m==='rotate'?v*rad:v;
+const controls={scale:['speedRange','speedValue'],rotate:['angleRange','angleValue'],translate:['sourceRange','sourceValue']};
+function labelValue(v){return mode==='scale'?fmt(toDisplay(mode,v),3)+' × 10⁵ m/s':mode==='rotate'?fmt(toDisplay(mode,v),1)+'°':fmt(v)+' cm';}
 function sync(){
-  const [min,max]=range(),k=key(),slider=$('variable');
-  slider.min=min;slider.max=max;slider.step='any';slider.value=p[k];
-  $('variableName').textContent=mode==='scale'?'初速度大小 v':mode==='rotate'?'初速度方向 θ':'入射位置 y';
-  $('variableValue').textContent=labelValue(p[k]);
-  $('description').textContent=descriptions[mode];
+  for(const [m,[rangeId,valueId]] of Object.entries(controls)){
+    const [a,b]=range(m),v=toDisplay(m,p[key(m)]),lo=toDisplay(m,a),hi=toDisplay(m,b);
+    for(const id of [rangeId,valueId]){const el=$(id);el.min=lo;el.max=hi;el.value=id===valueId?fmt(v,m==='scale'?3:m==='rotate'?1:2):v;}
+  }
+  for(const el of document.querySelectorAll('[data-param]'))el.classList.toggle('active',el.dataset.param===mode);
   $('radius').textContent=fmt(p.r)+' cm';
-  $('speed').textContent=fmt(speed(p.r)/1e5,3)+' × 10⁵ m/s';
-  $('angle').textContent=fmt(p.theta/rad,1)+'°';
-  $('source').textContent=fmt(p.y)+' cm';
-  const c=critical(mode,p),valid=c&&c.p[k]>=min-1e-8&&c.p[k]<=max+1e-8;
+  const [min,max]=range(),k=key(),c=critical(mode,p),valid=c&&c.p[k]>=min-1e-8&&c.p[k]<=max+1e-8;
   $('critical').disabled=!valid;
-  $('criticalValue').textContent=valid?'上边界临界：'+labelValue(c.p[k]):'当前尺寸下无可达的上边界相切临界';
+  $('criticalValue').textContent=valid?'当前变量临界值：'+labelValue(c.p[k]):'当前参数下无可达的上边界相切临界';
   const o=orbit(p),touch=o.touches.find(h=>h.edge==='上');
   $('outcome').textContent=touch?'上边界相切'+(o.exit?'，随后从'+o.exit.edge+'边界离开':''):o.exit?'从'+o.exit.edge+'边界离开':'未离开磁场';
   $('play').textContent=playing?'暂停':'播放';
+  $('criticalLegend').hidden=!$('reference').checked;
 }
 function resize(){
   const b=canvas.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);
@@ -55,7 +55,7 @@ function draw(){
     const [a,b]=range();for(let i=0;i<7;i++){const q={...p,[key()]:a+(b-a)*i/6},g=orbit(q);circle(g,'#829a913b',1,[4,5]);}
   }
   if($('reference').checked&&c){circle(orbit(c.p),'#cb923d',1.7,[6,5]);const t=c.touch.p;ctx.fillStyle='#cb923d';ctx.beginPath();ctx.arc(X(t.x),Y(t.y),4,0,2*Math.PI);ctx.fill();}
-  circle(o,'#537c70',1.5,[5,5]);
+  circle(o,'#477e6a',2,[5,5]);
   ctx.strokeStyle='#81968b';ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(X(o.cx),Y(o.cy));ctx.lineTo(X(0),Y(p.y));ctx.stroke();ctx.setLineDash([]);
   ctx.fillStyle='#567064';ctx.beginPath();ctx.arc(X(o.cx),Y(o.cy),3,0,2*Math.PI);ctx.fill();ctx.font='14px system-ui';ctx.fillText('O',X(o.cx)+7,Y(o.cy)-6);
   path(o,o.end*progress,'#245e91',3.2);
@@ -65,21 +65,44 @@ function draw(){
   const sx=X(0),sy=Y(p.y),dx=Math.cos(p.theta)*30,dy=-Math.sin(p.theta)*30;
   ctx.strokeStyle='#276b59';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(sx-dx,sy-dy);ctx.lineTo(sx+dx,sy+dy);ctx.stroke();
   ctx.beginPath();ctx.moveTo(sx+dx,sy+dy);ctx.lineTo(sx+dx-9*Math.cos(p.theta+.45),sy+dy+9*Math.sin(p.theta+.45));ctx.moveTo(sx+dx,sy+dy);ctx.lineTo(sx+dx-9*Math.cos(p.theta-.45),sy+dy+9*Math.sin(p.theta-.45));ctx.stroke();
-  ctx.fillStyle='#47685a';ctx.font='14px system-ui';ctx.fillText('P',sx-17,sy-10);
+  ctx.fillStyle='#47685a';ctx.font='14px system-ui';ctx.fillText('P',sx-17,sy-10);ctx.fillText('v',sx+dx+6,sy+dy-6);
   if(o.exit){const t=o.exit.p;ctx.strokeStyle='#245e91';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(X(t.x),Y(t.y),4,0,2*Math.PI);ctx.stroke();}
   if(o.touches.length){for(const t of o.touches){ctx.fillStyle='#cf8e27';ctx.beginPath();ctx.arc(X(t.p.x),Y(t.p.y),5,0,2*Math.PI);ctx.fill();}}
   ctx.restore();
 }
 function stop(){playing=false;last=0;if(frame)cancelAnimationFrame(frame);frame=0;}
 function refresh(){stop();progress=1;sync();draw();}
-function switchMode(m){mode=m;p={...defaults[m],W:p.W,H:p.H};const [a,b]=range();p[key()]=Math.max(a,Math.min(b,p[key()]));for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===mode));refresh();}
-document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>switchMode(b.dataset.mode)));
-$('variable').addEventListener('input',e=>{p[key()]=Number(e.target.value);refresh();});
+function setParam(m,value){
+  if(!Number.isFinite(value))return;
+  const [a,b]=range(m);
+  p[key(m)]=Math.max(a,Math.min(b,fromDisplay(m,value)));
+  mode=m;refresh();
+}
+for(const [m,[rangeId,valueId]] of Object.entries(controls)){
+  $(rangeId).addEventListener('input',e=>setParam(m,Number(e.target.value)));
+  $(valueId).addEventListener('change',e=>{if(e.target.value.trim()!=='')setParam(m,Number(e.target.value));sync();});
+}
 $('critical').addEventListener('click',()=>{const c=critical(mode,p);if(c){p=c.p;refresh();}});
-$('reset').addEventListener('click',()=>{p.W=10;p.H=8;$('width').value=10;$('height').value=8;switchMode(mode);});
-for(const [id,k,min,max] of [['width','W',6,16],['height','H',6,12]])$(id).addEventListener('change',e=>{const v=Number(e.target.value);p[k]=Number.isFinite(v)?Math.max(min,Math.min(max,v)):p[k];e.target.value=p[k];const [a,b]=range();p[key()]=Math.max(a,Math.min(b,p[key()]));refresh();});
-for(const id of ['family','reference'])$(id).addEventListener('change',draw);
+$('reset').addEventListener('click',()=>{p={...defaults};mode='scale';$('width').value=p.W;$('height').value=p.H;refresh();});
+for(const [id,k,min,max] of [['width','W',6,16],['height','H',6,12]])$(id).addEventListener('change',e=>{const v=Number(e.target.value);p[k]=Number.isFinite(v)?Math.max(min,Math.min(max,v)):p[k];e.target.value=p[k];for(const m of Object.keys(controls)){const [a,b]=range(m);p[key(m)]=Math.max(a,Math.min(b,p[key(m)]));}refresh();});
+for(const id of ['family','reference'])$(id).addEventListener('change',()=>{sync();draw();});
+let drag=null;
+canvas.addEventListener('pointerdown',e=>{
+  if(!view)return;
+  const rect=canvas.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top,sx=view.X(0),sy=view.Y(p.y);
+  const tx=sx+30*Math.cos(p.theta),ty=sy-30*Math.sin(p.theta);
+  if(Math.hypot(x-sx,y-sy)<15)drag='translate';
+  else if(Math.hypot(x-tx,y-ty)<17)drag='rotate';
+  if(drag){canvas.setPointerCapture(e.pointerId);e.preventDefault();}
+});
+canvas.addEventListener('pointermove',e=>{
+  if(!drag||!view)return;
+  const rect=canvas.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top;
+  if(drag==='translate')setParam(drag,(view.oy-y)/view.scale);
+  else setParam(drag,Math.atan2(view.Y(p.y)-y,x-view.X(0))/rad);
+});
+for(const ev of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(ev,()=>{drag=null;});
 function tick(t){if(!playing)return;if(!last)last=t;progress=Math.min(1,progress+Math.min(50,t-last)/2600);last=t;draw();if(progress===1){stop();sync();}else frame=requestAnimationFrame(tick);}
 $('play').addEventListener('click',()=>{if(playing){stop();sync();return;}if(progress>=1)progress=0;playing=true;last=0;sync();frame=requestAnimationFrame(tick);});
 $('fullscreen').addEventListener('click',()=>{if(document.fullscreenElement)document.exitFullscreen?.();else $('visual').requestFullscreen?.();});
-new ResizeObserver(resize).observe(canvas);switchMode('scale');resize();
+new ResizeObserver(resize).observe(canvas);refresh();resize();
