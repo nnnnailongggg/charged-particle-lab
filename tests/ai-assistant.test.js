@@ -137,3 +137,19 @@ test('AI prompt separates a circular arc boundary from a sector and preserves PO
  assert.match(prompt,/arcCornerO/);
  assert.match(prompt,/只有图中明确画出坐标轴或明确说明 O 为坐标原点时/);
 });
+
+test('sanitizes and preserves non-numeric problem facts for the review panel',()=>{
+ const p=sanitizeProposal({
+  field:{action:'update',shape:'arcCorner',quadrant:'NE'},
+  particle:{action:'update',preset:'custom',chargeSign:'positive'},
+  facts:['粒子以不同速率从 O 点射入','所有粒子均从圆弧 bc 射出','M、N 是圆弧边界上的两点'],
+  warnings:[],questions:[],assumptions:[]
+ });
+ assert.deepEqual(p.facts,['粒子以不同速率从 O 点射入','所有粒子均从圆弧 bc 射出','M、N 是圆弧边界上的两点']);
+});
+
+test('AI prompt explicitly retains conditions not directly representable by a single simulation parameter',()=>{
+ const prompt=buildPrompt('不同速率的粒子均从圆弧 bc 射出，M、N 是弧上的点',{});
+ assert.match(prompt,/多个粒子速率不同/);
+ assert.match(prompt,/指定出口条件/);
+});
