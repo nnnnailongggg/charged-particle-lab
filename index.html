@@ -152,6 +152,18 @@ body.minimal-lab{background:#f5f5f3;color:#202c35;font:15px system-ui,-apple-sys
                 <div class="add-row"><select id="newParticlePreset" aria-label="粒子预设"><option value="proton">质子</option><option value="electron">电子</option><option value="alpha">α 粒子</option><option value="custom">自定义粒子</option></select><button class="btn btn-add" id="addParticle">＋ 添加</button></div>
                 <div id="particleEditor" class="editor-card"></div>
               </div>
+              <div class="control-section relation-section">
+                <div class="section-heading"><span class="section-icon violet">∝</span><b>比例与关系控制</b><span class="section-count" id="relationStateLabel">未启用</span></div>
+                <div class="relation-controls">
+                  <div class="editor-field wide"><label for="relationFieldSelect">磁场区域</label><select id="relationFieldSelect"></select></div>
+                  <div class="editor-field wide"><label for="relationParticleSelect">作用粒子</label><select id="relationParticleSelect"></select></div>
+                  <div class="editor-field wide"><label for="relationMeasureSelect">几何参照量</label><select id="relationMeasureSelect"></select></div>
+                  <div class="relation-equation"><span>轨迹半径 r =</span><input id="relationRatioInput" type="number" value="3" min="0.0001" max="10000" step="0.1" aria-label="轨迹半径与几何参照量的倍数"><span>×</span><strong id="relationMeasureLabel">参照量</strong></div>
+                  <div class="editor-field wide"><label for="relationAdjustSelect">自动调整方式</label><select id="relationAdjustSelect"><option value="speed">自动调整粒子速度 v（推荐）</option><option value="field">自动调整磁感应强度 B</option><option value="none">不调整，只检查现有参数</option></select></div>
+                  <div class="relation-actions"><button type="button" class="btn btn-outline full-btn" id="relationApply">应用并锁定比例</button><button type="button" class="btn btn-quiet full-btn" id="relationRelease" disabled>解除锁定</button></div>
+                  <p id="relationStatus" class="relation-status" aria-live="polite">选择磁场的几何尺寸，设置轨迹半径与它的倍数，网站会自动计算需要调整的物理量。</p>
+                </div>
+              </div>
               <div class="control-section compact-section">
                 <div class="section-heading"><span class="section-icon violet">◈</span><b>教学预设</b></div>
                 <select id="magnetPreset" class="full-select">
