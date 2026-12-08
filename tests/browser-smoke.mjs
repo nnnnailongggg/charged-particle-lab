@@ -57,6 +57,37 @@ try {
 
   assert.equal(await page.locator('#fieldEditor [data-field-key="B"]').inputValue(), '0.05',
     'default field strength should not have trailing zeros');
+  // Capture only the geometric preview circles; the field and particle marks are ignored.
+  await page.evaluate(()=>{
+    window.__orbitCircles=[];
+    const ctx=document.querySelector('#planeCanvas').getContext('2d'),arc=ctx.arc.bind(ctx);
+    ctx.arc=function(x,y,r,a,b,...rest){
+      if(this.getLineDash().join(',')==='6,5')window.__orbitCircles.push({x,y,r});
+      return arc(x,y,r,a,b,...rest);
+    };
+  });
+  const clearCircles=()=>page.evaluate(()=>{window.__orbitCircles=[];});
+  const getCircle=()=>page.evaluate(()=>window.__orbitCircles.at(-1));
+  const circleButton=page.locator('#circleToggle');
+  await circleButton.click();
+  assert.equal(await circleButton.getAttribute('aria-pressed'),'true');
+  const initialCircle=await getCircle();assert.ok(initialCircle?.r>0,'circle must preview before entry');
+  await page.locator('label[for="settingsParticle"]').click();
+  const speedInput=page.locator('#particleEditor [data-particle-key="v"]');
+  await clearCircles();await speedInput.fill('400000');
+  const doubled=await getCircle();assert.ok(Math.abs(doubled.r/initialCircle.r-2)<.01,'speed input must scale circle immediately');
+  await speedInput.fill('200000');await speedInput.press('Tab');
+  const yInput=page.locator('#particleEditor [data-particle-key="ycm"]');
+  await clearCircles();await yInput.fill('0.5');
+  const moved=await getCircle();assert.ok(Math.abs(moved.y-initialCircle.y)>5,'source position must translate circle');
+  await yInput.fill('0');await yInput.press('Tab');
+  await page.locator('label[for="settingsField"]').click();
+  const bInput=page.locator('#fieldEditor [data-field-key="B"]');
+  await clearCircles();await bInput.fill('0.1');await bInput.press('Tab');
+  const smaller=await getCircle();assert.ok(Math.abs(smaller.r/initialCircle.r-.5)<.01,'field change must update radius');
+  await bInput.fill('0.05');await bInput.press('Tab');
+  await clearCircles();await circleButton.click();assert.equal(await circleButton.getAttribute('aria-pressed'),'false');
+  assert.equal(await getCircle(),undefined,'disabled circle should not draw');
   const fieldRows = page.locator('#fieldList [data-field-id]');
   const fieldCount = await fieldRows.count();
   assert.ok(fieldCount > 0, 'the initial field list is empty');
