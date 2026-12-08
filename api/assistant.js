@@ -12,17 +12,24 @@ function textList(value,max=5){return Array.isArray(value)?value.slice(0,max).ma
 export function sanitizeProposal(raw){
  if(!raw||typeof raw!=='object')throw new Error('模型没有返回有效的参数对象');
  const action=v=>['update','add','none'].includes(v)?v:'none',field=raw.field&&typeof raw.field==='object'?raw.field:{},particle=raw.particle&&typeof raw.particle==='object'?raw.particle:{};
- const shape=SHAPES.has(field.shape)?field.shape:null,preset=PRESETS.has(particle.preset)?particle.preset:null;
- const points=Array.isArray(field.points)?field.points.slice(0,30).map(p=>({x:numberOrNull(p&&p.x,-100,100),y:numberOrNull(p&&p.y,-100,100)})).filter(p=>p.x!==null&&p.y!==null):null;
- const cleanField={action:action(field.action),shape,B:numberOrNull(field.B,0,100),direction:['in','out'].includes(field.direction)?field.direction:null,x:numberOrNull(field.x,-100,100),y:numberOrNull(field.y,-100,100),w:numberOrNull(field.w,.0001,100),h:numberOrNull(field.h,.0001,100),r:numberOrNull(field.r,.0001,100),angle:numberOrNull(field.angle,-3600,3600),width:numberOrNull(field.width,.0001,100),points:points&&points.length>=3?points:null,name:typeof field.name==='string'?field.name.slice(0,60):null};
- const cleanParticle={action:action(particle.action),preset,label:typeof particle.label==='string'?particle.label.slice(0,50):null,m:numberOrNull(particle.m,1e-40,1e-12),q:numberOrNull(particle.q,-1e-12,1e-12),x:numberOrNull(particle.x,-100,100),y:numberOrNull(particle.y,-100,100),v:numberOrNull(particle.v,0,1e9),angle:numberOrNull(particle.angle,-3600,3600)};
+ const arcRaw=field.arc&&typeof field.arc==='object'?field.arc:null;
+ const arc=arcRaw?{
+  cx:numberOrNull(arcRaw.cx,-100,100),cy:numberOrNull(arcRaw.cy,-100,100),
+  startAngle:numberOrNull(arcRaw.startAngle,-3600,3600),endAngle:numberOrNull(arcRaw.endAngle,-3600,3600),
+  clockwise:arcRaw.clockwise===true,closure:arcRaw.closure==='segment'?'segment':'sector'
+ }:null;
+ const shape=SHAPES.has(field.shape)?field.shape:(arc?'polygon':null),preset=PRESETS.has(particle.preset)?particle.preset:null;
+ const points=Array.isArray(field.points)?field.points.slice(0,90).map(p=>({x:numberOrNull(p&&p.x,-100,100),y:numberOrNull(p&&p.y,-100,100)})).filter(p=>p.x!==null&&p.y!==null):null;
+ const cleanField={action:action(field.action),shape,B:numberOrNull(field.B,0,100),direction:['in','out'].includes(field.direction)?field.direction:null,x:numberOrNull(field.x,-100,100),y:numberOrNull(field.y,-100,100),w:numberOrNull(field.w,.0001,100),h:numberOrNull(field.h,.0001,100),r:numberOrNull(field.r,.0001,100),angle:numberOrNull(field.angle,-3600,3600),width:numberOrNull(field.width,.0001,100),points:points&&points.length>=3?points:null,arc,name:typeof field.name==='string'?field.name.slice(0,60):null};
+ const chargeSign=['positive','negative','neutral'].includes(particle.chargeSign)?particle.chargeSign:null;
+ const cleanParticle={action:action(particle.action),preset,label:typeof particle.label==='string'?particle.label.slice(0,50):null,chargeSign,m:numberOrNull(particle.m,1e-40,1e-12),q:numberOrNull(particle.q,-1e-12,1e-12),x:numberOrNull(particle.x,-100,100),y:numberOrNull(particle.y,-100,100),v:numberOrNull(particle.v,0,1e9),angle:numberOrNull(particle.angle,-3600,3600)};
  if(cleanField.points&&cleanField.shape!=='polygon'&&cleanField.shape!=='triangle')cleanField.points=null;
  if(cleanField.action==='none')Object.keys(cleanField).forEach(k=>{if(k!=='action')cleanField[k]=null;});
  if(cleanParticle.action==='none')Object.keys(cleanParticle).forEach(k=>{if(k!=='action')cleanParticle[k]=null;});
- const warnings=textList(raw.warnings),questions=textList(raw.questions);
+ const warnings=textList(raw.warnings),questions=textList(raw.questions),assumptions=textList(raw.assumptions);
  if(Array.isArray(field.points)&&field.points.length>=3&&!cleanField.points)warnings.push('多边形顶点坐标未通过校验，未应用该几何参数。');
  const confidence=numberOrNull(raw.confidence,0,1);
- return {summary:typeof raw.summary==='string'?raw.summary.slice(0,400):'已完成参数提取。',field:cleanField,particle:cleanParticle,questions,warnings,confidence:confidence===null?0.5:confidence};
+ return {summary:typeof raw.summary==='string'?raw.summary.slice(0,400):'已完成参数提取。',field:cleanField,particle:cleanParticle,questions,warnings,assumptions,confidence:confidence===null?0.5:confidence};
 }
 export function parseJson(text){
  const marker=String.fromCharCode(96).repeat(3);let source=String(text||'').trim();if(source.startsWith(marker)){source=source.slice(marker.length).trim();if(source.toLowerCase().startsWith('json'))source=source.slice(4).trim();}if(source.endsWith(marker))source=source.slice(0,-marker.length).trim();
@@ -41,19 +48,23 @@ export function extractCompletion(payload){
 function currentContext(current){const fields=Array.isArray(current.fields)?current.fields:[],particles=Array.isArray(current.particles)?current.particles:[],field=fields.find(x=>x.id===current.selectedField)||fields[0]||null,particle=particles.find(x=>x.id===current.selectedParticle)||particles[0]||null;const pick=(obj,keys)=>obj?Object.fromEntries(keys.filter(k=>obj[k]!==undefined).map(k=>[k,obj[k]])):null;return {selectedField:pick(field,['id','shape','B','direction','x','y','w','h','r','angle','width','points','enabled','name']),selectedParticle:pick(particle,['id','preset','label','m','q','x','y','v','angle']),fieldCount:fields.length,particleCount:particles.length};}
 export function buildPrompt(text,current){
  return [
- '你是高中物理实验参数提取器，不负责求解题目。只把题干和示意图中明确给出的实验条件转换成网站参数。',
- '坐标约定：x 向右、y 向上；初速度方向角从 +x 轴逆时针为正，单位 degree。',
+ '你是高中物理实验参数提取器，不负责求解题目。把题干和示意图中的实验条件转换成当前网站可运行的磁场与粒子配置。',
+ '坐标约定：x 向右、y 向上；初速度方向角从 +x 轴逆时针为正，单位 degree。若图中 O 为坐标原点，O 点位置使用 x=0,y=0。',
  '单位必须换算为 SI：B 用 T，位置和长度用 m，质量用 kg，电荷量用 C，速度用 m/s，角度用 degree。',
  '磁场方向：⊙、垂直纸面向外 -> out；⊗、×、垂直纸面向里 -> in。B 只填写非负大小，方向单独填写。',
- '粒子预设：质子 proton (m=1.67262192369e-27 kg, q=1.602176634e-19 C)；电子 electron (m=9.1093837015e-31 kg, q=-1.602176634e-19 C)；α 粒子 alpha (m=6.6421562664e-27 kg, q=3.204353268e-19 C)；中子 neutron (m=1.6605390666e-27 kg, q=0 C)。自定义粒子 custom 需要题目明确给出质量和电荷量。',
- '不要从不按比例的示意图猜测长度或数值。只在题干、标注、坐标刻度或明确比例中有依据时填写数值。图形只可识别其形状；若尺寸不明，保留 null。',
- '未明确提及的参数一律返回 null，表示沿用当前实验值；不得自行补默认值。当前实验参数如下：'+JSON.stringify(currentContext(current)),
-  '如果当前选中磁场或粒子已经有参数，题目未提及的参数应沿用当前值，不要为此追问；只有当前值也不存在且影响实验时才提出问题。',
-  '若题目明确描述改变现有实验，field.action / particle.action 用 update；明确要求添加新的区域或粒子时用 add；没有涉及则用 none。默认修改当前选中对象，不要删除其他对象。',
- '当前网页每次自动配置支持一个磁场区域和一个粒子。如果题目要求多个不同区域或多个粒子，请把需要用户确认的事项写入 questions，不要擅自丢弃对象。',
- '若磁场方向、电荷正负、入射方向或关键数值无法从文字/符号确定，放入 questions。普通的不重要不确定性放 warnings。',
+ '粒子预设：明确写出质子 proton、电子 electron、α 粒子 alpha、中子 neutron 时才使用对应预设。只说“带正电粒子/带负电粒子”而没有物种名称时，必须使用 custom，并填写 chargeSign 与通俗 label，不能擅自认定为质子或电子。',
+ '已知粒子物种的标准参数：质子 m=1.67262192369e-27 kg,q=1.602176634e-19 C；电子 m=9.1093837015e-31 kg,q=-1.602176634e-19 C；α 粒子 m=6.6421562664e-27 kg,q=3.204353268e-19 C；中子 m=1.6605390666e-27 kg,q=0 C。',
+ '非常重要：高中题目常用 B、m、q、R、v 等字母表示物理量，题目不一定给出具体数值。这不是识别失败，也不是必须追问的缺项。数值未给出时填 null，继续生成其余配置；不要把符号变量当成错误，不要仅因 m、q、R、B 或速度大小没有数值而添加 questions。',
+ '未明确提及的数值参数优先沿用当前实验对象的值。若当前对象没有可沿用值，网站会在应用时提供明确标注的演示初值，用户可在编辑器中修改。绝不能把演示初值说成题目给定值。',
+ '不要从不按比例的示意图猜测长度或数值。若题目只给出 R 但未给数值，保留 r:null；若识别到四分之一圆弧边界，输出 shape:"polygon" 并用 arc 描述圆心、起止角、顺逆时针和 closure:"sector"，半径沿用 field.r 或由网站提供演示初值。圆心为题图 O 时 arc.cx=0,arc.cy=0。网站会生成可编辑的圆弧边界，不要仅因它不是矩形/圆形而拒绝。',
+ '如果能读出弧的方向和端点角度，应按图示坐标系给出 startAngle 与 endAngle；不确定时给出最可能的几何方向，并把不确定性放入 warnings，不要阻止应用。',
+ '如果题目明确给出粒子从 O 点出发，设置 x=0,y=0；如果明确垂直某条水平线向上，设置 angle=90；按题意而非默认值判断。',
+ '未明确提及的参数返回 null，表示沿用当前实验值；不得编造精确数值。当前实验参数如下：'+JSON.stringify(currentContext(current)),
+ '若题目明确描述改变现有实验，field.action / particle.action 用 update；明确要求添加新的区域或粒子时用 add；没有涉及则用 none。默认修改当前选中对象，不要删除其他对象。',
+ '当前网页每次自动配置支持一个磁场区域和一个粒子。如果题目要求多个不同区域或多个粒子，先配置主要对象，并将未配置对象作为可选提醒，不要阻止主要配置应用。',
+ 'questions 只用于真正无法从题干或图示判断、且会改变实验含义的关键信息；不能用于要求用户补充题目没有给出的数值。普通不确定性、符号量和演示初值都写入 assumptions 或 warnings。',
  '只返回一个 JSON 对象，不要 Markdown，不要解释推理过程。严格结构：',
- '{"summary":"简短说明","field":{"action":"update|add|none","shape":"plane|halfplane|strip|rect|circle|triangle|polygon|null","B":null,"direction":"in|out|null","x":null,"y":null,"w":null,"h":null,"r":null,"angle":null,"width":null,"points":null,"name":null},"particle":{"action":"update|add|none","preset":"proton|electron|alpha|neutron|custom|null","label":null,"m":null,"q":null,"x":null,"y":null,"v":null,"angle":null},"questions":[],"warnings":[],"confidence":0.0}',
+ '{"summary":"简短说明","field":{"action":"update|add|none","shape":"plane|halfplane|strip|rect|circle|triangle|polygon|null","B":null,"direction":"in|out|null","x":null,"y":null,"w":null,"h":null,"r":null,"angle":null,"width":null,"points":null,"arc":{"cx":null,"cy":null,"startAngle":null,"endAngle":null,"clockwise":false,"closure":"sector"},"name":null},"particle":{"action":"update|add|none","preset":"proton|electron|alpha|neutron|custom|null","label":null,"chargeSign":"positive|negative|neutral|null","m":null,"q":null,"x":null,"y":null,"v":null,"angle":null},"assumptions":[],"questions":[],"warnings":[],"confidence":0.0}',
  '用户补充或口述内容：'+(text||'无，请从图片识别。')
  ].join('\n');
 }
@@ -93,35 +104,19 @@ async function parseRequest(body){
  if(completion.finishReason==='length')throw new Error('AI 输出达到长度上限，参数内容可能不完整。请重试。');
  const proposal=sanitizeProposal(parsed);
  const context=currentContext(body.current||{}),currentField=context.selectedField,currentParticle=context.selectedParticle;
- const addQuestion=message=>{if(!proposal.questions.includes(message))proposal.questions.push(message);};
  const f=proposal.field,p=proposal.particle;
- const newField=f.action==='add'||(f.action==='update'&&!currentField);
- if(newField&&f.action!=='none'){
-  if(!f.shape)addQuestion('尚未明确磁场区域形状。');
-  if(f.B===null||!f.direction)addQuestion('新磁场区域需要明确磁感应强度和方向。');
-  if(['rect','triangle'].includes(f.shape)&&(f.w===null||f.h===null))addQuestion('矩形或三角形磁场需要明确宽度和高度。');
-  if(f.shape==='circle'&&f.r===null)addQuestion('圆形磁场需要明确半径。');
-  if(f.shape==='strip'&&(f.width===null||f.angle===null))addQuestion('条形磁场需要明确宽度和边界方向。');
-  if(f.shape==='halfplane'&&f.angle===null)addQuestion('单边界磁场需要明确边界方向。');
-  if(f.shape==='polygon'&&(!f.points||f.points.length<3))addQuestion('多边形磁场缺少可靠的顶点坐标，请补充尺寸或坐标。');
-  if(!['plane','polygon'].includes(f.shape)&&(f.x===null||f.y===null))addQuestion('新磁场区域需要明确位置坐标。');
+ const addWarning=message=>{if(!proposal.warnings.includes(message))proposal.warnings.push(message);};
+ if(f.action!=='none'){
+  if(f.B===null)addWarning(currentField?'磁感应强度 B 未给出具体数值，应用时沿用当前磁场强度。':'磁感应强度 B 未给出具体数值，应用时使用 0.05 T 演示初值，可自行调整。');
+  if(f.arc&&f.r===null)addWarning('圆弧半径 R 未给出具体数值，应用时先使用 0.045 m 演示初值；可在磁场编辑器中修改 R。');
+  else if(f.shape==='circle'&&f.r===null)addWarning('圆形区域半径未给出具体数值，应用时沿用当前半径或使用演示初值。');
  }
- if(f.action==='update'&&currentField&&f.shape&&f.shape!==currentField.shape){
-  if(['rect','triangle'].includes(f.shape)&&(f.w===null||f.h===null))addQuestion('改变为矩形或三角形磁场时，需要明确宽度和高度。');
-  if(f.shape==='circle'&&f.r===null)addQuestion('改变为圆形磁场时，需要明确半径。');
-  if(f.shape==='strip'&&(f.width===null||f.angle===null))addQuestion('改变为条形磁场时，需要明确宽度和边界方向。');
-  if(f.shape==='halfplane'&&f.angle===null)addQuestion('改变为单边界磁场时，需要明确边界方向。');
-  if(f.shape==='polygon'&&(!f.points||f.points.length<3))addQuestion('多边形磁场缺少可靠的顶点坐标，请补充尺寸或坐标。');
+ if(p.action!=='none'){
+  if((p.m===null||p.q===null)&&p.preset==='custom')addWarning('题目未给出粒子的质量 m 或电荷量 q；应用时沿用当前粒子参数，或使用质子量级的可修改演示初值。');
+  if(p.v===null)addWarning(currentParticle?'题目未给出速度大小，应用时沿用当前粒子速度；可在粒子编辑器中调整。':'题目未给出速度大小，应用时使用 2×10⁵ m/s 演示初值；可自行调整。');
  }
- const newParticle=p.action==='add'||(p.action==='update'&&!currentParticle);
- if(newParticle&&p.action!=='none'){
-  if(!p.preset)addQuestion('尚未明确新粒子的种类。');
-  if(p.v===null||p.angle===null)addQuestion('新粒子需要明确初速度大小和方向。');
-  if(p.x===null||p.y===null)addQuestion('新粒子需要明确初始位置。');
- }
- if(p.action!=='none'&&p.preset==='custom'&&(!currentParticle||currentParticle.preset!=='custom')&&(p.m===null||p.q===null))addQuestion('自定义粒子需要明确质量和电荷量。');
- return proposal;
-}
+ if(proposal.questions.length)addWarning('以下问题仅供核对，不会阻止应用；可以先应用配置，再在实验编辑器中修改。');
+ return proposal;}
 async function transcribeRequest(body){
  const audio=typeof body.audioBase64==='string'?body.audioBase64:'';
  const mediaType=typeof body.mediaType==='string'?body.mediaType:'';
