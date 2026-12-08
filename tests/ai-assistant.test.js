@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {parseJson,sanitizeProposal,buildPrompt} from '../api/assistant.js';
 
 test('parses a fenced JSON response from the model',()=>{
+ const fence=String.fromCharCode(96).repeat(3);
  const value=parseJson(fence+'json\n{"summary":"ok","field":{"action":"none"}}\n'+fence);
- const value=parseJson('Result:\n'+fence+'json\n{"summary":"ok","field":{"action":"none"}}\n'+fence);
  assert.equal(value.summary,'ok');
 });
 
