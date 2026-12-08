@@ -195,3 +195,19 @@ test('maps an explicit quarter-arc exterior description to the dedicated geometr
  assert.equal(p.particle.preset,'custom');
  assert.equal(p.particle.chargeSign,'positive');
 });
+
+
+test('prompt asks for independent text, geometry, direction and confidence checks',()=>{
+ const prompt=buildPrompt('如图所示，带正电粒子从 O 点射入',{});
+ assert.match(prompt,/先完整读取题干、图中标注和选项/);
+ assert.match(prompt,/区分粒子入射点、圆心、圆弧端点和边界交点/);
+ assert.match(prompt,/结合粒子电性判断受力和弯曲方向/);
+ assert.match(prompt,/confidence 才可高于 0.85/);
+});
+
+test('prompt allows a symbolic-only problem to produce an editable demonstration setup',()=>{
+ const prompt=buildPrompt('磁场半径为 R，粒子轨迹半径为 3R，未给出 B、m、q、v 的数值',{});
+ assert.match(prompt,/允许使用可修改的演示尺度/);
+ assert.match(prompt,/仅为演示值，不代表题目给定值/);
+ assert.match(prompt,/必须输出 relation\.enabled=true/);
+});
