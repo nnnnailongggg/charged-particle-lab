@@ -26,9 +26,17 @@ export function sanitizeProposal(raw){
 }
 export function parseJson(text){
  const marker=String.fromCharCode(96).repeat(3);let source=String(text||'').trim();if(source.startsWith(marker)){source=source.slice(marker.length).trim();if(source.toLowerCase().startsWith('json'))source=source.slice(4).trim();}if(source.endsWith(marker))source=source.slice(0,-marker.length).trim();
+ if(!source)throw new Error('AI 返回了空内容，模型可能没有生成可解析的 JSON。');
  const start=source.indexOf('{'),end=source.lastIndexOf('}');
  if(start<0||end<=start)throw new Error('AI 返回内容不是有效 JSON');
  return JSON.parse(source.slice(start,end+1));
+}
+export function extractCompletion(payload){
+ const choice=payload&&Array.isArray(payload.choices)?payload.choices[0]||{}:{};
+ const message=choice.message||{};
+ const content=message.content;
+ const text=Array.isArray(content)?content.map(part=>part&&String(part.text||part.output_text||'')).join('\n'):(typeof content==='string'?content:'');
+ return {text,finishReason:choice.finish_reason||null,refusal:typeof message.refusal==='string'?message.refusal:null};
 }
 function currentContext(current){const fields=Array.isArray(current.fields)?current.fields:[],particles=Array.isArray(current.particles)?current.particles:[],field=fields.find(x=>x.id===current.selectedField)||fields[0]||null,particle=particles.find(x=>x.id===current.selectedParticle)||particles[0]||null;const pick=(obj,keys)=>obj?Object.fromEntries(keys.filter(k=>obj[k]!==undefined).map(k=>[k,obj[k]])):null;return {selectedField:pick(field,['id','shape','B','direction','x','y','w','h','r','angle','width','points','enabled','name']),selectedParticle:pick(particle,['id','preset','label','m','q','x','y','v','angle']),fieldCount:fields.length,particleCount:particles.length};}
 export function buildPrompt(text,current){
@@ -63,14 +71,27 @@ async function parseRequest(body){
  if(image&&image.length>3.4*1024*1024)throw new Error('图片过大，请压缩后重新上传');
  const prompt=buildPrompt(text,body.current||{}),content=[{type:'text',text:prompt}];
  if(image)content.push({type:'image_url',image_url:{url:image}});
- const response=await deepseekFetch('https://api.deepseek.com/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:process.env.DEEPSEEK_MODEL||'deepseek-flash',temperature:0,max_tokens:2200,response_format:{type:'json_object'},messages:[{role:'system',content:'你是严谨的高中物理实验参数提取引擎。只返回符合用户指定结构的 JSON，不编造缺失条件。'},{role:'user',content}]})});
- const raw=await response.text();
- if(!response.ok){if(response.status===401)throw new Error('DeepSeek API Key 无效或未授权，请检查 Vercel 中的 DEEPSEEK_API_KEY。');if(response.status===402)throw new Error('DeepSeek API 余额不足，请前往 DeepSeek 开放平台充值。');if(response.status===429)throw new Error('AI 服务请求较多，请稍后重试。');throw new Error('题目识别服务暂时不可用（'+response.status+'）');}
- let payload;try{payload=JSON.parse(raw);}catch{throw new Error('AI 服务返回格式异常');}
- const message=payload.choices&&payload.choices[0]&&payload.choices[0].message&&payload.choices[0].message.content;
- const textOut=Array.isArray(message)?message.map(x=>x.text||'').join('\n'):message;
- if(typeof textOut!=='string')throw new Error('AI 没有返回参数内容');
- const proposal=sanitizeProposal(parseJson(textOut));
+ const model=process.env.DEEPSEEK_MODEL||'deepseek-flash';
+ const systemMessage={role:'system',content:'你是严谨的高中物理实验参数提取引擎。只返回一个符合用户指定结构的 JSON 对象，不要输出 Markdown、解释或推理过程，不编造缺失条件。'};
+ async function requestCompletion(jsonMode){
+  const requestBody={model,temperature:0,thinking:{type:'disabled'},max_tokens:3200,messages:[systemMessage,{role:'user',content}]};
+  if(jsonMode)requestBody.response_format={type:'json_object'};
+  const response=await deepseekFetch('https://api.deepseek.com/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(requestBody)});
+  const raw=await response.text();
+  if(!response.ok){if(response.status===401)throw new Error('DeepSeek API Key 无效或未授权，请检查 Vercel 中的 DEEPSEEK_API_KEY。');if(response.status===402)throw new Error('DeepSeek API 余额不足，请前往 DeepSeek 开放平台充值。');if(response.status===429)throw new Error('AI 服务请求较多，请稍后重试。');throw new Error('题目识别服务暂时不可用（'+response.status+'）');}
+  let payload;try{payload=JSON.parse(raw);}catch{throw new Error('AI 服务返回格式异常');}
+  return extractCompletion(payload);
+ }
+ let completion=await requestCompletion(true),parsed=null;
+ if(completion.text.trim())try{parsed=parseJson(completion.text);}catch{}
+ if(!parsed){
+  console.warn('[AI assistant] JSON-mode response was empty or invalid; retrying without JSON mode',{model,finishReason:completion.finishReason,hasImage:!!image,refusal:!!completion.refusal});
+  completion=await requestCompletion(false);
+  if(!completion.text.trim())throw new Error(completion.refusal||'AI 没有生成参数内容，请稍后重试，或换一张更清晰、完整的题目照片。');
+  try{parsed=parseJson(completion.text);}catch(error){if(completion.finishReason==='length')throw new Error('AI 输出达到长度上限，参数内容不完整。请缩短补充说明后重试。');throw new Error('AI 已返回内容，但格式仍无法解析。请重试，或补充更清晰的题目照片。');}
+ }
+ if(completion.finishReason==='length')throw new Error('AI 输出达到长度上限，参数内容可能不完整。请重试。');
+ const proposal=sanitizeProposal(parsed);
  const context=currentContext(body.current||{}),currentField=context.selectedField,currentParticle=context.selectedParticle;
  const addQuestion=message=>{if(!proposal.questions.includes(message))proposal.questions.push(message);};
  const f=proposal.field,p=proposal.particle;
