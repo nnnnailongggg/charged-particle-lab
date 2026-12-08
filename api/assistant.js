@@ -144,6 +144,7 @@ export function buildPrompt(text,current){
  '如果题目没有明确给出轨迹半径与某个几何长度的比例关系，relation 必须为 null。不要从示意图的视觉大小推测比例，不要把“运动轨迹是圆形”误解为“轨迹半径等于磁场半径”。',
  'facts 用于保留题干中重要、但不能直接映射为单个实验参数的条件，例如“多个粒子速率不同”“所有粒子从某段圆弧边界射出”“M、N 是圆弧上的指定点”“忽略重力”等。不要因当前模拟器暂不支持多粒子族或指定出口条件就丢弃这些信息；每条简洁记录，最多 16 条。',
  'questions 只用于真正无法从题干或图示判断、且会改变实验含义的关键信息；不能用于要求用户补充题目没有给出的数值。普通不确定性、符号量和演示初值都写入 assumptions 或 warnings。',
+  '置信度规则：只有区域形状、关键边界、粒子电性、初速度方向和主要几何关系都能从题目明确确认时，confidence 才可高于 0.85；关键点或方向看不清时降低置信度并写明具体不确定项，不能用笼统的“识别准确”掩盖不确定性。',
  '没有圆弧时 field.arc 必须为 null；识别到圆弧时才返回 arc 对象。只返回一个 JSON 对象，不要 Markdown，不要解释推理过程。严格结构：',
  '{"summary":"简短说明","field":{"action":"update|add|none","shape":"plane|halfplane|strip|rect|circle|triangle|polygon|arcCorner|null","B":null,"direction":"in|out|null","x":null,"y":null,"w":null,"h":null,"r":null,"angle":null,"width":null,"points":null,"arc":null,"quadrant":"NE|NW|SW|SE|null","name":null},"particle":{"action":"update|add|none","preset":"proton|electron|alpha|neutron|custom|null","label":null,"chargeSign":"positive|negative|neutral|null","m":null,"q":null,"x":null,"y":null,"v":null,"angle":null,"anchor":{"kind":"arcCornerO","offsetRadius":2}},"relation":{"enabled":false,"type":"orbit_radius_ratio","measureKey":"radius|arcRadius|width|height|diagonal|stripWidth|sideAB|sideBC|null","ratio":null,"adjust":"speed|field|none"},"facts":[],"assumptions":[],"questions":[],"warnings":[],"confidence":0.0}',
  '用户补充或口述内容：'+(text||'无，请从图片识别。')
