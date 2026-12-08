@@ -265,11 +265,11 @@ body.minimal-lab{background:#f5f5f3;color:#202c35;font:15px system-ui,-apple-sys
       <button type="button" data-ai-mode="voice" aria-pressed="false">语音描述</button>
     </div>
     <section id="aiPhotoPanel" class="ai-input-panel">
-      <input id="aiImageInput" type="file" accept="image/*" capture="environment" hidden>
+      <input id="aiImageInput" type="file" accept="image/*" hidden>
       <label class="ai-upload-zone" for="aiImageInput" id="aiUploadZone">
         <span class="ai-upload-icon">▧</span><b>拍摄或选择物理题目</b>
-        <small>尽量包含完整题干、公式和示意图</small>
-        <span class="ai-upload-action">选择照片</span>
+        <small>可直接拍照，也可从相册或文件中选择已有图片；尽量包含完整题干、公式和示意图</small>
+        <span class="ai-upload-action">拍照 / 从相册选择</span>
       </label>
       <div id="aiImagePreviewWrap" class="ai-image-preview" hidden>
         <img id="aiImagePreview" alt="待识别的物理题目">
