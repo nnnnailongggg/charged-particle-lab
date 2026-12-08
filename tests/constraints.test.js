@@ -66,3 +66,10 @@ test('fixed physical values that conflict with the requested ratio are not silen
  const field=makeField('circle',{r:.04,B:.05});
  assert.throws(()=>solveOrbitRadiusRatio({field,particle:proton,measureKey:'radius',ratio:3,adjust:'none'}),/速度和磁感应强度与目标比例不一致/);
 });
+
+test('quarter-circle exterior corner exposes its arc radius as a ratio reference',()=>{
+ const field=makeField('arcCorner',{x:0,y:0,r:.045,B:.05,direction:'in',quadrant:'NE'});
+ const measure=getFieldReferenceMeasures(field).find(item=>item.key==='arcRadius');
+ assert.ok(measure);
+ close(measure.value,.045);
+});
