@@ -1,6 +1,6 @@
 const API_URL=window.PHYSICS_LAB_AI_API||'https://charged-particle-lab.vercel.app/api/assistant';
 const $=id=>document.getElementById(id);
-const shapeNames={plane:'无限大匀强磁场',halfplane:'单边界磁场',strip:'平行双边界磁场',rect:'矩形磁场',circle:'圆形磁场',triangle:'三角形磁场',polygon:'多边形磁场'};
+const shapeNames={plane:'无限大匀强磁场',halfplane:'单边界磁场',strip:'平行双边界磁场',rect:'矩形磁场',circle:'圆形磁场',triangle:'三角形磁场',polygon:'复合边界 / 圆弧区域'};
 const fmt=(v,d=4)=>Number.isFinite(Number(v))?String(Number(Number(v).toFixed(d))):'未提供';
 function setStatus(message,type=''){const el=$('aiStatus');el.textContent=message;el.className='ai-status'+(type?' '+type:'');}
 async function compressImage(file){
@@ -66,8 +66,9 @@ function addCard(title,lines){
   for(const line of lines){const row=document.createElement('span');row.textContent=line;card.append(row);}
   $('aiParameterList').append(card);
 }
-function renderNotice(container,items){
+function renderNotice(container,items,title=''){
   container.replaceChildren();
+  if(title&&items.length){const heading=document.createElement('b');heading.textContent=title;container.append(heading);}
   for(const item of items){const row=document.createElement('div');row.textContent='• '+String(item??'');container.append(row);}
   container.hidden=!items.length;
 }
@@ -79,13 +80,18 @@ function renderProposal(proposal){
   if(f&&f.action!=='none'){
     const lines=[];
     if(f.shape)lines.push('区域：'+(shapeNames[f.shape]||f.shape));
+    if(f.arc){
+      lines.push('边界：圆弧区域（扇形近似，可调整圆心、半径和角度）');
+      lines.push('圆弧半径 R：'+(f.r!==null&&f.r!==undefined?fmt(f.r)+' m':'题目未给数值，应用时使用演示初值 0.045 m'));
+      if(f.arc.startAngle!==null&&f.arc.startAngle!==undefined&&f.arc.endAngle!==null&&f.arc.endAngle!==undefined)lines.push('圆弧角度：'+fmt(f.arc.startAngle,1)+'° 至 '+fmt(f.arc.endAngle,1)+'°');
+    }else if(f.r!==null&&f.r!==undefined)lines.push('半径：'+fmt(f.r)+' m');
     if(f.B!==null&&f.B!==undefined)lines.push('磁感应强度：'+fmt(f.B,5)+' T');
+    else lines.push('磁感应强度 B：沿用当前值或使用演示初值');
     if(f.direction)lines.push('方向：'+(f.direction==='in'?'垂直纸面向里':'垂直纸面向外'));
     if(f.x!==null&&f.x!==undefined)lines.push('参考点 x：'+fmt(f.x)+' m');
     if(f.y!==null&&f.y!==undefined)lines.push('参考点 y：'+fmt(f.y)+' m');
     if(f.w!==null&&f.w!==undefined)lines.push('宽度：'+fmt(f.w)+' m');
     if(f.h!==null&&f.h!==undefined)lines.push('高度：'+fmt(f.h)+' m');
-    if(f.r!==null&&f.r!==undefined)lines.push('半径：'+fmt(f.r)+' m');
     if(f.angle!==null&&f.angle!==undefined)lines.push('边界方向角：'+fmt(f.angle,2)+'°');
     if(lines.length){addCard((f.action==='add'?'新增':'更新')+'磁场区域',lines);count++;}
   }
@@ -93,25 +99,30 @@ function renderProposal(proposal){
   if(p&&p.action!=='none'){
     const lines=[];
     if(p.label)lines.push('粒子：'+p.label);
+    if(p.chargeSign)lines.push('电性：'+({positive:'正电',negative:'负电',neutral:'不带电'}[p.chargeSign]));
     if(p.v!==null&&p.v!==undefined)lines.push('速度大小：'+fmt(p.v,5)+' m/s');
+    else lines.push('速度大小：题目未给数值，沿用当前速度或使用演示初值');
     if(p.angle!==null&&p.angle!==undefined)lines.push('初速度方向：'+fmt(p.angle,2)+'°');
     if(p.x!==null&&p.x!==undefined)lines.push('初始位置 x：'+fmt(p.x)+' m');
     if(p.y!==null&&p.y!==undefined)lines.push('初始位置 y：'+fmt(p.y)+' m');
     if(p.m!==null&&p.m!==undefined)lines.push('质量：'+Number(p.m).toExponential(3)+' kg');
+    else lines.push('质量 m：题目未给数值，沿用当前参数或使用演示初值');
     if(p.q!==null&&p.q!==undefined)lines.push('电荷量：'+Number(p.q).toExponential(3)+' C');
+    else lines.push('电荷量 q：题目未给数值，沿用当前参数或使用演示初值');
     if(lines.length){addCard((p.action==='add'?'新增':'更新')+'粒子',lines);count++;}
   }
-  renderNotice($('aiQuestions'),proposal.questions||[]);
+  renderNotice($('aiAssumptions'),proposal.assumptions||[],'参数说明');
+  renderNotice($('aiQuestions'),proposal.questions||[],'可选核对项（不会阻止应用）');
   const warnings=(proposal.warnings||[]).slice();
-  if(Number.isFinite(proposal.confidence)&&proposal.confidence<.7)warnings.push('整体识别置信度偏低，请特别核对题目中的数值和方向。');
-  renderNotice($('aiWarnings'),warnings);
-  const unresolved=(proposal.questions||[]).length>0;
-  $('aiApplyButton').disabled=!count||unresolved;
-  $('aiApplyButton').textContent=unresolved?'补充条件后重新识别':'确认并应用';
+  if(Number.isFinite(proposal.confidence)&&proposal.confidence<.7)warnings.push('整体识别置信度偏低，请特别核对题目中的数值、几何和方向。');
+  renderNotice($('aiWarnings'),warnings,'识别提示');
+  $('aiApplyButton').disabled=!count;
+  $('aiApplyRunButton').disabled=!count;
+  $('aiApplyButton').textContent='应用到当前实验';
+  $('aiApplyRunButton').textContent='应用并开始演示';
   $('aiResultPanel').hidden=false;
-  if(!count)setStatus('暂未识别到可应用的参数。请补充条件后重新识别。','error');
-  else if(unresolved)setStatus('还有条件不明确，AI 不会擅自补全。请在上方补充后重新识别。','error');
-  else setStatus('参数已生成。请检查预览，确认后才会写入实验室。','success');
+  if(!count)setStatus('暂未识别到可应用的磁场或粒子配置，请检查题目说明。','error');
+  else setStatus('参数已生成。未给出的数值不会阻止应用：将沿用当前值或采用可修改的演示初值。','success');
 }
 export function initAIAssistant({getCurrentConfig,onApply}={}){
   const dialog=$('aiAssistantDialog');if(!dialog)return;
@@ -198,11 +209,18 @@ export function initAIAssistant({getCurrentConfig,onApply}={}){
     }catch(error){setStatus(error.message,'error');}
     finally{$('aiRunButton').disabled=false;$('aiRunButton').textContent='识别并生成参数';}
   });
-  $('aiApplyButton').addEventListener('click',()=>{
-    if(!proposal||$('aiApplyButton').disabled)return;
-    try{onApply(proposal);setStatus('参数已应用，实验轨迹已更新。','success');$('aiApplyButton').disabled=true;}
-    catch(error){setStatus(error.message||'参数应用失败，请检查识别结果。','error');}
-  });
+  function applyProposal(startAfter){
+    const button=startAfter?$('aiApplyRunButton'):$('aiApplyButton');
+    if(!proposal||button.disabled)return;
+    try{
+      onApply(proposal,{start:startAfter});
+      $('aiApplyButton').disabled=true;$('aiApplyRunButton').disabled=true;
+      if(startAfter){closeDialog();}
+      else setStatus('参数已应用，实验配置和轨迹已更新。你可以直接开始演示，也可以在实验编辑器中调整未给定的数值。','success');
+    }catch(error){setStatus(error.message||'参数应用失败，请检查识别结果。','error');}
+  }
+  $('aiApplyButton').addEventListener('click',()=>applyProposal(false));
+  $('aiApplyRunButton').addEventListener('click',()=>applyProposal(true));
   $('aiEditButton').addEventListener('click',()=>{$('aiResultPanel').hidden=true;$('aiTextInput').focus();});
   setMode('photo');
 }
