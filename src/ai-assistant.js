@@ -1,0 +1,174 @@
+const API_URL=window.PHYSICS_LAB_AI_API||'https://charged-particle-lab.vercel.app/api/assistant';
+const $=id=>document.getElementById(id);
+const shapeNames={plane:'无限大匀强磁场',halfplane:'单边界磁场',strip:'平行双边界磁场',rect:'矩形磁场',circle:'圆形磁场',triangle:'三角形磁场',polygon:'多边形磁场'};
+const fmt=(v,d=4)=>Number.isFinite(Number(v))?String(Number(Number(v).toFixed(d))):'未提供';
+function setStatus(message,type=''){const el=$('aiStatus');el.textContent=message;el.className='ai-status'+(type?' '+type:'');}
+async function compressImage(file){
+  if(!file.type.startsWith('image/'))throw new Error('请选择图片文件。');
+  const url=URL.createObjectURL(file);
+  try{
+    const image=new Image();image.src=url;
+    await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(new Error('图片读取失败，请换一张照片。'));});
+    const max=1800,scale=Math.min(1,max/Math.max(image.naturalWidth,image.naturalHeight));
+    const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+    const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
+    let blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.82));
+    if(!blob)throw new Error('图片压缩失败。');
+    if(blob.size>2.2*1024*1024){
+      const smaller=document.createElement('canvas');smaller.width=Math.round(canvas.width*.78);smaller.height=Math.round(canvas.height*.78);
+      const c=smaller.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,smaller.width,smaller.height);c.drawImage(canvas,0,0,smaller.width,smaller.height);
+      blob=await new Promise(resolve=>smaller.toBlob(resolve,'image/jpeg',.72));
+    }
+    if(!blob||blob.size>2.5*1024*1024)throw new Error('图片过大，请裁剪后重新上传。');
+    return await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('图片读取失败。'));reader.readAsDataURL(blob);});
+  }finally{URL.revokeObjectURL(url);}
+}
+function blobToBase64(blob){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]||'');reader.onerror=()=>reject(new Error('录音读取失败。'));reader.readAsDataURL(blob);});}
+async function apiRequest(payload){
+  let response;
+  try{response=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});}
+  catch{throw new Error('无法连接 AI 服务，请检查网络或稍后再试。');}
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.message||('AI 服务请求失败（'+response.status+'）'));
+  return data;
+}
+function addCard(title,lines){
+  const card=document.createElement('div');card.className='ai-parameter-card';
+  const heading=document.createElement('b');heading.textContent=title;card.append(heading);
+  for(const line of lines){const row=document.createElement('span');row.textContent=line;card.append(row);}
+  $('aiParameterList').append(card);
+}
+function renderNotice(container,items){
+  container.replaceChildren();
+  for(const item of items){const row=document.createElement('div');row.textContent='• '+String(item??'');container.append(row);}
+  container.hidden=!items.length;
+}
+function renderProposal(proposal){
+  $('aiSummary').textContent=proposal.summary||'已完成参数提取，请核对下方结果。';
+  const list=$('aiParameterList');list.replaceChildren();
+  let count=0;
+  const f=proposal.field;
+  if(f&&f.action!=='none'){
+    const lines=[];
+    if(f.shape)lines.push('区域：'+(shapeNames[f.shape]||f.shape));
+    if(f.B!==null&&f.B!==undefined)lines.push('磁感应强度：'+fmt(f.B,5)+' T');
+    if(f.direction)lines.push('方向：'+(f.direction==='in'?'垂直纸面向里':'垂直纸面向外'));
+    if(f.x!==null&&f.x!==undefined)lines.push('参考点 x：'+fmt(f.x)+' m');
+    if(f.y!==null&&f.y!==undefined)lines.push('参考点 y：'+fmt(f.y)+' m');
+    if(f.w!==null&&f.w!==undefined)lines.push('宽度：'+fmt(f.w)+' m');
+    if(f.h!==null&&f.h!==undefined)lines.push('高度：'+fmt(f.h)+' m');
+    if(f.r!==null&&f.r!==undefined)lines.push('半径：'+fmt(f.r)+' m');
+    if(f.angle!==null&&f.angle!==undefined)lines.push('边界方向角：'+fmt(f.angle,2)+'°');
+    if(lines.length){addCard((f.action==='add'?'新增':'更新')+'磁场区域',lines);count++;}
+  }
+  const p=proposal.particle;
+  if(p&&p.action!=='none'){
+    const lines=[];
+    if(p.label)lines.push('粒子：'+p.label);
+    if(p.v!==null&&p.v!==undefined)lines.push('速度大小：'+fmt(p.v,5)+' m/s');
+    if(p.angle!==null&&p.angle!==undefined)lines.push('初速度方向：'+fmt(p.angle,2)+'°');
+    if(p.x!==null&&p.x!==undefined)lines.push('初始位置 x：'+fmt(p.x)+' m');
+    if(p.y!==null&&p.y!==undefined)lines.push('初始位置 y：'+fmt(p.y)+' m');
+    if(p.m!==null&&p.m!==undefined)lines.push('质量：'+Number(p.m).toExponential(3)+' kg');
+    if(p.q!==null&&p.q!==undefined)lines.push('电荷量：'+Number(p.q).toExponential(3)+' C');
+    if(lines.length){addCard((p.action==='add'?'新增':'更新')+'粒子',lines);count++;}
+  }
+  renderNotice($('aiQuestions'),proposal.questions||[]);
+  const warnings=(proposal.warnings||[]).slice();
+  if(Number.isFinite(proposal.confidence)&&proposal.confidence<.7)warnings.push('整体识别置信度偏低，请特别核对题目中的数值和方向。');
+  renderNotice($('aiWarnings'),warnings);
+  const unresolved=(proposal.questions||[]).length>0;
+  $('aiApplyButton').disabled=!count||unresolved;
+  $('aiApplyButton').textContent=unresolved?'补充条件后重新识别':'确认并应用';
+  $('aiResultPanel').hidden=false;
+  if(!count)setStatus('暂未识别到可应用的参数。请补充条件后重新识别。','error');
+  else if(unresolved)setStatus('还有条件不明确，AI 不会擅自补全。请在上方补充后重新识别。','error');
+  else setStatus('参数已生成。请检查预览，确认后才会写入实验室。','success');
+}
+export function initAIAssistant({getCurrentConfig,onApply}={}){
+  const dialog=$('aiAssistantDialog');if(!dialog)return;
+  let mode='photo',imageData='',proposal=null,recorder=null,stream=null,chunks=[],stopTimer=null,recording=false;
+  function stopTracks(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}}
+  function setMode(next){
+    mode=next;
+    document.querySelectorAll('[data-ai-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.aiMode===mode)));
+    $('aiPhotoPanel').hidden=mode!=='photo';$('aiVoicePanel').hidden=mode!=='voice';
+    $('aiResultPanel').hidden=true;
+  }
+  function closeDialog(){
+    if(recorder&&recorder.state==='recording')recorder.stop();
+    stopTracks();dialog.close();
+  }
+  $('aiAssistantOpen').addEventListener('click',async()=>{
+    if(typeof dialog.showModal==='function')dialog.showModal();else dialog.setAttribute('open','');
+    setStatus('正在检查 AI 服务……');
+    try{
+      const response=await fetch(API_URL,{method:'GET',headers:{Accept:'application/json'}});
+      const data=await response.json();
+      if(data.enabled)setStatus('AI 服务已连接，可以开始识题或语音设置。','success');
+      else setStatus('AI 服务接口已部署，但尚未启用计费。当前可以查看界面，启用后即可识别。');
+    }catch{setStatus('AI 服务暂时无法连接；界面已就绪，待后端部署完成后即可使用。');}
+  });
+  $('aiAssistantClose').addEventListener('click',closeDialog);
+  dialog.addEventListener('click',e=>{if(e.target===dialog)closeDialog();});
+  document.querySelectorAll('[data-ai-mode]').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.aiMode)));
+  $('aiImageInput').addEventListener('change',async e=>{
+    const file=e.target.files&&e.target.files[0];if(!file)return;
+    try{
+      setStatus('正在处理照片……');
+      imageData=await compressImage(file);
+      $('aiImagePreview').src=imageData;$('aiImagePreviewWrap').hidden=false;$('aiUploadZone').hidden=true;
+      $('aiResultPanel').hidden=true;setStatus('照片已准备好。可以直接识别，也可以补充文字说明。','success');
+    }catch(error){setStatus(error.message,'error');}
+    e.target.value='';
+  });
+  $('aiRemoveImage').addEventListener('click',()=>{imageData='';$('aiImagePreview').removeAttribute('src');$('aiImagePreviewWrap').hidden=true;$('aiUploadZone').hidden=false;});
+  async function transcribe(blob){
+    if(blob.size>2.8*1024*1024)throw new Error('录音文件过大，请缩短到 30 秒以内。');
+    const audioBase64=await blobToBase64(blob);
+    const data=await apiRequest({action:'transcribe',audioBase64,mediaType:(blob.type||'audio/webm').split(';')[0]});
+    if(!data.text)throw new Error('没有识别出语音内容，请重新录制。');
+    $('aiTextInput').value=data.text;
+    setStatus('语音已转成文字。你可以修改转写内容，再点击“识别并生成参数”。','success');
+  }
+  $('aiRecordButton').addEventListener('click',async()=>{
+    if(recording){recorder?.stop();return;}
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||typeof MediaRecorder==='undefined'){setStatus('当前浏览器不支持录音。请使用最新版 Safari/Chrome，并允许麦克风权限。','error');return;}
+    try{
+      stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      const types=['audio/mp4','audio/webm;codecs=opus','audio/webm'];
+      const mime=types.find(t=>MediaRecorder.isTypeSupported(t));
+      recorder=new MediaRecorder(stream,mime?{mimeType:mime}:{});
+      chunks=[];recording=true;$('aiRecordButton').classList.add('recording');$('aiRecordButton').textContent='■ 停止录音';$('aiRecordState').textContent='正在录音，最长 30 秒';
+      recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
+      recorder.onerror=()=>{recording=false;stopTracks();$('aiRecordButton').classList.remove('recording');$('aiRecordButton').textContent='● 开始录音';setStatus('录音失败，请检查麦克风权限。','error');};
+      recorder.onstop=async()=>{
+        recording=false;if(stopTimer)clearTimeout(stopTimer);stopTimer=null;stopTracks();
+        $('aiRecordButton').classList.remove('recording');$('aiRecordButton').textContent='● 开始录音';$('aiRecordState').textContent='正在转写语音……';
+        try{const blob=new Blob(chunks,{type:recorder.mimeType||'audio/webm'});if(!blob.size)throw new Error('录音内容为空，请重试。');await transcribe(blob);}
+        catch(error){setStatus(error.message,'error');$('aiRecordState').textContent='转写失败，可重新录音';}
+      };
+      recorder.start(250);stopTimer=setTimeout(()=>{if(recorder&&recorder.state==='recording')recorder.stop();},30000);
+      setStatus('请清楚说出粒子种类、速度、方向和磁场条件。');
+    }catch(error){stopTracks();recording=false;setStatus(error.name==='NotAllowedError'?'麦克风权限被拒绝，请在浏览器设置中允许使用麦克风。':'无法启动录音：'+error.message,'error');}
+  });
+  $('aiRunButton').addEventListener('click',async()=>{
+    const text=$('aiTextInput').value.trim();
+    if(!text&&!imageData){setStatus(mode==='photo'?'请先拍摄或选择一道物理题目。':'请先录音，或输入实验条件。','error');return;}
+    $('aiRunButton').disabled=true;$('aiRunButton').textContent='正在识别……';$('aiResultPanel').hidden=true;proposal=null;
+    try{
+      const current=typeof getCurrentConfig==='function'?getCurrentConfig():{};
+      const data=await apiRequest({action:'parse',text,imageData:mode==='photo'?imageData:'',current});
+      proposal=data.proposal;
+      renderProposal(proposal);
+    }catch(error){setStatus(error.message,'error');}
+    finally{$('aiRunButton').disabled=false;$('aiRunButton').textContent='识别并生成参数';}
+  });
+  $('aiApplyButton').addEventListener('click',()=>{
+    if(!proposal||$('aiApplyButton').disabled)return;
+    try{onApply(proposal);setStatus('参数已应用，实验轨迹已更新。','success');$('aiApplyButton').disabled=true;}
+    catch(error){setStatus(error.message||'参数应用失败，请检查识别结果。','error');}
+  });
+  $('aiEditButton').addEventListener('click',()=>{$('aiResultPanel').hidden=true;$('aiTextInput').focus();});
+  setMode('photo');
+}
