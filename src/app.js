@@ -92,6 +92,12 @@ function fieldPath(ctx,f,view,w,h){
   const to=(p)=>worldToScreen(p,view,w,h);ctx.beginPath();
   if(f.shape==='plane'){ctx.rect(0,0,w,h);return;}
   if(f.shape==='circle'){const c=to({x:f.x,y:f.y});ctx.arc(c.x,c.y,Math.abs(f.r*view.scale),0,TAU);return;}
+  if(f.shape==='arcCorner'){
+    const c=to({x:f.x,y:f.y}),r=Math.abs(f.r*view.scale),sx=f.quadrant==='NW'||f.quadrant==='SW'?-1:1,sy=f.quadrant==='SW'||f.quadrant==='SE'?-1:1;
+    const v={x:c.x,y:c.y-sy*r},hpt={x:c.x+sx*r,y:c.y},xEdge=sx>0?w:0,yEdge=sy>0?0:h;
+    ctx.moveTo(v.x,v.y);ctx.lineTo(v.x,yEdge);ctx.lineTo(xEdge,yEdge);ctx.lineTo(xEdge,hpt.y);ctx.lineTo(hpt.x,hpt.y);
+    ctx.arc(c.x,c.y,r,sx>0?0:Math.PI,sy>0?-Math.PI/2:Math.PI/2,sx===sy);ctx.closePath();return;
+  }
   if(f.shape==='halfplane'||f.shape==='strip'){
     const a=f.angle*Math.PI/180,t={x:Math.cos(a),y:Math.sin(a)},n={x:-Math.sin(a),y:Math.cos(a)},o={x:f.x,y:f.y};const L=2*Math.max(w,h)/view.scale;
     const pts=f.shape==='halfplane'?[{x:o.x-t.x*L,y:o.y-t.y*L},{x:o.x+t.x*L,y:o.y+t.y*L},{x:o.x+t.x*L+n.x*L*2,y:o.y+t.y*L+n.y*L*2},{x:o.x-t.x*L+n.x*L*2,y:o.y-t.y*L+n.y*L*2}]:[{x:o.x-t.x*L,y:o.y-t.y*L},{x:o.x+t.x*L,y:o.y+t.y*L},{x:o.x+t.x*L+n.x*f.width,y:o.y+t.y*L+n.y*f.width},{x:o.x-t.x*L+n.x*f.width,y:o.y-t.y*L+n.y*f.width}];
@@ -104,14 +110,20 @@ function fieldPath(ctx,f,view,w,h){
 function drawField(ctx,f,view,w,h,index=0){
   if(!f.enabled)return;
   const outward=f.direction==='out';const tint=outward?'rgba(22,141,141,.10)':'rgba(200,92,104,.09)';const stroke=outward?'rgba(22,141,141,.72)':'rgba(200,92,104,.72)';
-  ctx.save();fieldPath(ctx,f,view,w,h);ctx.fillStyle=tint;ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=1.2;ctx.setLineDash(f.shape==='halfplane'||f.shape==='strip'?[5,4]:[]);ctx.stroke();ctx.setLineDash([]);ctx.clip();
+  ctx.save();fieldPath(ctx,f,view,w,h);ctx.fillStyle=tint;ctx.fill();
+  if(f.shape==='arcCorner'){
+    const c=worldToScreen({x:f.x,y:f.y},view,w,h),r=Math.abs(f.r*view.scale),sx=f.quadrant==='NW'||f.quadrant==='SW'?-1:1,sy=f.quadrant==='SW'||f.quadrant==='SE'?-1:1;
+    const v={x:c.x,y:c.y-sy*r},hpt={x:c.x+sx*r,y:c.y},xEdge=sx>0?w:0,yEdge=sy>0?0:h;
+    ctx.strokeStyle=stroke;ctx.lineWidth=1.5;ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(v.x,v.y);ctx.lineTo(v.x,yEdge);ctx.moveTo(hpt.x,hpt.y);ctx.lineTo(xEdge,hpt.y);ctx.moveTo(hpt.x,hpt.y);ctx.arc(c.x,c.y,r,sx>0?0:Math.PI,sy>0?-Math.PI/2:Math.PI/2,sx===sy);ctx.stroke();ctx.setLineDash([]);
+  }else{ctx.strokeStyle=stroke;ctx.lineWidth=1.2;ctx.setLineDash(f.shape==='halfplane'||f.shape==='strip'?[5,4]:[]);ctx.stroke();ctx.setLineDash([]);}
+  fieldPath(ctx,f,view,w,h);ctx.clip();
   const step=Math.max(30,Math.min(48,view.scale*.015));ctx.fillStyle=outward?'rgba(22,141,141,.48)':'rgba(200,92,104,.55)';ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=1.25;
   for(let x=step/2;x<w;x+=step){for(let y=step/2;y<h;y+=step){
     const p=screenToWorld({x,y},view,w,h);if(!containsPoint(f,p))continue;
     if(outward){ctx.beginPath();ctx.arc(x,y,1.7,0,TAU);ctx.fill();}else{ctx.beginPath();ctx.moveTo(x-3,y-3);ctx.lineTo(x+3,y+3);ctx.moveTo(x-3,y+3);ctx.lineTo(x+3,y-3);ctx.stroke();}
   }}
   ctx.restore();
-  const labelPos=f.arc?{x:f.arc.cx??0,y:f.arc.cy??0}:f.shape==='circle'?{x:f.x,y:f.y}:{x:f.x+(f.w||0)/2,y:f.y+(f.h||0)/2};const s=toLabel(labelPos,view,w,h);
+  const labelPos=f.arc?{x:f.arc.cx??0,y:f.arc.cy??0}:['circle','arcCorner'].includes(f.shape)?{x:f.x,y:f.y}:{x:f.x+(f.w||0)/2,y:f.y+(f.h||0)/2};const s=toLabel(labelPos,view,w,h);
   ctx.save();ctx.font='13px system-ui, sans-serif';ctx.fillStyle=outward?'#147f80':'#b34e5a';ctx.fillText(`B = ${compactNum(Math.abs(f.B))} T`,s.x+6,s.y-7);ctx.restore();
 }
 function toLabel(p,view,w,h){return worldToScreen(p,view,w,h)}
@@ -127,7 +139,7 @@ function drawVector(ctx,origin,vec,view,w,h,color,label,scaleWorld){const a=worl
 function drawPlane(){
   const canvas=$('planeCanvas');if(!canvas)return;const {ctx,w,h}=canvasCtx(canvas);if(w<2||h<2)return;ctx.clearRect(0,0,w,h);const grad=ctx.createLinearGradient(0,0,w,h);grad.addColorStop(0,'#fdfefc');grad.addColorStop(1,'#f9fbf8');ctx.fillStyle=grad;ctx.fillRect(0,0,w,h);
   drawGrid(ctx,planeView,w,h);state.fields.forEach((f,i)=>drawField(ctx,f,planeView,w,h,i));
-  const selectedField=getSelectedField();if(selectedField){ctx.save();ctx.fillStyle='#d99a38';ctx.strokeStyle='#ffffff';ctx.lineWidth=1.5;if(selectedField.arc){const center=worldToScreen({x:selectedField.arc.cx??0,y:selectedField.arc.cy??0},planeView,w,h);const handle=worldToScreen({x:(selectedField.arc.cx??0)+selectedField.r*Math.cos((selectedField.arc.endAngle??180)*Math.PI/180),y:(selectedField.arc.cy??0)+selectedField.r*Math.sin((selectedField.arc.endAngle??180)*Math.PI/180)},planeView,w,h);[center,handle].forEach(sp=>{ctx.beginPath();ctx.arc(sp.x,sp.y,5,0,TAU);ctx.fill();ctx.stroke();});}else if(selectedField.points){selectedField.points.forEach(pt=>{const sp=worldToScreen(pt,planeView,w,h);ctx.beginPath();ctx.arc(sp.x,sp.y,5,0,TAU);ctx.fill();ctx.stroke();});}else if(selectedField.shape==='circle'){const sp=worldToScreen({x:selectedField.x+selectedField.r,y:selectedField.y},planeView,w,h);ctx.beginPath();ctx.arc(sp.x,sp.y,5,0,TAU);ctx.fill();ctx.stroke();}else if(selectedField.shape==='rect'){const sp=worldToScreen({x:selectedField.x+selectedField.w,y:selectedField.y+selectedField.h},planeView,w,h);ctx.beginPath();ctx.arc(sp.x,sp.y,5,0,TAU);ctx.fill();ctx.stroke();}ctx.restore();}
+  const selectedField=getSelectedField();if(selectedField){ctx.save();ctx.fillStyle='#d99a38';ctx.strokeStyle='#ffffff';ctx.lineWidth=1.5;if(selectedField.shape==='arcCorner'){const center=worldToScreen({x:selectedField.x,y:selectedField.y},planeView,w,h),b=worldToScreen({x:selectedField.x+selectedField.r,y:selectedField.y},planeView,w,h),c=worldToScreen({x:selectedField.x,y:selectedField.y+selectedField.r},planeView,w,h);[center,b,c].forEach(sp=>{ctx.beginPath();ctx.arc(sp.x,sp.y,5,0,TAU);ctx.fill();ctx.stroke();});}else if(selectedField.arc){const center=worldToScreen({x:selectedField.arc.cx??0,y:selectedField.arc.cy??0},planeView,w,h);const handle=worldToScreen({x:(selectedField.arc.cx??0)+selectedField.r*Math.cos((selectedField.arc.endAngle??180)*Math.PI/180),y:(selectedField.arc.cy??0)+selectedField.r*Math.sin((selectedField.arc.endAngle??180)*Math.PI/180)},planeView,w,h);[center,handle].forEach(sp=>{ctx.beginPath();ctx.arc(sp.x,sp.y,5,0,TAU);ctx.fill();ctx.stroke();});}else if(selectedField.points){selectedField.points.forEach(pt=>{const sp=worldToScreen(pt,planeView,w,h);ctx.beginPath();ctx.arc(sp.x,sp.y,5,0,TAU);ctx.fill();ctx.stroke();});}else if(selectedField.shape==='circle'){const sp=worldToScreen({x:selectedField.x+selectedField.r,y:selectedField.y},planeView,w,h);ctx.beginPath();ctx.arc(sp.x,sp.y,5,0,TAU);ctx.fill();ctx.stroke();}else if(selectedField.shape==='rect'){const sp=worldToScreen({x:selectedField.x+selectedField.w,y:selectedField.y+selectedField.h},planeView,w,h);ctx.beginPath();ctx.arc(sp.x,sp.y,5,0,TAU);ctx.fill();ctx.stroke();}ctx.restore();}
   if(state.overlay){state.history.forEach((item)=>item.trajectories.forEach((t,i)=>drawTrajectory(ctx,t,t.duration,planeView,w,h,colorSet[(i+4)%colorSet.length],.23,1.3)));}
   // Draw the geometric orbit before the actual particles and traces.
   if(state.showCircle){
