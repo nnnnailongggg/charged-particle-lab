@@ -101,7 +101,7 @@ async function transcribeRequest(body,req){
  const allowed=new Set(['audio/webm','audio/mp4','audio/mpeg','audio/wav','audio/ogg','audio/flac','audio/x-wav']);
  if(!audio||audio.length>3.8*1024*1024)throw new Error('录音为空或文件过大');
  if(!allowed.has(mediaType))throw new Error('不支持该录音格式，请使用 Safari 或 Chrome 重新录制');
- const token=process.env.AI_GATEWAY_API_KEY||process.env.VERCEL_OIDC_TOKEN;
+ const token=process.env.AI_GATEWAY_API_KEY||req?.headers?.['x-vercel-oidc-token']||process.env.VERCEL_OIDC_TOKEN;
  const response=await gatewayFetch('https://ai-gateway.vercel.sh/v4/ai/transcription-model',{method:'POST',headers:{Authorization:'Bearer '+token,'ai-gateway-protocol-version':'0.0.1','ai-transcription-model-specification-version':'4','ai-model-id':process.env.AI_TRANSCRIPTION_MODEL||'openai/gpt-transcribe','Content-Type':'application/json'},body:JSON.stringify({audio,mediaType})},req);
  const raw=await response.text();
  if(!response.ok){if(response.status===401)throw new Error('AI 服务认证失败，请检查 Vercel OIDC 配置。');if(response.status===402)throw new Error('AI 服务额度不足，请先检查 AI Gateway 余额或预算。');if(response.status===429)throw new Error('语音识别请求较多，请稍后重试。');throw new Error('语音转写暂时不可用（'+response.status+'）');}
