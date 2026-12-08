@@ -93,7 +93,8 @@ function renderProposal(proposal){
     if(f.w!==null&&f.w!==undefined)lines.push('宽度：'+fmt(f.w)+' m');
     if(f.h!==null&&f.h!==undefined)lines.push('高度：'+fmt(f.h)+' m');
     if(f.angle!==null&&f.angle!==undefined)lines.push('边界方向角：'+fmt(f.angle,2)+'°');
-    if(lines.length){addCard((f.action==='add'?'新增':'更新')+'磁场区域',lines);count++;}
+    const canApply=['shape','B','direction','x','y','w','h','r','angle','width','points','arc','name'].some(key=>f[key]!==null&&f[key]!==undefined);
+    if(lines.length&&canApply){addCard((f.action==='add'?'新增':'更新')+'磁场区域',lines);count++;}
   }
   const p=proposal.particle;
   if(p&&p.action!=='none'){
@@ -109,7 +110,8 @@ function renderProposal(proposal){
     else lines.push('质量 m：题目未给数值，沿用当前参数或使用演示初值');
     if(p.q!==null&&p.q!==undefined)lines.push('电荷量：'+Number(p.q).toExponential(3)+' C');
     else lines.push('电荷量 q：题目未给数值，沿用当前参数或使用演示初值');
-    if(lines.length){addCard((p.action==='add'?'新增':'更新')+'粒子',lines);count++;}
+    const canApply=['preset','label','chargeSign','m','q','x','y','v','angle'].some(key=>p[key]!==null&&p[key]!==undefined);
+    if(lines.length&&canApply){addCard((p.action==='add'?'新增':'更新')+'粒子',lines);count++;}
   }
   renderNotice($('aiAssumptions'),proposal.assumptions||[],'参数说明');
   renderNotice($('aiQuestions'),proposal.questions||[],'可选核对项（不会阻止应用）');
