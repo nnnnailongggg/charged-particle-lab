@@ -2,6 +2,7 @@
 const TAU=2*Math.PI, EPS=1e-8;
 const wrap=a=>((a%TAU)+TAU)%TAU;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const unit=z=>Math.abs(Math.abs(z)-1)<1e-12?Math.sign(z):clamp(z,-1,1);
 export function orbit({r,theta,y,W,H}){
   const lo=-H/2,hi=H/2,cx=-r*Math.sin(theta),cy=y+r*Math.cos(theta);
   const at=u=>({x:cx+r*Math.sin(theta+u),y:cy-r*Math.cos(theta+u)});
@@ -17,11 +18,11 @@ export function orbit({r,theta,y,W,H}){
   }
   for(const [x,edge,sgn] of [[0,'左',-1],[W,'右',1]]){
     const z=(x-cx)/r;
-    if(Math.abs(z)<=1+EPS){const a=Math.asin(clamp(z,-1,1));for(const phi of [a,Math.PI-a])add(phi,edge,a=>sgn*Math.cos(a));}
+    if(Math.abs(z)<=1+EPS){const a=Math.asin(unit(z));for(const phi of [a,Math.PI-a])add(phi,edge,a=>sgn*Math.cos(a));}
   }
   for(const [Y,edge,sgn] of [[lo,'下',-1],[hi,'上',1]]){
     const z=(cy-Y)/r;
-    if(Math.abs(z)<=1+EPS){const a=Math.acos(clamp(z,-1,1));for(const phi of [a,-a])add(phi,edge,a=>sgn*Math.sin(a));}
+    if(Math.abs(z)<=1+EPS){const a=Math.acos(unit(z));for(const phi of [a,-a])add(phi,edge,a=>sgn*Math.sin(a));}
   }
   hits.sort((a,b)=>a.u-b.u);
   const exit=hits.find(h=>h.kind==='exit')||null;
