@@ -58,14 +58,43 @@ async function parseRequest(body){
  const prompt=buildPrompt(text,body.current||{}),content=[{type:'text',text:prompt}];
  if(image)content.push({type:'image_url',image_url:{url:image}});
  const token=process.env.AI_GATEWAY_API_KEY||process.env.VERCEL_OIDC_TOKEN;
- const response=await gatewayFetch('https://ai-gateway.vercel.sh/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({model:process.env.AI_ASSISTANT_MODEL||'anthropic/claude-sonnet-5.5',temperature:0,max_tokens:2200,messages:[{role:'system',content:'你是严谨的高中物理实验参数抽取引擎。只返回符合用户指定结构的 JSON，不编造缺失条件。'},{role:'user',content}]})});
+ const response=await gatewayFetch('https://ai-gateway.vercel.sh/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({model:process.env.AI_ASSISTANT_MODEL||'anthropic/claude-sonnet-5',temperature:0,max_tokens:2200,messages:[{role:'system',content:'你是严谨的高中物理实验参数抽取引擎。只返回符合用户指定结构的 JSON，不编造缺失条件。'},{role:'user',content}]})});
  const raw=await response.text();
  if(!response.ok){if(response.status===401)throw new Error('AI 服务认证失败，请检查 Vercel OIDC 配置。');if(response.status===402)throw new Error('AI 服务额度不足，请先检查 AI Gateway 余额或预算。');if(response.status===429)throw new Error('AI 服务请求较多，请稍后重试。');throw new Error('题目识别服务暂时不可用（'+response.status+'）');}
  let payload;try{payload=JSON.parse(raw);}catch{throw new Error('AI 服务返回格式异常');}
  const message=payload.choices&&payload.choices[0]&&payload.choices[0].message&&payload.choices[0].message.content;
  const textOut=Array.isArray(message)?message.map(x=>x.text||'').join('\n'):message;
  if(typeof textOut!=='string')throw new Error('AI 没有返回参数内容');
- return sanitizeProposal(parseJson(textOut));
+ const proposal=sanitizeProposal(parseJson(textOut));
+ const context=currentContext(body.current||{}),currentField=context.selectedField,currentParticle=context.selectedParticle;
+ const addQuestion=message=>{if(!proposal.questions.includes(message))proposal.questions.push(message);};
+ const f=proposal.field,p=proposal.particle;
+ const newField=f.action==='add'||(f.action==='update'&&!currentField);
+ if(newField&&f.action!=='none'){
+  if(!f.shape)addQuestion('尚未明确磁场区域形状。');
+  if(f.B===null||!f.direction)addQuestion('新磁场区域需要明确磁感应强度和方向。');
+  if(['rect','triangle'].includes(f.shape)&&(f.w===null||f.h===null))addQuestion('矩形或三角形磁场需要明确宽度和高度。');
+  if(f.shape==='circle'&&f.r===null)addQuestion('圆形磁场需要明确半径。');
+  if(f.shape==='strip'&&(f.width===null||f.angle===null))addQuestion('条形磁场需要明确宽度和边界方向。');
+  if(f.shape==='halfplane'&&f.angle===null)addQuestion('单边界磁场需要明确边界方向。');
+  if(f.shape==='polygon'&&(!f.points||f.points.length<3))addQuestion('多边形磁场缺少可靠的顶点坐标，请补充尺寸或坐标。');
+  if(!['plane','polygon'].includes(f.shape)&&(f.x===null||f.y===null))addQuestion('新磁场区域需要明确位置坐标。');
+ }
+ if(f.action==='update'&&currentField&&f.shape&&f.shape!==currentField.shape){
+  if(['rect','triangle'].includes(f.shape)&&(f.w===null||f.h===null))addQuestion('改变为矩形或三角形磁场时，需要明确宽度和高度。');
+  if(f.shape==='circle'&&f.r===null)addQuestion('改变为圆形磁场时，需要明确半径。');
+  if(f.shape==='strip'&&(f.width===null||f.angle===null))addQuestion('改变为条形磁场时，需要明确宽度和边界方向。');
+  if(f.shape==='halfplane'&&f.angle===null)addQuestion('改变为单边界磁场时，需要明确边界方向。');
+  if(f.shape==='polygon'&&(!f.points||f.points.length<3))addQuestion('多边形磁场缺少可靠的顶点坐标，请补充尺寸或坐标。');
+ }
+ const newParticle=p.action==='add'||(p.action==='update'&&!currentParticle);
+ if(newParticle&&p.action!=='none'){
+  if(!p.preset)addQuestion('尚未明确新粒子的种类。');
+  if(p.v===null||p.angle===null)addQuestion('新粒子需要明确初速度大小和方向。');
+  if(p.x===null||p.y===null)addQuestion('新粒子需要明确初始位置。');
+ }
+ if(p.action!=='none'&&p.preset==='custom'&&(!currentParticle||currentParticle.preset!=='custom')&&(p.m===null||p.q===null))addQuestion('自定义粒子需要明确质量和电荷量。');
+ return proposal;
 }
 async function transcribeRequest(body){
  const audio=typeof body.audioBase64==='string'?body.audioBase64:'',mediaType=typeof body.mediaType==='string'?body.mediaType:'';
