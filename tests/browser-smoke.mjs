@@ -104,6 +104,28 @@ try {
   assert.equal(await page.locator('#fieldEditor [data-field-key="r"]').isVisible(), true,
     'the selected circular field should expose an editable radius');
 
+  assert.equal(await page.locator('.relation-heading').isVisible(), true,
+    'geometric ratio controls should remain visible in the classroom layout');
+  assert.equal(await page.locator('#relationMeasureSelect').inputValue(), 'radius',
+    'a circular field should default to its radius as the reference length');
+  await page.locator('#relationRatioInput').fill('3');
+  await page.locator('#relationAdjustSelect').selectOption('speed');
+  await page.locator('#relationApply').click();
+  assert.match(await page.locator('#relationStatus').textContent(), /已锁定/,
+    'the geometric ratio should become an active constraint');
+  const locked = await page.evaluate(() => {
+    const value = selector => Number(document.querySelector(selector)?.value);
+    const m=value('#particleEditor [data-particle-key="m"]');
+    const q=value('#particleEditor [data-particle-key="q"]');
+    const v=value('#particleEditor [data-particle-key="v"]');
+    const B=value('#fieldEditor [data-field-key="B"]');
+    const R=value('#fieldEditor [data-field-key="r"]');
+    return {ratio:m*v/(Math.abs(q)*B*R),speedDisabled:document.querySelector('#particleEditor [data-particle-key="v"]')?.disabled};
+  });
+  assert.ok(Math.abs(locked.ratio-3)<.02,
+    'the simulated orbit radius must equal three times the circle-field radius: '+JSON.stringify(locked));
+  assert.equal(locked.speedDisabled,true,'the derived speed should be read-only while the ratio is locked');
+
   await page.locator('label[for="settingsParticle"]').click();
   const particleRows = page.locator('#particleList [data-particle-id]');
   const particleCount = await particleRows.count();
@@ -130,7 +152,7 @@ try {
   assert.ok(mobile.canvas > 250, 'mobile canvas is too narrow: ' + JSON.stringify(mobile));
 
   assert.deepEqual(errors, [], 'browser console/runtime errors: ' + errors.join(' | '));
-  process.stdout.write('Browser smoke passed: 2D fields, particles, playback/reset, and mobile layout.\n');
+  process.stdout.write('Browser smoke passed: 2D fields, geometric ratio locking, particles, playback/reset, and mobile layout.\n');
 } finally {
   await browser.close();
   await new Promise(resolve => server.close(resolve));
