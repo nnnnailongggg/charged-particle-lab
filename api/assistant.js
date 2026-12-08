@@ -19,7 +19,7 @@ export function sanitizeProposal(raw){
   startAngle:numberOrNull(arcRaw.startAngle,-3600,3600),endAngle:numberOrNull(arcRaw.endAngle,-3600,3600),
   clockwise:arcRaw.clockwise===true,closure:arcRaw.closure==='segment'?'segment':'sector'
  }:null;
- const shape=SHAPES.has(field.shape)?field.shape:(arc?'polygon':null),preset=PRESETS.has(particle.preset)?particle.preset:null;
+ const shape=arc?'polygon':(SHAPES.has(field.shape)?field.shape:null),preset=PRESETS.has(particle.preset)?particle.preset:null;
  const points=Array.isArray(field.points)?field.points.slice(0,90).map(p=>({x:numberOrNull(p&&p.x,-100,100),y:numberOrNull(p&&p.y,-100,100)})).filter(p=>p.x!==null&&p.y!==null):null;
  const cleanField={action:action(field.action),shape,B:numberOrNull(field.B,0,100),direction:['in','out'].includes(field.direction)?field.direction:null,x:numberOrNull(field.x,-100,100),y:numberOrNull(field.y,-100,100),w:numberOrNull(field.w,.0001,100),h:numberOrNull(field.h,.0001,100),r:numberOrNull(field.r,.0001,100),angle:numberOrNull(field.angle,-3600,3600),width:numberOrNull(field.width,.0001,100),points:points&&points.length>=3?points:null,arc,name:typeof field.name==='string'?field.name.slice(0,60):null};
  const chargeSign=['positive','negative','neutral'].includes(particle.chargeSign)?particle.chargeSign:null;
