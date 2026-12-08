@@ -268,6 +268,22 @@ export function stateAt(trajectory, time) {
   return {...stateOnSegment(seg,Math.max(0,Math.min(seg.duration,t-seg.startTime))),B:seg.B,omega:seg.omega};
 }
 
+// Pick the local circular orbit belonging to the current magnetic segment.
+ // In field-free flight, preview the next curved segment (or retain the last one after exit).
+export function trajectoryCircle(trajectory,time=0) {
+  const segments=trajectory?.segments||[];
+  const curved=seg=>Number.isFinite(seg.omega)&&Math.abs(seg.omega)>1e-18&&Math.hypot(seg.vx,seg.vy)>0;
+  const t=Number.isFinite(time)?time:0;
+  const active=segments.find(seg=>t>=seg.startTime-1e-14&&t<seg.startTime+seg.duration-1e-14);
+  const seg=(active&&curved(active)?active:null)
+    ||segments.find(s=>curved(s)&&s.startTime>=t-1e-14)
+    ||segments.slice().reverse().find(s=>curved(s)&&s.startTime<=t+1e-14);
+  if(!seg)return null;
+  const x=seg.x+seg.vy/seg.omega,y=seg.y-seg.vx/seg.omega,r=Math.hypot(seg.vx,seg.vy)/Math.abs(seg.omega);
+  if(![x,y,r].every(Number.isFinite)||r<=0)return null;
+  return {x,y,r,entry:{x:seg.x,y:seg.y},startTime:seg.startTime,B:seg.B};
+}
+
 export function orbitMetrics(particle,B) {
   const q=Math.abs(Number(particle.q)||0), m=Math.max(Number(particle.m)||0,1e-40), v=Math.hypot(particle.vx||0,particle.vy||0), b=Math.abs(B||0);
   if (q===0 || b===0) return {radius:Infinity,period:Infinity,frequency:0,force:0};
