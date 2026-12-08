@@ -54,6 +54,13 @@ try {
   const startupError = (await runtimeError.allTextContents()).join(' | ');
   assert.equal(await runtimeError.count(), 0, 'startup should not show runtime error. Message: ' + startupError + ' Console: ' + errors.join(' | '));
   await assertCanvasPainted('#planeCanvas','2D');
+  const aiOpen=page.locator('#aiAssistantOpen');
+  assert.equal(await aiOpen.count(),1,'AI assistant entry should be visible');
+  await aiOpen.click();
+  assert.equal(await page.locator('#aiAssistantDialog').evaluate(el=>el.open),true,'AI assistant dialog should open');
+  await page.locator('#aiAssistantClose').click();
+  assert.equal(await page.locator('#aiAssistantDialog').evaluate(el=>el.open),false,'AI assistant dialog should close');
+
 
   assert.equal(await page.locator('#fieldEditor [data-field-key="B"]').inputValue(), '0.05',
     'default field strength should not have trailing zeros');
