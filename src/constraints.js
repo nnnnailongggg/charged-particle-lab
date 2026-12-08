@@ -77,13 +77,17 @@ export function solveOrbitRadiusRatio({ field, particle, measureKey, ratio, adju
     const nextB = m * v / (Math.abs(q) * targetRadius);
     if (!positive(nextB) || !Number.isFinite(nextB)) throw new Error('计算出的磁感应强度超出可用数值范围。');
     nextField.B = nextB;
+  } else if (adjust === 'none') {
+    if (!positive(v) || !positive(B)) throw new Error('检查比例时，速度 v 和磁感应强度 B 都必须大于 0。');
   } else {
     throw new Error('未知的自动调整方式。');
   }
 
   const actualRadius = m * Number(nextParticle.v) / (Math.abs(q) * Math.abs(Number(nextField.B)));
   const relativeError = Math.abs(actualRadius - targetRadius) / targetRadius;
-  if (!Number.isFinite(actualRadius) || relativeError > 1e-9) throw new Error('比例约束未能达到数值精度要求，请检查参数。');
+  if (!Number.isFinite(actualRadius)) throw new Error('当前参数无法计算有效的轨迹半径。');
+  if (adjust === 'none' && relativeError > 1e-6) throw new Error('题目给定的速度和磁感应强度与目标比例不一致；由于两者都被固定，系统不能擅自修改。');
+  if (adjust !== 'none' && relativeError > 1e-9) throw new Error('比例约束未能达到数值精度要求，请检查参数。');
   return {
     field: nextField,
     particle: nextParticle,
