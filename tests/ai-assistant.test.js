@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseJson,sanitizeProposal,buildPrompt,extractCompletion} from '../api/assistant.js';
+import {parseJson,sanitizeProposal,buildPrompt,buildCompletionRequest,extractCompletion} from '../api/assistant.js';
 
 test('parses a fenced JSON response from the model',()=>{
  const fence=String.fromCharCode(96).repeat(3);
@@ -152,4 +152,48 @@ test('AI prompt explicitly retains conditions not directly representable by a si
  const prompt=buildPrompt('不同速率的粒子均从圆弧 bc 射出，M、N 是弧上的点',{});
  assert.match(prompt,/多个粒子速率不同/);
  assert.match(prompt,/指定出口条件/);
+});
+
+
+test('uses DeepSeek visual reasoning mode with enough output budget for structured recognition',()=>{
+ const request=buildCompletionRequest({model:'deepseek-flash',content:[{type:'text',text:'识别物理题'}]});
+ assert.deepEqual(request.thinking,{type:'enabled'});
+ assert.equal(request.reasoning_effort,'high');
+ assert.equal(request.max_tokens,8192);
+ assert.deepEqual(request.response_format,{type:'json_object'});
+ assert.equal(request.temperature,undefined);
+ const retry=buildCompletionRequest({model:'deepseek-flash',content:[],jsonMode:false});
+ assert.equal(retry.response_format,undefined);
+ assert.deepEqual(retry.thinking,{type:'enabled'});
+});
+
+test('infers update action when the user submits a question with usable field or particle data',()=>{
+ const p=sanitizeProposal({
+  field:{shape:'circle',r:.04,B:.05,direction:'in'},
+  particle:{preset:'proton',v:200000,angle:90},
+  warnings:[],questions:[]
+ });
+ assert.equal(p.field.action,'update');
+ assert.equal(p.particle.action,'update');
+ assert.equal(p.field.r,.04);
+ assert.equal(p.particle.v,200000);
+});
+
+test('rejects incomplete polygon vertices instead of silently turning them into a different shape',()=>{
+ const p=sanitizeProposal({
+  field:{action:'update',shape:'polygon',B:.05,points:[{x:0,y:0},{x:1,y:0},{x:'bad',y:1},{x:0,y:1}]},
+  particle:{action:'none'},
+  warnings:[],questions:[]
+ });
+ assert.equal(p.field.action,'none');
+ assert.equal(p.field.shape,null);
+ assert.equal(p.field.points,null);
+ assert.ok(p.warnings.some(x=>x.includes('全部顶点')));
+});
+
+test('prompt checks diagram topology, Lorentz-force direction and defaults usable question data to update',()=>{
+ const prompt=buildPrompt('如图，正电粒子垂直射入匀强磁场',{});
+ assert.match(prompt,/磁场边界由哪些直线、线段、射线或圆弧组成/);
+ assert.match(prompt,/根据 F=q\\(v×B\\) 检查初始受力/);
+ assert.match(prompt,/默认目的就是生成当前实验配置/);
 });
