@@ -3,6 +3,7 @@ const ALLOWED_ORIGINS = new Set(['https://nnnnailongggg.github.io','https://char
 const rateBuckets = new Map();
 const SHAPES = new Set(['plane','halfplane','strip','rect','circle','triangle','polygon','arcCorner']);
 const PRESETS = new Set(['proton','electron','alpha','neutron','custom']);
+const SYSTEM_MESSAGE={role:'system',content:'你是严谨的高中物理实验参数提取引擎。先认真分析题干和示意图，再只返回符合指定结构的 JSON；不输出推理文本，不编造缺失条件。'};
 function json(res,status,payload){res.statusCode=status;res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Cache-Control','no-store');res.end(JSON.stringify(payload));}
 function cors(req,res){const origin=req.headers.origin;if(!origin||!ALLOWED_ORIGINS.has(origin))return false;res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Vary','Origin');res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS');res.setHeader('Access-Control-Allow-Headers','Content-Type');res.setHeader('Access-Control-Max-Age','600');return true;}
 function readBody(req){if(req.body&&typeof req.body==='object'&&!Buffer.isBuffer(req.body))return req.body;if(Buffer.isBuffer(req.body))return JSON.parse(req.body.toString('utf8'));if(typeof req.body==='string')return JSON.parse(req.body);return {};}
@@ -22,17 +23,24 @@ export function sanitizeProposal(raw){
   clockwise:arcRaw.clockwise===true,closure:arcRaw.closure==='segment'?'segment':'sector'
  }:null);
  const quadrant=['NE','NW','SW','SE'].includes(field.quadrant)?field.quadrant:'NE';
- const points=Array.isArray(field.points)?field.points.slice(0,90).map(p=>({x:numberOrNull(p&&p.x,-100,100),y:numberOrNull(p&&p.y,-100,100)})).filter(p=>p.x!==null&&p.y!==null):null;
- const cleanField={action:action(field.action),shape,B:numberOrNull(field.B,0,100),direction:['in','out'].includes(field.direction)?field.direction:null,x:numberOrNull(field.x,-100,100),y:numberOrNull(field.y,-100,100),w:numberOrNull(field.w,.0001,100),h:numberOrNull(field.h,.0001,100),r:numberOrNull(field.r,.0001,100),angle:numberOrNull(field.angle,-3600,3600),width:numberOrNull(field.width,.0001,100),points:points&&points.length>=3?points:null,arc,quadrant,name:typeof field.name==='string'?field.name.slice(0,60):null};
+ const rawPoints=Array.isArray(field.points)&&field.points.length<=90?field.points:null;
+ const points=rawPoints&&rawPoints.length>=3&&rawPoints.every(p=>numberOrNull(p&&p.x,-100,100)!==null&&numberOrNull(p&&p.y,-100,100)!==null)?rawPoints.map(p=>({x:numberOrNull(p.x,-100,100),y:numberOrNull(p.y,-100,100)})):null;
+ const invalidPolygon=(shape==='polygon'&&!points&&!arc)||(shape==='triangle'&&!points);
+ const cleanShape=invalidPolygon?null:shape;
+ const fieldHasData=[cleanShape,field.B,field.direction,field.x,field.y,field.w,field.h,field.r,field.angle,field.width,points,arc].some(v=>v!==null&&v!==undefined);
+ const particleHasData=[particle.preset,particle.label,particle.chargeSign,particle.m,particle.q,particle.x,particle.y,particle.v,particle.angle].some(v=>v!==null&&v!==undefined);
+ const fieldAction=invalidPolygon?'none':(action(field.action)==='none'&&fieldHasData?'update':action(field.action));
+ const particleAction=action(particle.action)==='none'&&particleHasData?'update':action(particle.action);
+ const cleanField={action:fieldAction,shape:cleanShape,B:numberOrNull(field.B,0,100),direction:['in','out'].includes(field.direction)?field.direction:null,x:numberOrNull(field.x,-100,100),y:numberOrNull(field.y,-100,100),w:numberOrNull(field.w,.0001,100),h:numberOrNull(field.h,.0001,100),r:numberOrNull(field.r,.0001,100),angle:numberOrNull(field.angle,-3600,3600),width:numberOrNull(field.width,.0001,100),points,arc,quadrant,name:typeof field.name==='string'?field.name.slice(0,60):null};
  const chargeSign=['positive','negative','neutral'].includes(particle.chargeSign)?particle.chargeSign:null;
  const anchorRaw=particle.anchor&&typeof particle.anchor==='object'?particle.anchor:null;
  const anchor=shape==='arcCorner'&&anchorRaw?.kind==='arcCornerO'?{kind:'arcCornerO',offsetRadius:numberOrNull(anchorRaw.offsetRadius,1,10)??2}:null;
- const cleanParticle={action:action(particle.action),preset,label:typeof particle.label==='string'?particle.label.slice(0,50):null,chargeSign,m:numberOrNull(particle.m,1e-40,1e-12),q:numberOrNull(particle.q,-1e-12,1e-12),x:numberOrNull(particle.x,-100,100),y:numberOrNull(particle.y,-100,100),v:numberOrNull(particle.v,0,1e9),angle:numberOrNull(particle.angle,-3600,3600),anchor};
+ const cleanParticle={action:particleAction,preset,label:typeof particle.label==='string'?particle.label.slice(0,50):null,chargeSign,m:numberOrNull(particle.m,1e-40,1e-12),q:numberOrNull(particle.q,-1e-12,1e-12),x:numberOrNull(particle.x,-100,100),y:numberOrNull(particle.y,-100,100),v:numberOrNull(particle.v,0,1e9),angle:numberOrNull(particle.angle,-3600,3600),anchor};
  if(cleanField.points&&cleanField.shape!=='polygon'&&cleanField.shape!=='triangle')cleanField.points=null;
  if(cleanField.action==='none')Object.keys(cleanField).forEach(k=>{if(k!=='action')cleanField[k]=null;});
  if(cleanParticle.action==='none')Object.keys(cleanParticle).forEach(k=>{if(k!=='action')cleanParticle[k]=null;});
  const warnings=textList(raw.warnings),questions=textList(raw.questions),assumptions=textList(raw.assumptions),facts=textList(raw.facts).slice(0,16);
- if(Array.isArray(field.points)&&field.points.length>=3&&!cleanField.points)warnings.push('多边形顶点坐标未通过校验，未应用该几何参数。');
+ if((shape==='polygon'||shape==='triangle')&&!cleanField.points&&!arc)warnings.push('未能完整识别多边形的全部顶点；为避免生成错误区域，本次暂不应用该磁场形状。');
  const relationRaw=raw.relation&&typeof raw.relation==='object'?raw.relation:null;
  const measureKeys=new Set(['radius','arcRadius','width','height','diagonal','stripWidth','sideAB','sideBC','sideCD','sideDE','sideEF','sideFG','sideGH','sideHI','sideIJ','sideJK','sideKL','sideLM','sideMN','sideNO','sideOP','sidePQ','sideQR','sideRS','sideST','sideTU','sideUV','sideVW','sideWX','sideXY','sideYZ','sideZA']);
  let relation=null;
@@ -65,6 +73,10 @@ export function buildPrompt(text,current){
  return [
  '你是高中物理实验参数提取器，不负责求解题目。把题干和示意图中的实验条件转换成当前网站可运行的磁场与粒子配置。',
  '坐标约定：x 向右、y 向上；初速度方向角从 +x 轴逆时针为正，单位 degree。只有图中明确画出坐标轴或明确说明 O 为坐标原点时，才把 O 固定为 (0,0)；否则可选择最有利于表达几何关系的交点/圆心作为原点。',
+ '看图时先读题干文字和公式，再逐项核对示意图：磁场边界由哪些直线、线段、射线或圆弧组成，区域位于边界哪一侧，标注点/圆心/交点在哪里，速度箭头和磁场符号指向哪里。文字与图示冲突时，在 warnings 中指出，不要自行猜一个答案。',
+ '几何识别时必须判断圆弧与直线的连接关系、圆心和端点关系、区域是否闭合；多边形顶点必须沿边界相邻排序并完整给出。示意图通常不按比例，只用来判断拓扑、相对位置和方向，不能按像素估算物理长度。',
+ '物理方向校验：根据 F=q(v×B) 检查初始受力和轨迹弯曲方向；不得为了让轨迹看起来合理而擅自翻转电荷、速度方向或磁场方向。任何一个方向不清楚时保留未知并在 warnings 标出。',
+ '用户上传题目并点击识别，默认目的就是生成当前实验配置。只要题目中能识别出磁场或粒子信息，就使用 action="update"；只有用户明确要求新增对象时才使用 add；只有题目确实没有可配置的磁场或粒子信息时才使用 none。',
  '单位必须换算为 SI：B 用 T，位置和长度用 m，质量用 kg，电荷量用 C，速度用 m/s，角度用 degree。',
  '磁场方向：⊙、垂直纸面向外 -> out；⊗、×、垂直纸面向里 -> in。B 只填写非负大小，方向单独填写。',
  '粒子预设：明确写出质子 proton、电子 electron、α 粒子 alpha、中子 neutron 时才使用对应预设。只说“带正电粒子/带负电粒子”而没有物种名称时，必须使用 custom，并填写 chargeSign 与通俗 label，不能擅自认定为质子或电子。',
@@ -92,6 +104,11 @@ export function buildPrompt(text,current){
  '用户补充或口述内容：'+(text||'无，请从图片识别。')
  ].join('\n');
 }
+export function buildCompletionRequest({model,content,jsonMode=true}){
+ const requestBody={model,thinking:{type:'enabled'},reasoning_effort:'high',max_tokens:8192,messages:[SYSTEM_MESSAGE,{role:'user',content}]};
+ if(jsonMode)requestBody.response_format={type:'json_object'};
+ return requestBody;
+}
 async function deepseekFetch(url,options){
  const key=process.env.DEEPSEEK_API_KEY;
  if(!key)throw new Error('尚未配置 DeepSeek API Key，请先在 Vercel 环境变量中设置 DEEPSEEK_API_KEY。');
@@ -105,12 +122,10 @@ async function parseRequest(body){
  if(image&&!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image))throw new Error('图片格式无效');
  if(image&&image.length>3.4*1024*1024)throw new Error('图片过大，请压缩后重新上传');
  const prompt=buildPrompt(text,body.current||{}),content=[{type:'text',text:prompt}];
- if(image)content.push({type:'image_url',image_url:{url:image}});
+ if(image)content.push({type:'image_url',image_url:{url:image,detail:'original'}});
  const model=process.env.DEEPSEEK_MODEL||'deepseek-flash';
- const systemMessage={role:'system',content:'你是严谨的高中物理实验参数提取引擎。只返回一个符合用户指定结构的 JSON 对象，不要输出 Markdown、解释或推理过程，不编造缺失条件。'};
  async function requestCompletion(jsonMode){
-  const requestBody={model,temperature:0,thinking:{type:'disabled'},max_tokens:3200,messages:[systemMessage,{role:'user',content}]};
-  if(jsonMode)requestBody.response_format={type:'json_object'};
+  const requestBody=buildCompletionRequest({model,content,jsonMode});
   const response=await deepseekFetch('https://api.deepseek.com/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(requestBody)});
   const raw=await response.text();
   if(!response.ok){if(response.status===401)throw new Error('DeepSeek API Key 无效或未授权，请检查 Vercel 中的 DEEPSEEK_API_KEY。');if(response.status===402)throw new Error('DeepSeek API 余额不足，请前往 DeepSeek 开放平台充值。');if(response.status===429)throw new Error('AI 服务请求较多，请稍后重试。');throw new Error('题目识别服务暂时不可用（'+response.status+'）');}
