@@ -217,7 +217,7 @@ function renderParticleEditor(){
   const p=getSelectedParticle(),box=$('particleEditor');if(!p){box.innerHTML='';return;}
   box.innerHTML=`<div class="editor-field"><label>质量 m（kg）</label><input type="number" data-particle-key="m" value="${compactNum(p.m)}" step="1e-30" min="1e-40"></div><div class="editor-field"><label>电荷量 q（C）</label><input type="number" data-particle-key="q" value="${compactNum(p.q)}" step="1e-20"></div><div class="editor-field"><label>位置 x（cm）</label><input type="number" data-particle-key="xcm" value="${compactDecimal(p.x*100)}" step="0.1"></div><div class="editor-field"><label>位置 y（cm）</label><input type="number" data-particle-key="ycm" value="${compactDecimal(p.y*100)}" step="0.1"></div><div class="editor-field"><label>速度 v（m/s）</label><input type="number" data-particle-key="v" value="${compactNum(p.v)}" step="1000" min="0"></div><div class="editor-field"><label>初速度方向 θ（°）</label><input type="number" data-particle-key="angle" value="${compactDecimal(p.angle,1)}" step="1"></div><div class="editor-field"><label>初始动能（eV）</label><input type="number" data-particle-key="energyEV" value="${compactNum(.5*p.m*p.v*p.v/CONSTANTS.e)}" step="1" min="0"></div><div class="editor-field"><label>电荷符号可正可负</label><span style="font-size:12px;color:#71849a">${p.q<0?'负电荷':p.q>0?'正电荷':'中性粒子'}</span></div><div class="editor-field wide"><label>粒子名称</label><input type="text" data-particle-key="label" value="${escHtml(p.label)}"></div><div class="editor-field wide"><button class="btn btn-quiet" id="deleteParticle" type="button">删除当前粒子</button></div>`;
   box.querySelectorAll('[data-particle-key]').forEach(input=>{
-    const k=input.dataset.particleKey,live=['xcm','ycm','v','angle'].includes(k);
+    const k=input.dataset.particleKey,live=['xcm','ycm','v','angle'].includes(k);let liveEdited=false;
     const apply=()=>{
       const v=input.type==='text'?input.value:Number(input.value);
       if(input.type!=='text'&&(input.value.trim()===''||!Number.isFinite(v)))return false;
@@ -225,10 +225,10 @@ function renderParticleEditor(){
       if(k==='m')p.m=Math.max(1e-40,p.m);
       if(['v','angle','energyEV','m'].includes(k)){p.v=Math.max(0,p.v);p.vx=p.v*Math.cos(p.angle*Math.PI/180);p.vy=p.v*Math.sin(p.angle*Math.PI/180);}
       state.playing=false;planeLast=0;$('playBtn').textContent='▶';
-      rebuildTrajectories(!live||!state.showCircle);return true;
+      rebuildTrajectories(!live||!state.showCircle||!liveEdited);return true;
     };
-    if(live)input.addEventListener('input',()=>{if(state.showCircle)apply();});
-    input.addEventListener('change',()=>{apply();renderParticleList();});
+    if(live)input.addEventListener('input',()=>{if(state.showCircle&&apply())liveEdited=true;});
+    input.addEventListener('change',()=>{if(!liveEdited)apply();liveEdited=false;renderParticleList();});
   });
   $('deleteParticle').addEventListener('click',()=>{state.particles=state.particles.filter(x=>x.id!==p.id);state.selectedParticle=state.particles[0]?.id||null;renderParticleList();rebuildTrajectories(true);});
 }
@@ -706,6 +706,7 @@ function init(){
   runInitStep('复杂磁场分析',()=>{refreshV12=bindV12({getState:()=>state,getSelectedParticle,getSelectedField,loadMagnetPreset});});
   runInitStep('默认实验',()=>{loadMagnetPreset('rectangle');syncHelix();launchBeam();});
   runInitStep('恢复本地实验',()=>{try{const saved=localStorage.getItem('charged-particle-lab-config');if(saved)applyConfig(JSON.parse(saved));}catch(error){console.warn('本地实验配置未能恢复',error);}});
+  if(new URLSearchParams(location.search).get('circle')==='1'){state.showCircle=true;$('circleToggle').classList.add('active');$('circleToggle').setAttribute('aria-pressed','true');drawPlane();}
   runInitStep('画布自适应',observeCanvasResize);
   activateMagnetMode(state.magnetMode);
 }
