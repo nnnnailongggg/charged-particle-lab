@@ -110,5 +110,6 @@ test('AI prompt distinguishes geometric ratio constraints from absolute values a
  const prompt=buildPrompt('粒子轨迹半径是圆形磁场半径的三倍，速度未给出', {});
  assert.match(prompt,/必须输出 relation\.enabled=true/);
  assert.match(prompt,/relation\.adjust="speed"/);
+ assert.match(prompt,/sideAB 确实对应图中的 AB 边/);
  assert.match(prompt,/不能擅自修改/);
 });
