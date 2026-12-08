@@ -1,10 +1,10 @@
 {
   "name": "charged-particle-physics-lab",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --check src/app.js && node --check src/physics.js && node --check src/v12.js && node --test",
+    "test": "node --check src/app.js && node --check src/ai-assistant.js && node --check api/assistant.js && node --check src/physics.js && node --check src/v12.js && node --test",
     "serve": "python3 -m http.server 4173"
   }
 }
