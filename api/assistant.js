@@ -11,27 +11,57 @@ function numberOrNull(value,min,max){if(value===null||value===undefined||value==
 function textList(value,max=5){return Array.isArray(value)?value.slice(0,max).map(v=>String(v).slice(0,240)):[];}
 export function sanitizeProposal(raw){
  if(!raw||typeof raw!=='object')throw new Error('模型没有返回有效的参数对象');
- const action=v=>['update','add','none'].includes(v)?v:'none',field=raw.field&&typeof raw.field==='object'?raw.field:{},particle=raw.particle&&typeof raw.particle==='object'?raw.particle:{};
+ const field=raw.field&&typeof raw.field==='object'?raw.field:{},particle=raw.particle&&typeof raw.particle==='object'?raw.particle:{};
+ const action=v=>{
+  const value=String(v??'').trim().toLowerCase();
+  if(['update','modify','change','edit','修改','更新'].includes(value))return 'update';
+  if(['add','create','new','新增','添加'].includes(value))return 'add';
+  return 'none';
+ };
+ const shapeAliases=new Map([
+  ['rectangle','rect'],['rectangular','rect'],['square','rect'],['矩形','rect'],['长方形','rect'],['正方形','rect'],
+  ['circular','circle'],['圆形','circle'],['圆形区域','circle'],
+  ['infinite','plane'],['uniform','plane'],['uniformplane','plane'],['匀强磁场','plane'],['无限大磁场','plane'],
+  ['half-plane','halfplane'],['half_plane','halfplane'],['半平面','halfplane'],['半无限平面','halfplane'],
+  ['band','strip'],['条带','strip'],['带状磁场','strip'],
+  ['三角形','triangle'],['多边形','polygon'],['复合区域','polygon'],['sector','polygon'],['扇形','polygon'],
+  ['arccorner','arcCorner'],['quarterarc','arcCorner'],['quarter-arc','arcCorner'],['quartercircleoutside','arcCorner'],
+  ['四分之一圆弧外侧区域','arcCorner'],['直角边界加四分之一圆弧','arcCorner'],['圆弧外侧拐角区域','arcCorner']
+ ]);
  const arcRaw=field.arc&&typeof field.arc==='object'?field.arc:null;
  const hasArcGeometry=!!arcRaw&&['cx','cy','startAngle','endAngle'].some(key=>arcRaw[key]!==null&&arcRaw[key]!==undefined);
- const requestedShape=SHAPES.has(field.shape)?field.shape:null;
- const shape=requestedShape==='arcCorner'?'arcCorner':(hasArcGeometry?'polygon':requestedShape),preset=PRESETS.has(particle.preset)?particle.preset:null;
+ const points=Array.isArray(field.points)?field.points.slice(0,90).map(p=>({x:numberOrNull(p&&p.x,-100,100),y:numberOrNull(p&&p.y,-100,100)})).filter(p=>p.x!==null&&p.y!==null):null;
+ const shapeText=String(field.shape??'').trim().toLowerCase();
+ const requestedShape=SHAPES.has(shapeText)?shapeText:(shapeAliases.get(shapeText)||null);
+ const shape=requestedShape||(hasArcGeometry?'polygon':points&&points.length>=3?'polygon':null);
+ const shapeAdjusted=!!shapeText&&!SHAPES.has(shapeText)&&!!requestedShape;
+ const shapeInferred=!requestedShape&&shape==='polygon'&&!!points&&points.length>=3;
  const arc=shape==='arcCorner'?null:(hasArcGeometry?{
   cx:numberOrNull(arcRaw.cx,-100,100),cy:numberOrNull(arcRaw.cy,-100,100),
   startAngle:numberOrNull(arcRaw.startAngle,-3600,3600),endAngle:numberOrNull(arcRaw.endAngle,-3600,3600),
   clockwise:arcRaw.clockwise===true,closure:arcRaw.closure==='segment'?'segment':'sector'
  }:null);
  const quadrant=['NE','NW','SW','SE'].includes(field.quadrant)?field.quadrant:'NE';
- const points=Array.isArray(field.points)?field.points.slice(0,90).map(p=>({x:numberOrNull(p&&p.x,-100,100),y:numberOrNull(p&&p.y,-100,100)})).filter(p=>p.x!==null&&p.y!==null):null;
- const cleanField={action:action(field.action),shape,B:numberOrNull(field.B,0,100),direction:['in','out'].includes(field.direction)?field.direction:null,x:numberOrNull(field.x,-100,100),y:numberOrNull(field.y,-100,100),w:numberOrNull(field.w,.0001,100),h:numberOrNull(field.h,.0001,100),r:numberOrNull(field.r,.0001,100),angle:numberOrNull(field.angle,-3600,3600),width:numberOrNull(field.width,.0001,100),points:points&&points.length>=3?points:null,arc,quadrant,name:typeof field.name==='string'?field.name.slice(0,60):null};
- const chargeSign=['positive','negative','neutral'].includes(particle.chargeSign)?particle.chargeSign:null;
+ const directionAliases=new Map([['into_page','in'],['inward','in'],['垂直纸面向里','in'],['向里','in'],['⊗','in'],['×','in'],['out_of_page','out'],['outward','out'],['垂直纸面向外','out'],['向外','out'],['⊙','out'],['·','out']]);
+ const directionText=String(field.direction??'').trim().toLowerCase();
+ const direction=['in','out'].includes(directionText)?directionText:(directionAliases.get(directionText)||null);
+ const cleanField={action:action(field.action),shape,B:numberOrNull(field.B,0,100),direction,x:numberOrNull(field.x,-100,100),y:numberOrNull(field.y,-100,100),w:numberOrNull(field.w,.0001,100),h:numberOrNull(field.h,.0001,100),r:numberOrNull(field.r,.0001,100),angle:numberOrNull(field.angle,-3600,3600),width:numberOrNull(field.width,.0001,100),points:points&&points.length>=3?points:null,arc,quadrant,name:typeof field.name==='string'?field.name.slice(0,60):null};
+ const presetAliases=new Map([['质子','proton'],['电子','electron'],['α','alpha'],['α粒子','alpha'],['alpha particle','alpha'],['中子','neutron'],['自定义','custom'],['带正电粒子','custom'],['带负电粒子','custom'],['正电粒子','custom'],['负电粒子','custom']]);
+ const presetText=String(particle.preset??'').trim().toLowerCase();
+ const preset=PRESETS.has(presetText)?presetText:(presetAliases.get(presetText)||(particle.chargeSign?'custom':null));
+ const chargeAliases=new Map([['正电','positive'],['带正电','positive'],['正','positive'],['负电','negative'],['带负电','negative'],['负','negative'],['不带电','neutral'],['中性','neutral']]);
+ const chargeText=String(particle.chargeSign??'').trim().toLowerCase();
+ const chargeSign=['positive','negative','neutral'].includes(chargeText)?chargeText:(chargeAliases.get(chargeText)||null);
  const anchorRaw=particle.anchor&&typeof particle.anchor==='object'?particle.anchor:null;
  const anchor=shape==='arcCorner'&&anchorRaw?.kind==='arcCornerO'?{kind:'arcCornerO',offsetRadius:numberOrNull(anchorRaw.offsetRadius,1,10)??2}:null;
  const cleanParticle={action:action(particle.action),preset,label:typeof particle.label==='string'?particle.label.slice(0,50):null,chargeSign,m:numberOrNull(particle.m,1e-40,1e-12),q:numberOrNull(particle.q,-1e-12,1e-12),x:numberOrNull(particle.x,-100,100),y:numberOrNull(particle.y,-100,100),v:numberOrNull(particle.v,0,1e9),angle:numberOrNull(particle.angle,-3600,3600),anchor};
  if(cleanField.points&&cleanField.shape!=='polygon'&&cleanField.shape!=='triangle')cleanField.points=null;
  if(cleanField.action==='none')Object.keys(cleanField).forEach(k=>{if(k!=='action')cleanField[k]=null;});
  if(cleanParticle.action==='none')Object.keys(cleanParticle).forEach(k=>{if(k!=='action')cleanParticle[k]=null;});
- const warnings=textList(raw.warnings),questions=textList(raw.questions),assumptions=textList(raw.assumptions),facts=textList(raw.facts).slice(0,16);
+ const warnings=textList(raw.warnings),questions=textList(raw.questions),assumptions=textList(raw.assumptions),facts=textList(raw.facts,16);
+ if(shapeAdjusted)warnings.push('区域名称已自动转换为网站支持的磁场类型：'+shape+'。请核对图形边界。');
+ if(shapeInferred)warnings.push('未识别出标准区域名称，已根据顶点坐标按多边形磁场处理。');
+ if(shapeText&&!shape&&!requestedShape)warnings.push('磁场区域名称暂不支持，未擅自替换现有区域；请核对图形。');
  if(Array.isArray(field.points)&&field.points.length>=3&&!cleanField.points)warnings.push('多边形顶点坐标未通过校验，未应用该几何参数。');
  const relationRaw=raw.relation&&typeof raw.relation==='object'?raw.relation:null;
  const measureKeys=new Set(['radius','arcRadius','width','height','diagonal','stripWidth','sideAB','sideBC','sideCD','sideDE','sideEF','sideFG','sideGH','sideHI','sideIJ','sideJK','sideKL','sideLM','sideMN','sideNO','sideOP','sidePQ','sideQR','sideRS','sideST','sideTU','sideUV','sideVW','sideWX','sideXY','sideYZ','sideZA']);
@@ -47,11 +77,33 @@ export function sanitizeProposal(raw){
  return {summary:typeof raw.summary==='string'?raw.summary.slice(0,400):'已完成参数提取。',field:cleanField,particle:cleanParticle,relation,facts,questions,warnings,assumptions,confidence:confidence===null?0.5:confidence};
 }
 export function parseJson(text){
- const marker=String.fromCharCode(96).repeat(3);let source=String(text||'').trim();if(source.startsWith(marker)){source=source.slice(marker.length).trim();if(source.toLowerCase().startsWith('json'))source=source.slice(4).trim();}if(source.endsWith(marker))source=source.slice(0,-marker.length).trim();
+ const source=String(text||'').trim();
  if(!source)throw new Error('AI 返回了空内容，模型可能没有生成可解析的 JSON。');
- const start=source.indexOf('{'),end=source.lastIndexOf('}');
- if(start<0||end<=start)throw new Error('AI 返回内容不是有效 JSON');
- return JSON.parse(source.slice(start,end+1));
+ for(let start=source.indexOf('{');start>=0;start=source.indexOf('{',start+1)){
+  let depth=0,inString=false,escaped=false;
+  for(let i=start;i<source.length;i++){
+   const ch=source[i];
+   if(inString){
+    if(escaped)escaped=false;
+    else if(ch==='\\')escaped=true;
+    else if(ch==='"')inString=false;
+    continue;
+   }
+   if(ch==='"'){inString=true;continue;}
+   if(ch==='{')depth++;
+   else if(ch==='}'){
+    depth--;
+    if(depth===0){
+     try{
+      const value=JSON.parse(source.slice(start,i+1));
+      if(value&&typeof value==='object'&&!Array.isArray(value))return value;
+     }catch{}
+     break;
+    }
+   }
+  }
+ }
+ throw new Error('AI 返回内容不是有效 JSON');
 }
 export function extractCompletion(payload){
  const choice=payload&&Array.isArray(payload.choices)?payload.choices[0]||{}:{};
@@ -65,6 +117,11 @@ export function buildPrompt(text,current){
  return [
  '你是高中物理实验参数提取器，不负责求解题目。把题干和示意图中的实验条件转换成当前网站可运行的磁场与粒子配置。',
  '坐标约定：x 向右、y 向上；初速度方向角从 +x 轴逆时针为正，单位 degree。只有图中明确画出坐标轴或明确说明 O 为坐标原点时，才把 O 固定为 (0,0)；否则可选择最有利于表达几何关系的交点/圆心作为原点。',
+  '识图顺序：先完整读取题干、图中标注和选项；再判断磁场区域的真实边界；再提取粒子物种、电性、初始位置、速度方向和已知/未知量；最后检查输出是否与文字和图示一致。不要只看文字忽略图，也不要只看图忽略题干。',
+  '图形检查：逐一识别 O、A、B、C、P 等点名，区分粒子入射点、圆心、圆弧端点和边界交点；区分实线边界、虚线边界、速度箭头、轨迹线和辅助线。图中标注的字母不能互相替代。',
+  '运动方向检查：初速度方向以题目明确给出的 v 箭头为准；⊗/× 表示磁场向里，⊙ 表示向外。结合粒子电性判断受力和弯曲方向，只在方向关系一致时输出高置信度。',
+  '比例关系检查：优先使用题干明确给出的相等、倍数、垂直、相切、共线、圆心和半径关系；示意图不按比例时绝不能用像素大小代替题目条件。几何关系可以确定而实际长度未给出时，保留符号关系，允许使用可修改的演示尺度。',
+  '数值缺省规则：没有给出实际长度、速度、质量、电荷量或磁感应强度，不代表题目不完整。能确定形状和拓扑就继续配置；沿用当前值或使用网站演示初值，并在 assumptions 中说明“仅为演示值，不代表题目给定值”。不要因此拒绝整道题。',
  '单位必须换算为 SI：B 用 T，位置和长度用 m，质量用 kg，电荷量用 C，速度用 m/s，角度用 degree。',
  '磁场方向：⊙、垂直纸面向外 -> out；⊗、×、垂直纸面向里 -> in。B 只填写非负大小，方向单独填写。',
  '粒子预设：明确写出质子 proton、电子 electron、α 粒子 alpha、中子 neutron 时才使用对应预设。只说“带正电粒子/带负电粒子”而没有物种名称时，必须使用 custom，并填写 chargeSign 与通俗 label，不能擅自认定为质子或电子。',
