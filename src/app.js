@@ -48,7 +48,19 @@ let helixState={B:.05,v:3e5,angle:55,preset:'proton',time:0,playing:false,yaw:-.
 function createParticle(preset='proton',values={}){
   const base=preset==='custom'?{label:'自定义粒子',m:CONSTANTS.mp,q:CONSTANTS.e,color:'#32866a'}:(PARTICLE_PRESETS[preset]||PARTICLE_PRESETS.proton);
   const m=values.m??base.m,q=values.q??base.q,v=values.v??2e5,angle=values.angle??0;
-  return {id:values.id??`p-${Date.now()}-${Math.random().toString(36).slice(2,5)}`,label:values.label??base.label,preset,m,q,x:values.x??-.075,y:values.y??0,v,angle,vx:v*Math.cos(angle*Math.PI/180),vy:v*Math.sin(angle*Math.PI/180),color:values.color??base.color};
+  return {id:values.id??`p-${Date.now()}-${Math.random().toString(36).slice(2,5)}`,label:values.label??base.label,preset,m,q,x:values.x??-.075,y:values.y??0,v,angle,vx:v*Math.cos(angle*Math.PI/180),vy:v*Math.sin(angle*Math.PI/180),anchor:values.anchor&&typeof values.anchor==='object'?{...values.anchor}:null,color:values.color??base.color};
+}
+function syncGeometryAnchors(){
+  for(const p of state.particles){
+    if(p.anchor?.kind!=='arcCornerO')continue;
+    const f=state.fields.find(item=>item.id===p.anchor.fieldId&&item.shape==='arcCorner');
+    if(!f){p.anchor=null;continue;}
+    const sx=f.quadrant==='NW'||f.quadrant==='SW'?-1:1;
+    const sy=f.quadrant==='SW'||f.quadrant==='SE'?-1:1;
+    const ratio=Number.isFinite(Number(p.anchor.offsetRadius))?Number(p.anchor.offsetRadius):2;
+    p.x=f.x+sx*ratio*f.r;p.y=f.y;p.angle=sy>0?90:-90;
+    p.vx=p.v*Math.cos(p.angle*Math.PI/180);p.vy=p.v*Math.sin(p.angle*Math.PI/180);
+  }
 }
 function getSelectedParticle(){return state.particles.find(p=>p.id===state.selectedParticle)||state.particles[0]||null;}
 function getSelectedField(){return state.fields.find(f=>f.id===state.selectedField)||state.fields[0]||null;}
@@ -302,7 +314,10 @@ function renderFieldEditor(){
   const f=getSelectedField(),box=$('fieldEditor');if(!f){box.innerHTML='';return;}
   const derivedB=state.relation.enabled&&state.relation.adjust==='field'&&state.relation.fieldId===f.id;
   let html=editorInput(derivedB?'磁感应强度 B（自动）':'磁感应强度 B','B',f.B,'T','0.001',false,derivedB)+`<div class="editor-field"><label>磁场方向</label><select data-field-key="direction"><option value="out" ${f.direction==='out'?'selected':''}>⊙ 向外</option><option value="in" ${f.direction==='in'?'selected':''}>⊗ 向里</option></select></div>`;
-  if(f.arc){
+  if(f.shape==='arcCorner'){
+    html+=editorInput('圆弧圆心 P 的 x','x',f.x,'m','0.001')+editorInput('圆弧圆心 P 的 y','y',f.y,'m','0.001');
+    html+=editorInput('四分之一圆弧半径 R','r',f.r,'m','0.001')+`<div class="editor-field wide"><label>磁场几何模型</label><div class="geometry-model-note">第一象限内、四分之一圆弧外侧；边界由两条垂直射线和圆弧 bc 组成。O 点按 P 右侧 2R 自动定位。</div></div>`;
+  }else if(f.arc){
     html+=editorInput('圆弧圆心 x','arcCx',f.arc.cx??0,'m','0.001')+editorInput('圆弧圆心 y','arcCy',f.arc.cy??0,'m','0.001');
     html+=editorInput('圆弧半径 R','r',f.r,'m','0.001')+editorInput('圆弧起始角','arcStartAngle',f.arc.startAngle??90,'°','1')+editorInput('圆弧终止角','arcEndAngle',f.arc.endAngle??180,'°','1');
     html+=`<div class="editor-field wide"><span style="font-size:12px;color:#71849a">圆弧边界按扇形区域近似；修改 R 或角度后会自动重建边界。</span></div>`;
@@ -320,15 +335,15 @@ function renderFieldEditor(){
     if(key==='points'){
       const pts=input.value.split('\n').map(s=>s.trim()).filter(Boolean).map(s=>s.split(/[，,\s]+/).map(Number)).filter(a=>a.length>=2&&a.every(Number.isFinite)).map(a=>({x:a[0],y:a[1]}));
       if(pts.length>=3){f.points=pts;f.arc=null;}
-    }else if(key==='direction'||key==='name')f[key]=input.value;
+    }else if(key==='direction'||key==='name'||key==='quadrant')f[key]=input.value;
     else if(key==='arcCx')f.arc={...f.arc,cx:Number(input.value)};
     else if(key==='arcCy')f.arc={...f.arc,cy:Number(input.value)};
     else if(key==='arcStartAngle')f.arc={...f.arc,startAngle:Number(input.value)};
     else if(key==='arcEndAngle')f.arc={...f.arc,endAngle:Number(input.value)};
     else f[key]=Number(input.value);
     if(f.arc)f.points=makeArcSectorPoints({...f.arc,radius:f.r},f.r);
-    reapplyRelationAfterEdit();
-    rebuildTrajectories(true);renderFieldList();if(state.relation.enabled)renderParticleList();
+    syncGeometryAnchors();reapplyRelationAfterEdit();
+    rebuildTrajectories(true);renderFieldList();renderParticleList();
   }));
   $('deleteField').addEventListener('click',()=>{state.fields=state.fields.filter(x=>x.id!==f.id);state.selectedField=state.fields[0]?.id||null;if(state.relation.fieldId===f.id)state.relation.enabled=false;renderFieldList();rebuildTrajectories(true);});
 }
@@ -345,7 +360,7 @@ function renderParticleEditor(){
     const apply=()=>{
       const v=input.type==='text'?input.value:Number(input.value);
       if(input.type!=='text'&&(input.value.trim()===''||!Number.isFinite(v)))return false;
-      if(k==='xcm')p.x=v/100;else if(k==='ycm')p.y=v/100;else if(k==='energyEV')p.v=Math.sqrt(Math.max(0,2*v*CONSTANTS.e/p.m));else p[k]=v;
+      if(k==='xcm'){p.x=v/100;p.anchor=null;}else if(k==='ycm'){p.y=v/100;p.anchor=null;}else if(k==='angle'){p.angle=v;p.anchor=null;}else if(k==='energyEV')p.v=Math.sqrt(Math.max(0,2*v*CONSTANTS.e/p.m));else p[k]=v;
       if(k==='m')p.m=Math.max(1e-40,p.m);
       if(['v','angle','energyEV','m'].includes(k)){p.v=Math.max(0,p.v);p.vx=p.v*Math.cos(p.angle*Math.PI/180);p.vy=p.v*Math.sin(p.angle*Math.PI/180);}
       reapplyRelationAfterEdit();
@@ -358,7 +373,7 @@ function renderParticleEditor(){
   $('deleteParticle').addEventListener('click',()=>{state.particles=state.particles.filter(x=>x.id!==p.id);state.selectedParticle=state.particles[0]?.id||null;if(state.relation.particleId===p.id)state.relation.enabled=false;renderParticleList();rebuildTrajectories(true);});
 }
 function addField(shape){
-  const names={plane:'无限大匀强磁场',halfplane:'单边界磁场',strip:'双边界磁场',rect:'矩形磁场',circle:'圆形磁场',triangle:'三角形磁场',polygon:'多边形磁场'};
+  const names={plane:'无限大匀强磁场',halfplane:'单边界磁场',strip:'双边界磁场',rect:'矩形磁场',circle:'圆形磁场',triangle:'三角形磁场',polygon:'多边形磁场',arcCorner:'四分之一圆弧外侧磁场'};
   const f=makeField(shape,{id:`field-${Date.now()}`,name:names[shape]||'磁场区域',x:-.04,y:-.03,B:.05,direction:'out'});state.fields.push(f);state.selectedField=f.id;if(!state.relation.enabled)state.relation.fieldId=f.id;renderFieldList();rebuildTrajectories(true);
 }
 function addParticle(preset='proton',x=-.075,y=0){const p=createParticle(preset,{x,y,color:colorSet[state.particles.length%colorSet.length]});state.particles.push(p);state.selectedParticle=p.id;if(!state.relation.enabled)state.relation.particleId=p.id;renderParticleList();rebuildTrajectories(true);}
@@ -689,7 +704,7 @@ function applyConfig(data){
   if(!data||!Array.isArray(data.fields)||!Array.isArray(data.particles))throw new Error('配置文件结构不正确');
   if(data.fields.length>100||data.particles.length>100)throw new Error('单个实验最多支持 100 个磁场区域和 100 个粒子');
   const number=(value,fallback)=>Number.isFinite(Number(value))?Number(value):fallback;
-  const fieldShapes=new Set(['plane','halfplane','strip','rect','circle','triangle','polygon']);
+  const fieldShapes=new Set(['plane','halfplane','strip','rect','circle','triangle','polygon','arcCorner']);
   const fieldIds=new Set(),particleIds=new Set();
   const fields=data.fields.map((raw,index)=>{
     if(!raw||typeof raw!=='object')throw new Error('磁场区域数据无效');
@@ -705,6 +720,7 @@ function applyConfig(data){
       r:Math.max(.001,number(raw.r,.045)),angle:number(raw.angle,0),
       width:Math.max(.001,number(raw.width,.06)),points:points&&points.length>=3?points:null,
       arc:raw.arc&&typeof raw.arc==='object'?raw.arc:null,
+      quadrant:['NE','NW','SW','SE'].includes(raw.quadrant)?raw.quadrant:'NE',
       enabled:raw.enabled!==false
     });
   });
@@ -720,10 +736,10 @@ function applyConfig(data){
     const color=/^#[0-9a-f]{6}$/i.test(String(raw.color??''))?String(raw.color):base.color;
     return createParticle(preset,{
       id,label:String(raw.label??base.label).slice(0,60),m,q,v,angle,
-      x:number(raw.x,-.075),y:number(raw.y,0),color
+      x:number(raw.x,-.075),y:number(raw.y,0),anchor:raw.anchor&&raw.anchor.kind==='arcCornerO'?{kind:'arcCornerO',fieldId:String(raw.anchor.fieldId||''),offsetRadius:number(raw.anchor.offsetRadius,2)}:null,color
     });
   });
-  state.fields=fields;state.particles=particles;
+  state.fields=fields;state.particles=particles;syncGeometryAnchors();
   state.selectedField=fields.some(f=>f.id===data.selectedField)?data.selectedField:(fields[0]?.id||null);
   state.selectedParticle=particles.some(p=>p.id===data.selectedParticle)?data.selectedParticle:(particles[0]?.id||null);
   const savedRelation=data.relation&&typeof data.relation==='object'?data.relation:{};
@@ -739,8 +755,8 @@ function applyAssistantProposal(proposal,{start=false}={}){
   const config=JSON.parse(JSON.stringify(configSnapshot()));
   const fieldPatch=proposal.field&&typeof proposal.field==='object'?proposal.field:null;
   const particlePatch=proposal.particle&&typeof proposal.particle==='object'?proposal.particle:null;
-  const fieldKeys=['shape','B','direction','x','y','w','h','r','angle','width','points','arc','name'];
-  const particleKeys=['preset','label','m','q','x','y','v','angle','chargeSign'];
+  const fieldKeys=['shape','B','direction','x','y','w','h','r','angle','width','points','arc','quadrant','name'];
+  const particleKeys=['preset','label','m','q','x','y','v','angle','chargeSign','anchor'];
   const clean=(source,keys)=>{
     const out={};
     for(const key of keys){const value=source[key];if(value!==undefined&&value!==null)out[key]=value;}
@@ -753,6 +769,7 @@ function applyAssistantProposal(proposal,{start=false}={}){
       const index=config.fields.findIndex(f=>f.id===config.selectedField);
       if(fieldPatch.action==='update'&&index>=0){
         const old=config.fields[index],shape=patch.shape||(patch.arc?'polygon':old.shape),merged={...old,...patch,id:old.id};
+        if(shape==='arcCorner'){merged.arc=null;merged.points=null;if(!Object.prototype.hasOwnProperty.call(patch,'r'))merged.r=.045;merged.name=patch.name||'四分之一圆弧外侧磁场';}
         if(shape!==old.shape&&!Object.prototype.hasOwnProperty.call(patch,'points'))merged.points=null;
         if(merged.arc){
           if(!Number.isFinite(Number(merged.r))||Number(merged.r)<=0)merged.r=.045;
@@ -762,6 +779,7 @@ function applyAssistantProposal(proposal,{start=false}={}){
       }else{
         const id='ai-field-'+Date.now(),shape=patch.shape||(patch.arc?'polygon':'rect');
         const merged={...patch,id,name:patch.name||'AI 设置磁场'};
+        if(shape==='arcCorner'){merged.arc=null;merged.points=null;merged.r=Number.isFinite(Number(patch.r))&&Number(patch.r)>0?patch.r:.045;merged.quadrant=patch.quadrant||'NE';merged.name=patch.name||'四分之一圆弧外侧磁场';}
         if(merged.arc){
           if(!Number.isFinite(Number(merged.r))||Number(merged.r)<=0)merged.r=.045;
           merged.points=makeArcSectorPoints({...merged.arc,radius:merged.r},merged.r);
@@ -791,16 +809,21 @@ function applyAssistantProposal(proposal,{start=false}={}){
       if(particlePatch.action==='update'&&index>=0){
         const old=config.particles[index],preset=patch.preset||old.preset,base=PARTICLE_PRESETS[preset]||null;
         const merged={...old,...patch,id:old.id,preset};
+        if(patch.anchor?.kind==='arcCornerO')merged.anchor={...patch.anchor,fieldId:config.selectedField};
         if(patch.preset&&base&&patch.m===undefined)merged.m=base.m;
         if(patch.preset&&base&&patch.q===undefined)merged.q=base.q;
         config.particles[index]=createParticle(preset,merged);config.selectedParticle=old.id;
       }else{
         const id='ai-particle-'+Date.now(),preset=patch.preset||'proton',base=PARTICLE_PRESETS[preset]||null;
-        config.particles.push(createParticle(preset,{...(base||{}),...patch,id,label:patch.label||(base&&base.label)||'自定义粒子（演示参数）'}));config.selectedParticle=id;
+        const particleConfig={...(base||{}),...patch,id,label:patch.label||(base&&base.label)||'自定义粒子（演示参数）'};
+        if(patch.anchor?.kind==='arcCornerO')particleConfig.anchor={...patch.anchor,fieldId:config.selectedField};
+        config.particles.push(createParticle(preset,particleConfig));config.selectedParticle=id;
       }
       changed=true;
     }
   }
+  for(const particle of config.particles)if(particle.anchor?.kind==='arcCornerO'&&!particle.anchor.fieldId)particle.anchor.fieldId=config.selectedField;
+  for(const particle of config.particles){if(particle.anchor?.kind==='arcCornerO'){const field=config.fields.find(item=>item.id===particle.anchor.fieldId);if(field?.shape==='arcCorner'){const sx=field.quadrant==='NW'||field.quadrant==='SW'?-1:1,sy=field.quadrant==='SW'||field.quadrant==='SE'?-1:1,ratio=Number(particle.anchor.offsetRadius)||2;particle.x=field.x+sx*ratio*field.r;particle.y=field.y;particle.angle=sy>0?90:-90;particle.vx=particle.v*Math.cos(particle.angle*Math.PI/180);particle.vy=particle.v*Math.sin(particle.angle*Math.PI/180);}}}
   if(proposal.relation&&proposal.relation.enabled===true){
     const relationField=config.fields.find(f=>f.id===config.selectedField),relationParticle=config.particles.find(p=>p.id===config.selectedParticle);
     const solved=solveOrbitRadiusRatio({field:relationField,particle:relationParticle,measureKey:proposal.relation.measureKey,ratio:proposal.relation.ratio,adjust:proposal.relation.adjust||'speed'});
