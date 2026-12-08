@@ -34,7 +34,7 @@ export function sanitizeProposal(raw){
  const shapeText=String(field.shape??'').trim().toLowerCase();
  const requestedShape=SHAPES.has(shapeText)?shapeText:(shapeAliases.get(shapeText)||null);
  const shape=requestedShape||(hasArcGeometry?'polygon':points&&points.length>=3?'polygon':null);
- const shapeAdjusted=!!shapeText&&!SHAPES.has(shapeText)&&!!requestedShape;
+ const shapeAdjusted=!!shapeText&&!SHAPES.has(String(field.shape??'').trim())&&!!requestedShape;
  const shapeInferred=!requestedShape&&shape==='polygon'&&!!points&&points.length>=3;
  const arc=shape==='arcCorner'?null:(hasArcGeometry?{
   cx:numberOrNull(arcRaw.cx,-100,100),cy:numberOrNull(arcRaw.cy,-100,100),
