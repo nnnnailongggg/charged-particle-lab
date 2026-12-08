@@ -1,8 +1,8 @@
 import {
   CONSTANTS, PARTICLE_PRESETS, makeField, fieldBz, fieldAt, containsPoint,
-  simulateParticle, stateAt, orbitMetrics, helixMetrics,
+  simulateParticle, stateAt, trajectoryCircle, orbitMetrics, helixMetrics,
   orbitStudySeries, circularMagneticFocus, circularMagneticDivergence, helixStateAt,
-} from './physics.js?v=1.2.5';
+} from './physics.js?v=1.6.0';
 import { bindV12 } from './v12.js?v=1.2.5';
 
 const $ = (id) => document.getElementById(id);
@@ -36,7 +36,7 @@ const state={
   magnetMode:'plane',fields:[makeField('rect',{id:'field-1',name:'矩形匀强磁场',x:-0.045,y:-0.035,w:0.09,h:0.07,B:0.05,direction:'out'})],
   particles:[{id:'p-1',label:'质子',preset:'proton',m:CONSTANTS.mp,q:CONSTANTS.e,x:-0.075,y:0,v:2e5,angle:0,vx:2e5,vy:0,color:PARTICLE_PRESETS.proton.color}],
   selectedField:'field-1',selectedParticle:'p-1',trajectories:[],history:[],simTime:0,duration:0,playing:false,playback:1,addMode:false,
-  showGrid:true,showVectors:true,showCircle:false,showCenters:false,showEntry:false,showForce:true,showLabels:false,overlay:false,
+  showGrid:true,showVectors:true,showCircle:new URLSearchParams(location.search).get('circle')==='1',showCenters:false,showEntry:false,showForce:true,showLabels:false,overlay:false,
   beamParticles:[],beamTrajectories:[],beamFields:[],beamTime:0,beamDuration:0,beamRunning:false,beamMode:null,beamSource:null,beamFocusPoint:null,beamReferencePeriod:0,beamFocusValid:false,beamOrbitRadius:0,beamFieldRadius:0,
 };
 let refreshV12=()=>{};
@@ -115,10 +115,27 @@ function drawPlane(){
   drawGrid(ctx,planeView,w,h);state.fields.forEach((f,i)=>drawField(ctx,f,planeView,w,h,i));
   const selectedField=getSelectedField();if(selectedField){ctx.save();ctx.fillStyle='#d99a38';ctx.strokeStyle='#ffffff';ctx.lineWidth=1.5;if(selectedField.points){selectedField.points.forEach(pt=>{const sp=worldToScreen(pt,planeView,w,h);ctx.beginPath();ctx.arc(sp.x,sp.y,5,0,TAU);ctx.fill();ctx.stroke();});}else if(selectedField.shape==='circle'){const sp=worldToScreen({x:selectedField.x+selectedField.r,y:selectedField.y},planeView,w,h);ctx.beginPath();ctx.arc(sp.x,sp.y,5,0,TAU);ctx.fill();ctx.stroke();}else if(selectedField.shape==='rect'){const sp=worldToScreen({x:selectedField.x+selectedField.w,y:selectedField.y+selectedField.h},planeView,w,h);ctx.beginPath();ctx.arc(sp.x,sp.y,5,0,TAU);ctx.fill();ctx.stroke();}ctx.restore();}
   if(state.overlay){state.history.forEach((item)=>item.trajectories.forEach((t,i)=>drawTrajectory(ctx,t,t.duration,planeView,w,h,colorSet[(i+4)%colorSet.length],.23,1.3)));}
+  // Draw the geometric orbit before the actual particles and traces.
+  if(state.showCircle){
+    state.particles.forEach((p,i)=>{
+      const c=trajectoryCircle(state.trajectories[i],state.simTime);
+      if(!c)return;
+      const selected=p.id===state.selectedParticle;
+      drawCircle(ctx,c,c.r,planeView,w,h,selected?'#327d69':p.color+'70',[6,5],selected?2:1.2);
+      if(selected){
+        const sc=worldToScreen(c,planeView,w,h),ep=worldToScreen(c.entry,planeView,w,h);
+        ctx.save();ctx.strokeStyle='#679384';ctx.lineWidth=1;ctx.setLineDash([3,5]);
+        ctx.beginPath();ctx.moveTo(sc.x,sc.y);ctx.lineTo(ep.x,ep.y);ctx.stroke();ctx.setLineDash([]);
+        ctx.fillStyle='#327d69';ctx.beginPath();ctx.arc(sc.x,sc.y,3,0,TAU);ctx.fill();
+        ctx.font='13px system-ui, sans-serif';ctx.fillText('O',sc.x+7,sc.y-6);
+        ctx.restore();
+      }
+    });
+  }
   state.particles.forEach((p,i)=>{const traj=state.trajectories[i];if(!traj)return;drawTrajectory(ctx,traj,state.simTime,planeView,w,h,p.color,.97,2.8);if(state.showEntry){traj.segments.slice(1).forEach(seg=>{const a=worldToScreen({x:seg.x,y:seg.y},planeView,w,h);ctx.fillStyle='#647b92';ctx.beginPath();ctx.arc(a.x,a.y,2.7,0,TAU);ctx.fill();});}
     const st=stateAt(traj,state.simTime);if(!st)return;drawParticle(ctx,st,p,planeView,w,h,p.id===state.selectedParticle);
     if(p.id===state.selectedParticle){const B=fieldAt({x:st.x+st.vx/(Math.hypot(st.vx,st.vy)||1)*1e-8,y:st.y+st.vy/(Math.hypot(st.vx,st.vy)||1)*1e-8},state.fields);if(state.showVectors){drawVector(ctx,{x:st.x,y:st.y},{x:st.vx,y:st.vy},planeView,w,h,'#2878bd','v',.018);if(state.showForce){const F={x:p.q*st.vy*B,y:-p.q*st.vx*B};drawVector(ctx,{x:st.x,y:st.y},F,planeView,w,h,'#c9852c','F洛',.013);}}
-      if(state.showCircle&&Math.abs(st.omega)>1e-18){const c={x:st.x+st.vy/st.omega,y:st.y-st.vx/st.omega};const r=Math.hypot(st.vx,st.vy)/Math.abs(st.omega);drawCircle(ctx,c,r,planeView,w,h,'rgba(201,133,44,.78)',[3,4],1.3);}
+
       if(state.showCenters&&Math.abs(st.omega)>1e-18){const c={x:st.x+st.vy/st.omega,y:st.y-st.vx/st.omega};const sc=worldToScreen(c,planeView,w,h);ctx.fillStyle='#c9852c';ctx.beginPath();ctx.arc(sc.x,sc.y,3,0,TAU);ctx.fill();ctx.fillStyle='#a66a21';ctx.font='9px DM Mono, monospace';ctx.fillText('O',sc.x+6,sc.y-5);const p0=worldToScreen({x:st.x,y:st.y},planeView,w,h);worldLine(ctx,c,{x:st.x,y:st.y},planeView,w,h,'rgba(201,133,44,.72)',1,[3,3]);}
     }
   });
@@ -199,13 +216,20 @@ function renderParticleList(){
 function renderParticleEditor(){
   const p=getSelectedParticle(),box=$('particleEditor');if(!p){box.innerHTML='';return;}
   box.innerHTML=`<div class="editor-field"><label>质量 m（kg）</label><input type="number" data-particle-key="m" value="${compactNum(p.m)}" step="1e-30" min="1e-40"></div><div class="editor-field"><label>电荷量 q（C）</label><input type="number" data-particle-key="q" value="${compactNum(p.q)}" step="1e-20"></div><div class="editor-field"><label>位置 x（cm）</label><input type="number" data-particle-key="xcm" value="${compactDecimal(p.x*100)}" step="0.1"></div><div class="editor-field"><label>位置 y（cm）</label><input type="number" data-particle-key="ycm" value="${compactDecimal(p.y*100)}" step="0.1"></div><div class="editor-field"><label>速度 v（m/s）</label><input type="number" data-particle-key="v" value="${compactNum(p.v)}" step="1000" min="0"></div><div class="editor-field"><label>初速度方向 θ（°）</label><input type="number" data-particle-key="angle" value="${compactDecimal(p.angle,1)}" step="1"></div><div class="editor-field"><label>初始动能（eV）</label><input type="number" data-particle-key="energyEV" value="${compactNum(.5*p.m*p.v*p.v/CONSTANTS.e)}" step="1" min="0"></div><div class="editor-field"><label>电荷符号可正可负</label><span style="font-size:12px;color:#71849a">${p.q<0?'负电荷':p.q>0?'正电荷':'中性粒子'}</span></div><div class="editor-field wide"><label>粒子名称</label><input type="text" data-particle-key="label" value="${escHtml(p.label)}"></div><div class="editor-field wide"><button class="btn btn-quiet" id="deleteParticle" type="button">删除当前粒子</button></div>`;
-  box.querySelectorAll('[data-particle-key]').forEach(input=>input.addEventListener('change',()=>{
-    const k=input.dataset.particleKey,v=input.type==='text'?input.value:Number(input.value);
-    if(k==='xcm')p.x=v/100;else if(k==='ycm')p.y=v/100;else if(k==='energyEV')p.v=Math.sqrt(Math.max(0,2*v*CONSTANTS.e/p.m));else p[k]=v;
-    if(k==='m')p.m=Math.max(1e-40,p.m);
-    if(['v','angle','energyEV','m'].includes(k)){p.v=Math.max(0,p.v);p.vx=p.v*Math.cos(p.angle*Math.PI/180);p.vy=p.v*Math.sin(p.angle*Math.PI/180);}
-    rebuildTrajectories(true);renderParticleList();
-  }));
+  box.querySelectorAll('[data-particle-key]').forEach(input=>{
+    const k=input.dataset.particleKey,live=['xcm','ycm','v','angle'].includes(k);
+    const apply=()=>{
+      const v=input.type==='text'?input.value:Number(input.value);
+      if(input.type!=='text'&&(input.value.trim()===''||!Number.isFinite(v)))return false;
+      if(k==='xcm')p.x=v/100;else if(k==='ycm')p.y=v/100;else if(k==='energyEV')p.v=Math.sqrt(Math.max(0,2*v*CONSTANTS.e/p.m));else p[k]=v;
+      if(k==='m')p.m=Math.max(1e-40,p.m);
+      if(['v','angle','energyEV','m'].includes(k)){p.v=Math.max(0,p.v);p.vx=p.v*Math.cos(p.angle*Math.PI/180);p.vy=p.v*Math.sin(p.angle*Math.PI/180);}
+      state.playing=false;planeLast=0;$('playBtn').textContent='▶';
+      rebuildTrajectories(!live||!state.showCircle);return true;
+    };
+    if(live)input.addEventListener('input',()=>{if(state.showCircle)apply();});
+    input.addEventListener('change',()=>{apply();renderParticleList();});
+  });
   $('deleteParticle').addEventListener('click',()=>{state.particles=state.particles.filter(x=>x.id!==p.id);state.selectedParticle=state.particles[0]?.id||null;renderParticleList();rebuildTrajectories(true);});
 }
 function addField(shape){
@@ -267,15 +291,16 @@ function setupPlaneInteractions(){
     else if(planeDrag.kind==='resize'){const f=state.fields.find(x=>x.id===planeDrag.id);if(f){f.w=Math.max(.001,p.x-f.x);f.h=Math.max(.001,p.y-f.y);rebuildTrajectories(true);renderFieldEditor();}}
     else if(planeDrag.kind==='pan'){const dx=s.x-planeDrag.last.x,dy=s.y-planeDrag.last.y;planeView.cx-=dx/planeView.scale;planeView.cy+=dy/planeView.scale;planeDrag.last=s;drawPlane();}
   });
-  const end=()=>{planeDrag=null;c.style.cursor='crosshair';};c.addEventListener('pointerup',end);c.addEventListener('pointercancel',end);
+  const end=()=>{const edited=planeDrag?.kind==='particle'||planeDrag?.kind==='velocity';planeDrag=null;c.style.cursor='crosshair';if(edited)renderParticleEditor();};c.addEventListener('pointerup',end);c.addEventListener('pointercancel',end);
   c.addEventListener('wheel',e=>{e.preventDefault();const rect=c.getBoundingClientRect(),s={x:e.clientX-rect.left,y:e.clientY-rect.top},before=screenToWorld(s,planeView,rect.width,rect.height);planeView.scale=clamp(planeView.scale*Math.exp(-e.deltaY*.001),700,14000);const after=screenToWorld(s,planeView,rect.width,rect.height);planeView.cx+=before.x-after.x;planeView.cy+=before.y-after.y;drawPlane();},{passive:false});
 }
 function bindPlaneControls(){
+  $('circleToggle').classList.toggle('active',state.showCircle);$('circleToggle').setAttribute('aria-pressed',String(state.showCircle));
   $('addField').addEventListener('click',()=>addField($('newFieldShape').value));$('addParticle').addEventListener('click',()=>addParticle($('newParticlePreset').value));
   $('loadMagnetPreset').addEventListener('click',()=>loadMagnetPreset($('magnetPreset').value));
   $('gridToggle').addEventListener('click',()=>{state.showGrid=!state.showGrid;$('gridToggle').classList.toggle('active',state.showGrid);drawPlane();});
   $('vectorToggle').addEventListener('click',()=>{state.showVectors=!state.showVectors;$('vectorToggle').classList.toggle('active',state.showVectors);drawPlane();});
-  $('circleToggle').addEventListener('click',()=>{state.showCircle=!state.showCircle;$('circleToggle').classList.toggle('active',state.showCircle);drawPlane();});
+  $('circleToggle').addEventListener('click',()=>{state.showCircle=!state.showCircle;$('circleToggle').classList.toggle('active',state.showCircle);$('circleToggle').setAttribute('aria-pressed',String(state.showCircle));drawPlane();});
   $('addModeToggle').addEventListener('click',()=>{state.addMode=!state.addMode;$('addModeToggle').classList.toggle('active',state.addMode);$('planeCanvas').style.cursor=state.addMode?'copy':'default';});
   $('resetView').addEventListener('click',()=>{planeView={cx:0,cy:0,scale:3100};drawPlane();});
   $('playBtn').addEventListener('click',()=>{
@@ -574,7 +599,7 @@ function applyConfig(data){
   state.selectedField=fields.some(f=>f.id===data.selectedField)?data.selectedField:(fields[0]?.id||null);
   state.selectedParticle=particles.some(p=>p.id===data.selectedParticle)?data.selectedParticle:(particles[0]?.id||null);
   for(const k of ['showGrid','showVectors','showCircle','showCenters','showEntry','showForce','showLabels'])if(typeof data[k]==='boolean')state[k]=data[k];
-  $('gridToggle').classList.toggle('active',state.showGrid);$('vectorToggle').classList.toggle('active',state.showVectors);$('circleToggle').classList.toggle('active',state.showCircle);
+  $('gridToggle').classList.toggle('active',state.showGrid);$('vectorToggle').classList.toggle('active',state.showVectors);$('circleToggle').classList.toggle('active',state.showCircle);$('circleToggle').setAttribute('aria-pressed',String(state.showCircle));
   $('showCenters').checked=state.showCenters;$('showEntry').checked=state.showEntry;$('showForce').checked=state.showForce;$('showLabels').checked=state.showLabels;
   renderFieldList();renderParticleList();rebuildTrajectories();
 }
