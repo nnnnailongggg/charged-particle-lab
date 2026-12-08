@@ -112,8 +112,8 @@ test('quarter-circle exterior corner is a first-class editable field geometry',(
   assert.match(app,/function syncGeometryAnchors\(\)/);
   assert.match(app,/2R 自动定位/);
   assert.match(app,/kind==='arcCornerO'/);
-  assert.match(app,/kind:'ray'/);
-  assert.match(app,/kind:'arc'/);
+  assert.match(physics,/kind:'ray'/);
+  assert.match(physics,/kind:'arc'/);
   assert.match(html,/value="arcCorner"/);
   assert.match(css,/geometry-model-note/);
   assert.match(api,/arcCorner/);
