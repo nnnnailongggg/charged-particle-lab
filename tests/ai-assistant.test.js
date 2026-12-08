@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseJson,sanitizeProposal,buildPrompt} from '../api/assistant.js';
+import {parseJson,sanitizeProposal,buildPrompt,extractCompletion} from '../api/assistant.js';
 
 test('parses a fenced JSON response from the model',()=>{
  const fence=String.fromCharCode(96).repeat(3);
@@ -40,4 +40,18 @@ test('prompt preserves omitted settings and defines coordinate and field directi
  assert.match(prompt,/未明确提及的参数一律返回 null/);
  assert.match(prompt,/x 向右、y 向上/);
  assert.match(prompt,/垂直纸面向里 -> in/);
+});
+
+test('detects an empty JSON-mode completion so the API can retry safely',()=>{
+ const result=extractCompletion({choices:[{finish_reason:'stop',message:{content:'   '}}]});
+ assert.equal(result.text,'   ');
+ assert.equal(result.finishReason,'stop');
+ assert.equal(result.refusal,null);
+ assert.throws(()=>parseJson(result.text),/空内容/);
+});
+
+test('extracts text and finish reason from a DeepSeek completion',()=>{
+ const result=extractCompletion({choices:[{finish_reason:'stop',message:{content:'{"summary":"ok"}'}}]});
+ assert.equal(result.text,'{"summary":"ok"}');
+ assert.equal(result.finishReason,'stop');
 });
