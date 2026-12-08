@@ -42,6 +42,7 @@ jobs:
           test -f site/dynamic.html
           test -f site/src/dynamic-circle.js
           test -f site/src/dynamic-circle-physics.js
+          test -f site/src/ai-assistant.js
       - name: Configure Pages
         uses: actions/configure-pages@v5
         with:
