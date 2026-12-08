@@ -27,7 +27,7 @@ export function sanitizeProposal(raw){
  const points=rawPoints&&rawPoints.length>=3&&rawPoints.every(p=>numberOrNull(p&&p.x,-100,100)!==null&&numberOrNull(p&&p.y,-100,100)!==null)?rawPoints.map(p=>({x:numberOrNull(p.x,-100,100),y:numberOrNull(p.y,-100,100)})):null;
  const invalidPolygon=(shape==='polygon'&&!points&&!arc)||(shape==='triangle'&&!points);
  const cleanShape=invalidPolygon?null:shape;
- const fieldHasData=[cleanShape,field.B,field.direction,field.x,field.y,field.w,field.h,field.r,field.angle,field.width,points,arc].some(v=>v!==null&&v!==undefined);
+ const fieldHasData=[cleanShape,field.B,field.direction,field.x,field.y,field.w,field.h,field.r,field.angle,field.width,cleanShape?points:null,arc].some(v=>v!==null&&v!==undefined);
  const particleHasData=[particle.preset,particle.label,particle.chargeSign,particle.m,particle.q,particle.x,particle.y,particle.v,particle.angle].some(v=>v!==null&&v!==undefined);
  const fieldAction=invalidPolygon?'none':(action(field.action)==='none'&&fieldHasData?'update':action(field.action));
  const particleAction=action(particle.action)==='none'&&particleHasData?'update':action(particle.action);
@@ -40,6 +40,7 @@ export function sanitizeProposal(raw){
  if(cleanField.action==='none')Object.keys(cleanField).forEach(k=>{if(k!=='action')cleanField[k]=null;});
  if(cleanParticle.action==='none')Object.keys(cleanParticle).forEach(k=>{if(k!=='action')cleanParticle[k]=null;});
  const warnings=textList(raw.warnings),questions=textList(raw.questions),assumptions=textList(raw.assumptions),facts=textList(raw.facts).slice(0,16);
+ if(field.shape&&!SHAPES.has(field.shape))warnings.push('识别到当前实验室暂不支持的磁场形状；为避免错误建模，本次不直接应用该形状。');
  if((shape==='polygon'||shape==='triangle')&&!cleanField.points&&!arc)warnings.push('未能完整识别多边形的全部顶点；为避免生成错误区域，本次暂不应用该磁场形状。');
  const relationRaw=raw.relation&&typeof raw.relation==='object'?raw.relation:null;
  const measureKeys=new Set(['radius','arcRadius','width','height','diagonal','stripWidth','sideAB','sideBC','sideCD','sideDE','sideEF','sideFG','sideGH','sideHI','sideIJ','sideJK','sideKL','sideLM','sideMN','sideNO','sideOP','sidePQ','sideQR','sideRS','sideST','sideTU','sideUV','sideVW','sideWX','sideXY','sideYZ','sideZA']);
