@@ -802,6 +802,10 @@ function applyAssistantProposal(proposal,{start=false}={}){
     }
   }
   if(proposal.relation&&proposal.relation.enabled===true){
+    const relationField=config.fields.find(f=>f.id===config.selectedField),relationParticle=config.particles.find(p=>p.id===config.selectedParticle);
+    const solved=solveOrbitRadiusRatio({field:relationField,particle:relationParticle,measureKey:proposal.relation.measureKey,ratio:proposal.relation.ratio,adjust:proposal.relation.adjust||'speed'});
+    if(relationField)Object.assign(relationField,solved.field);
+    if(relationParticle)Object.assign(relationParticle,solved.particle);
     config.relation={enabled:true,fieldId:config.selectedField,particleId:config.selectedParticle,measureKey:proposal.relation.measureKey,ratio:proposal.relation.ratio,adjust:proposal.relation.adjust||'speed'};
     changed=true;
   }
