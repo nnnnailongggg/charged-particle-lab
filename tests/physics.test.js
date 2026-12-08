@@ -214,10 +214,10 @@ test('quarter-circle arc field builds an editable sector polygon for particle si
 test('quarter-circle corner field occupies the quadrant outside the arc, not a filled sector',()=>{
   const field=makeField('arcCorner',{x:0,y:0,r:1,B:.2,direction:'in',quadrant:'NE'});
   close(fieldAt({x:2,y:.1},[field]),-.2);
-  close(fieldAt({x:.2,y:.2},[field]),0,'inside the quarter-circle cutout must be field-free');
-  close(fieldAt({x:-.2,y:2},[field]),0,'the opposite side of the vertical boundary must be field-free');
+  assert.equal(fieldAt({x:.2,y:.2},[field]),0,'inside the quarter-circle cutout must be field-free');
+  assert.equal(fieldAt({x:-.2,y:2},[field]),0,'the opposite side of the vertical boundary must be field-free');
   close(fieldAt({x:.2,y:2},[field]),-.2);
-  close(fieldAt({x:.5,y:0},[field]),0,'the horizontal boundary segment inside the arc radius is not magnetic field');
+  assert.equal(fieldAt({x:.5,y:0},[field]),0,'the horizontal boundary segment inside the arc radius is not magnetic field');
 });
 
 test('positive charge enters the NE arc-corner field and exits through its quarter-circle boundary',()=>{
@@ -235,6 +235,6 @@ test('positive charge enters the NE arc-corner field and exits through its quart
 test('arc-corner boundary intersections respect ray direction and quadrant',()=>{
   const field=makeField('arcCorner',{x:0,y:0,r:1,B:.1,direction:'out',quadrant:'NW'});
   close(fieldAt({x:-2,y:.1},[field]),.1);
-  close(fieldAt({x:-.2,y:.2},[field]),0);
-  close(fieldAt({x:2,y:.1},[field]),0);
+  assert.equal(fieldAt({x:-.2,y:.2},[field]),0);
+  assert.equal(fieldAt({x:2,y:.1},[field]),0);
 });
