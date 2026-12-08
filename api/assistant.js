@@ -25,7 +25,7 @@ export function sanitizeProposal(raw){
  return {summary:typeof raw.summary==='string'?raw.summary.slice(0,400):'已完成参数提取。',field:cleanField,particle:cleanParticle,questions,warnings,confidence:confidence===null?0.5:confidence};
 }
 export function parseJson(text){
- const fence=String.fromCharCode(96),source=String(text||'').trim().replace(new RegExp('^'+fence.repeat(3)+'(?:json)?\\s*','i'),'').replace(new RegExp('\\s*'+fence.repeat(3)+';
+ const marker=String.fromCharCode(96).repeat(3);let source=String(text||'').trim();if(source.startsWith(marker)){source=source.slice(marker.length).trim();if(source.toLowerCase().startsWith('json'))source=source.slice(4).trim();}if(source.endsWith(marker))source=source.slice(0,-marker.length).trim();
  const start=source.indexOf('{'),end=source.lastIndexOf('}');
  if(start<0||end<=start)throw new Error('AI 返回内容不是有效 JSON');
  return JSON.parse(source.slice(start,end+1));
