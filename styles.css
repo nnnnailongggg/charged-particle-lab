@@ -423,3 +423,6 @@ body{background:var(--bg);color:var(--text);font-size:15px}
 .minimal-lab .relation-status{background:#f2f6f2;color:#607268}
 .minimal-lab .relation-status.success{background:#eaf4ed;color:#2c715b}
 .minimal-lab .relation-status.error{background:#fff0ed;color:#a64c43}
+
+.relation-help{margin:-3px 0 0;color:var(--dim);font-size:10px;line-height:1.5}
+.minimal-lab .relation-help{font-size:12px;color:#75847a}
