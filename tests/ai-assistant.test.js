@@ -37,7 +37,7 @@ test('does not trust unknown shapes, unsupported presets or out-of-range coordin
 
 test('prompt preserves omitted settings and defines coordinate and field directions',()=>{
  const prompt=buildPrompt('发射质子，速度 2e5 m/s',{selectedField:{B:.05,direction:'in'}});
- assert.match(prompt,/未明确提及的参数一律返回 null/);
+ assert.match(prompt,/未明确提及的参数返回 null/);
  assert.match(prompt,/x 向右、y 向上/);
  assert.match(prompt,/垂直纸面向里 -> in/);
 });
