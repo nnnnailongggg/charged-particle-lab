@@ -412,3 +412,14 @@ body{background:var(--bg);color:var(--text);font-size:15px}
  .relation-equation{grid-template-columns:auto 68px auto minmax(0,1fr);font-size:11px}
  .relation-actions button{font-size:12px}
 }
+
+
+.relation-heading{display:flex;align-items:center;gap:8px;margin:0 0 12px;color:var(--text);font-size:13px;font-weight:700}
+.relation-heading-icon{display:grid;place-items:center;width:23px;height:23px;border-radius:7px;background:rgba(89,216,197,.12);color:var(--cyan);font-size:15px}
+.relation-state-label{margin-left:auto;padding:4px 7px;border-radius:999px;background:rgba(255,255,255,.06);color:var(--dim);font-size:10px;font-weight:600}
+.minimal-lab .relation-heading{display:flex!important;margin:0 0 12px;color:#2f4b3d;font-size:15px}
+.minimal-lab .relation-heading-icon{width:25px;height:25px;background:#e8f1eb;color:#276b59}
+.minimal-lab .relation-state-label{display:inline-flex!important;background:#f0f3ef;color:#607268;font-size:12px}
+.minimal-lab .relation-status{background:#f2f6f2;color:#607268}
+.minimal-lab .relation-status.success{background:#eaf4ed;color:#2c715b}
+.minimal-lab .relation-status.error{background:#fff0ed;color:#a64c43}
