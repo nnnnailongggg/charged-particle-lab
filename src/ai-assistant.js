@@ -176,8 +176,9 @@ export function initAIAssistant({getCurrentConfig,onApply}={}){
       recorder.onerror=()=>{recording=false;stopTracks();$('aiRecordButton').classList.remove('recording');$('aiRecordButton').textContent='● 开始录音';setStatus('录音失败，请检查麦克风权限。','error');};
       recorder.onstop=async()=>{
         recording=false;if(stopTimer)clearTimeout(stopTimer);stopTimer=null;stopTracks();
+        $('aiRecordButton').classList.remove('recording');$('aiRecordButton').textContent='● 开始录音';
         if(cancelRecording){chunks=[];$('aiRecordState').textContent='录音已取消';return;}
-        $('aiRecordButton').classList.remove('recording');$('aiRecordButton').textContent='● 开始录音';$('aiRecordState').textContent='正在转写语音……';
+        $('aiRecordState').textContent='正在转写语音……';
         try{const blob=new Blob(chunks,{type:recorder.mimeType||'audio/webm'});if(!blob.size)throw new Error('录音内容为空，请重试。');await transcribe(blob);}
         catch(error){setStatus(error.message,'error');$('aiRecordState').textContent='转写失败，可重新录音';}
       };
