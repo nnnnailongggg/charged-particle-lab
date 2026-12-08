@@ -5,21 +5,32 @@ const fmt=(v,d=4)=>Number.isFinite(Number(v))?String(Number(Number(v).toFixed(d)
 function setStatus(message,type=''){const el=$('aiStatus');el.textContent=message;el.className='ai-status'+(type?' '+type:'');}
 async function compressImage(file){
   if(!file.type.startsWith('image/'))throw new Error('请选择图片文件。');
-  const url=URL.createObjectURL(file);
+  const maxBytes=2.45*1024*1024,url=URL.createObjectURL(file);
   try{
     const image=new Image();image.src=url;
     await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(new Error('图片读取失败，请换一张照片。'));});
-    const max=1800,scale=Math.min(1,max/Math.max(image.naturalWidth,image.naturalHeight));
-    const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
-    const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
-    let blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.82));
-    if(!blob)throw new Error('图片压缩失败。');
-    if(blob.size>2.2*1024*1024){
-      const smaller=document.createElement('canvas');smaller.width=Math.round(canvas.width*.78);smaller.height=Math.round(canvas.height*.78);
-      const c=smaller.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,smaller.width,smaller.height);c.drawImage(canvas,0,0,smaller.width,smaller.height);
-      blob=await new Promise(resolve=>smaller.toBlob(resolve,'image/jpeg',.72));
+    const supported=['image/jpeg','image/png'];
+    if(supported.includes(file.type)&&file.size<=maxBytes&&Math.max(image.naturalWidth,image.naturalHeight)<=2600){
+      return await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('图片读取失败。'));reader.readAsDataURL(file);});
     }
-    if(!blob||blob.size>2.5*1024*1024)throw new Error('图片过大，请裁剪后重新上传。');
+    const maxSide=2400,scale=Math.min(1,maxSide/Math.max(image.naturalWidth,image.naturalHeight));
+    let width=Math.max(1,Math.round(image.naturalWidth*scale)),height=Math.max(1,Math.round(image.naturalHeight*scale));
+    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+    const encode=(type,quality)=>new Promise(resolve=>canvas.toBlob(resolve,type,quality));
+    let blob=null;
+    for(let attempt=0;attempt<7;attempt++){
+      canvas.width=width;canvas.height=height;
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height);ctx.drawImage(image,0,0,width,height);
+      if(file.type==='image/png'&&attempt===0){
+        blob=await encode('image/png');
+        if(blob&&blob.size<=maxBytes)break;
+      }
+      const quality=[.92,.88,.84,.80,.76,.72][Math.min(attempt-(file.type==='image/png'?1:0),5)];
+      blob=await encode('image/jpeg',quality);
+      if(blob&&blob.size<=maxBytes)break;
+      width=Math.max(1400,Math.round(width*.9));height=Math.max(1400,Math.round(height*.9));
+    }
+    if(!blob||blob.size>maxBytes)throw new Error('图片仍然过大，请裁剪后重新上传。');
     return await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('图片读取失败。'));reader.readAsDataURL(blob);});
   }finally{URL.revokeObjectURL(url);}
 }
