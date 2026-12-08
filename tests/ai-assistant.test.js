@@ -59,7 +59,7 @@ test('extracts text and finish reason from a DeepSeek completion',()=>{
 test('keeps symbolic physics quantities optional and accepts editable quarter-circle boundaries',()=>{
  const p=sanitizeProposal({
   summary:'正电粒子从 O 点进入含四分之一圆弧边界的磁场',
-  field:{action:'update',shape:'polygon',B:null,direction:'in',r:null,arc:{cx:0,cy:0,startAngle:90,endAngle:180,clockwise:false,closure:'sector'}},
+  field:{action:'update',shape:'rect',B:null,direction:'in',r:null,arc:{cx:0,cy:0,startAngle:90,endAngle:180,clockwise:false,closure:'sector'}},
   particle:{action:'update',preset:'custom',label:'带正电粒子（演示参数）',chargeSign:'positive',m:null,q:null,v:null,x:0,y:0,angle:90},
   assumptions:['B、R、m、q 和 v 未给出具体数值，应用时沿用当前值或使用演示初值。'],
   questions:[],warnings:[],confidence:.85
