@@ -197,3 +197,47 @@ test('prompt checks diagram topology, Lorentz-force direction and defaults usabl
  assert.match(prompt,/根据 F=q\(v×B\) 检查初始受力/);
  assert.match(prompt,/默认目的就是生成当前实验配置/);
 });
+
+
+test('parses the first complete valid JSON object despite prose and braces inside quoted text',()=>{
+ const result=parseJson('识别结果如下：参数备注写着 {不是 JSON}。\n{"summary":"轨迹说明包含 } 和 { 字符","field":{"action":"update","shape":"rect"}}\n识别完成');
+ assert.equal(result.summary,'轨迹说明包含 } 和 { 字符');
+ assert.equal(result.field.shape,'rect');
+});
+
+test('normalizes common Chinese geometry, field direction and particle labels',()=>{
+ const p=sanitizeProposal({
+  field:{action:'修改',shape:'矩形',direction:'垂直纸面向里',B:.08},
+  particle:{action:'更新',preset:'质子',chargeSign:'正电',v:200000},
+  facts:[...Array.from({length:9},(_,i)=>'条件'+(i+1))]
+ });
+ assert.equal(p.field.action,'update');
+ assert.equal(p.field.shape,'rect');
+ assert.equal(p.field.direction,'in');
+ assert.equal(p.particle.action,'update');
+ assert.equal(p.particle.preset,'proton');
+ assert.equal(p.particle.chargeSign,'positive');
+ assert.equal(p.facts.length,9);
+ assert.equal(p.warnings.length,1);
+});
+
+test('normalizes a quarter-circle exterior label but still rejects an unknown geometry name',()=>{
+ const p=sanitizeProposal({
+  field:{action:'update',shape:'四分之一圆弧外侧区域',quadrant:'NE',r:.04},
+  particle:{action:'update',chargeSign:'正电'}
+ });
+ assert.equal(p.field.shape,'arcCorner');
+ assert.equal(p.particle.preset,'custom');
+ assert.equal(p.particle.chargeSign,'positive');
+ const unknown=sanitizeProposal({field:{action:'update',shape:'hexagon',points:[{x:0,y:0},{x:1,y:0},{x:2,y:1},{x:1,y:2},{x:0,y:2},{x:-1,y:1}]},particle:{action:'none'}});
+ assert.equal(unknown.field.shape,null);
+ assert.ok(unknown.warnings.some(x=>x.includes('暂不支持')));
+});
+
+test('prompt explicitly checks point identities, symbolic quantities, geometric ratios and confidence',()=>{
+ const prompt=buildPrompt('磁场半径 R，轨迹半径为 3R，粒子从 O 点射入',{});
+ assert.match(prompt,/不要把 O 点、圆心 P、圆弧端点和粒子初始位置混为一谈/);
+ assert.match(prompt,/只有字母而无数值时仍然是有效条件/);
+ assert.match(prompt,/必须转成 relation/);
+ assert.match(prompt,/confidence 才可高于 0.85/);
+});
