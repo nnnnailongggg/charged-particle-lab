@@ -2,9 +2,9 @@ import {
   CONSTANTS, PARTICLE_PRESETS, makeField, makeArcSectorPoints, fieldBz, fieldAt, containsPoint,
   simulateParticle, stateAt, trajectoryCircle, orbitMetrics, helixMetrics,
   orbitStudySeries, circularMagneticFocus, circularMagneticDivergence, helixStateAt,
-} from './physics.js?v=1.6.0';
+} from './physics.js?v=1.7.0';
 import { bindV12 } from './v12.js?v=1.2.5';
-import { initAIAssistant } from './ai-assistant.js?v=1.7.1';
+import { initAIAssistant } from './ai-assistant.js?v=1.8.0';
 
 const $ = (id) => document.getElementById(id);
 const TAU = Math.PI * 2;
