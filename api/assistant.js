@@ -122,13 +122,13 @@ async function parseRequest(body){
  const f=proposal.field,p=proposal.particle;
  const addWarning=message=>{if(!proposal.warnings.includes(message))proposal.warnings.push(message);};
  if(f.action!=='none'){
-  if(f.B===null)addWarning(currentField?'磁感应强度 B 未给出具体数值，应用时沿用当前磁场强度。':'磁感应强度 B 未给出具体数值，应用时使用 0.05 T 演示初值，可自行调整。');
+  if(f.B===null&&!(proposal.relation?.enabled&&proposal.relation.adjust==='field'))addWarning(currentField?'磁感应强度 B 未给出具体数值，应用时沿用当前磁场强度。':'磁感应强度 B 未给出具体数值，应用时使用 0.05 T 演示初值，可自行调整。');
   if(f.arc&&f.r===null)addWarning('圆弧半径 R 未给出具体数值，应用时先使用 0.045 m 演示初值；可在磁场编辑器中修改 R。');
   else if(f.shape==='circle'&&f.r===null)addWarning('圆形区域半径未给出具体数值，应用时沿用当前半径或使用演示初值。');
  }
  if(p.action!=='none'){
   if((p.m===null||p.q===null)&&p.preset==='custom')addWarning('题目未给出粒子的质量 m 或电荷量 q；应用时沿用当前粒子参数，或使用质子量级的可修改演示初值。');
-  if(p.v===null)addWarning(currentParticle?'题目未给出速度大小，应用时沿用当前粒子速度；可在粒子编辑器中调整。':'题目未给出速度大小，应用时使用 2×10⁵ m/s 演示初值；可自行调整。');
+  if(p.v===null&&!(proposal.relation?.enabled&&proposal.relation.adjust==='speed'))addWarning(currentParticle?'题目未给出速度大小，应用时沿用当前粒子速度；可在粒子编辑器中调整。':'题目未给出速度大小，应用时使用 2×10⁵ m/s 演示初值；可自行调整。');
  }
  if(proposal.questions.length)addWarning('以下问题仅供核对，不会阻止应用；可以先应用配置，再在实验编辑器中修改。');
  return proposal;}
