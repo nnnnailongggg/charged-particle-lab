@@ -79,8 +79,7 @@ body.minimal-lab{background:#f5f5f3;color:#202c35;font:15px system-ui,-apple-sys
     </header>
 
     <main id="top">
-<nav class="lab-switch" aria-label="实验切换"><a href="./index.html" aria-current="page">自由模拟</a><a href="./dynamic.html">动态圆</a></nav>
-      <section class="intro-row">
+<section class="intro-row">
         <div>
           <div class="eyebrow">INTERACTIVE PHYSICS · CHAPTER 01</div>
           <h1>让看不见的磁场，<span>变成看得见的轨迹。</span></h1>
@@ -135,7 +134,7 @@ body.minimal-lab{background:#f5f5f3;color:#202c35;font:15px system-ui,-apple-sys
             <section class="visual-panel">
               <div class="visual-toolbar">
                 <div class="canvas-title"><span class="canvas-live"></span><b>运动模拟</b><small>单位：m · B 垂直纸面</small></div>
-                <div class="toolbar-tools"><button class="tool-btn active" id="vectorToggle" title="显示速度和洛伦兹力">矢量</button><button class="tool-btn" id="circleToggle" title="辅助圆">辅助圆</button><details class="view-options"><summary>更多 ···</summary><div class="options-menu"><button class="tool-btn active" id="gridToggle" title="显示网格">网格</button><button class="tool-btn" id="addModeToggle" title="点击画布添加粒子">点击添加粒子</button><button class="tool-btn" id="resetView" title="重置视角">重置视角</button><label><input type="checkbox" id="showCenters" /> <span>圆心与半径</span></label><label><input type="checkbox" id="showEntry" /> <span>入射点 / 出射点</span></label><label><input type="checkbox" id="showForce" checked /> <span>洛伦兹力方向</span></label><label><input type="checkbox" id="showLabels" /> <span>坐标与数值标签</span></label><label><input type="checkbox" id="overlayTrails" /> <span>保留参数变化前的轨迹</span></label></div></details></div>
+                <div class="toolbar-tools"><button class="tool-btn active" id="vectorToggle" title="显示速度和洛伦兹力">矢量</button><button class="tool-btn" id="circleToggle" title="显示或隐藏完整轨迹圆" aria-pressed="false">轨迹圆</button><details class="view-options"><summary>更多 ···</summary><div class="options-menu"><button class="tool-btn active" id="gridToggle" title="显示网格">网格</button><button class="tool-btn" id="addModeToggle" title="点击画布添加粒子">点击添加粒子</button><button class="tool-btn" id="resetView" title="重置视角">重置视角</button><label><input type="checkbox" id="showCenters" /> <span>圆心与半径</span></label><label><input type="checkbox" id="showEntry" /> <span>入射点 / 出射点</span></label><label><input type="checkbox" id="showForce" checked /> <span>洛伦兹力方向</span></label><label><input type="checkbox" id="showLabels" /> <span>坐标与数值标签</span></label><label><input type="checkbox" id="overlayTrails" /> <span>保留参数变化前的轨迹</span></label></div></details></div>
               </div>
               <div class="canvas-wrap" id="planeCanvasWrap"><canvas id="planeCanvas" aria-label="二维带电粒子运动实验画布"></canvas><div class="canvas-overlay top-left"><span class="key-pill">拖动粒子</span><span class="key-pill">拖动速度箭头</span><span class="key-pill">滚轮缩放</span></div><div class="canvas-overlay bottom-left" id="canvasReadout">x：0.00 cm　y：0.00 cm</div><div class="canvas-overlay bottom-right"><span class="field-legend"><i class="dot-symbol"></i> 向外</span><span class="field-legend"><i class="cross-symbol">×</i> 向里</span></div></div>
               <div class="transport-bar">
@@ -223,8 +222,8 @@ body.minimal-lab{background:#f5f5f3;color:#202c35;font:15px system-ui,-apple-sys
     <footer class="footer"><div><b>PHYSICS LAB</b><span>带电粒子运动实验室</span></div><p>教学仿真模型 · 结果用于高中物理原理探究，不替代精密实验仪器。</p><span>教材依据：人教版（2019）选择性必修第二册 第一章</span></footer>
   </div>
 
-  <dialog id="helpDialog" class="help-dialog"><div class="dialog-head"><div><div class="eyebrow">QUICK GUIDE</div><h3>实验室使用说明</h3></div><button class="icon-btn" id="closeHelp">×</button></div><div class="help-content"><h4>二维磁场实验</h4><ul><li>添加磁场区域，设置磁感应强度、方向、位置和形状；多个区域的磁场按矢量方向叠加。</li><li>添加电子、质子或 α 粒子，修改初始位置、质量、电荷量、速率和方向。</li><li>拖动粒子改变位置；拖动速度箭头改变初速度；滚轮缩放，拖动画布空白处平移。</li><li>播放、暂停、单步运行。动画播放倍率只改变演示快慢，不改变物理计算。</li></ul><p class="help-footnote">符号约定：二维画布 x 向右、y 向上；B ⊙ 表示出屏（+z），B ⊗ 表示入屏（−z）。</p></div></dialog>
+  <dialog id="helpDialog" class="help-dialog"><div class="dialog-head"><div><div class="eyebrow">QUICK GUIDE</div><h3>实验室使用说明</h3></div><button class="icon-btn" id="closeHelp">×</button></div><div class="help-content"><h4>二维磁场实验</h4><ul><li>添加磁场区域，设置磁感应强度、方向、位置和形状；多个区域的磁场按矢量方向叠加。</li><li>添加电子、质子或 α 粒子，修改初始位置、质量、电荷量、速率和方向。</li><li>拖动粒子改变位置；拖动速度箭头改变初速度；滚轮缩放，拖动画布空白处平移。</li><li>开启「轨迹圆」，修改粒子速度、方向、位置或磁场参数，观察完整的几何轨迹圆；粒子在磁场外时显示下一段实际入射后的轨迹圆。虚线不是磁场外的真实轨迹。</li><li>播放、暂停、单步运行。动画播放倍率只改变演示快慢，不改变物理计算。</li></ul><p class="help-footnote">符号约定：二维画布 x 向右、y 向上；B ⊙ 表示出屏（+z），B ⊗ 表示入屏（−z）。</p></div></dialog>
   <input type="file" id="configFile" accept="application/json" hidden />
-  <script type="module" src="./src/app.js?v=1.4.1"></script>
+  <script type="module" src="./src/app.js?v=1.6.0"></script>
 </body>
 </html>
