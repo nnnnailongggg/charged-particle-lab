@@ -119,3 +119,9 @@ test('quarter-circle exterior corner is a first-class editable field geometry',(
   assert.match(api,/arcCorner/);
   assert.match(api,/Ob=R/);
 });
+
+test('AI preview renders problem facts separately from applied field and particle parameters',()=>{
+  const assistant=readFileSync(new URL('../src/ai-assistant.js',import.meta.url),'utf8');
+  assert.match(assistant,/题目条件（保留）/);
+  assert.match(assistant,/proposal\.facts/);
+});
