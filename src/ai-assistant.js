@@ -87,7 +87,7 @@ function renderProposal(proposal){
 }
 export function initAIAssistant({getCurrentConfig,onApply}={}){
   const dialog=$('aiAssistantDialog');if(!dialog)return;
-  let mode='photo',imageData='',proposal=null,recorder=null,stream=null,chunks=[],stopTimer=null,recording=false;
+  let mode='photo',imageData='',proposal=null,recorder=null,stream=null,chunks=[],stopTimer=null,recording=false,cancelRecording=false;
   function stopTracks(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}}
   function setMode(next){
     mode=next;
@@ -96,6 +96,7 @@ export function initAIAssistant({getCurrentConfig,onApply}={}){
     $('aiResultPanel').hidden=true;
   }
   function closeDialog(){
+    cancelRecording=true;
     if(recorder&&recorder.state==='recording')recorder.stop();
     stopTracks();dialog.close();
   }
@@ -140,11 +141,12 @@ export function initAIAssistant({getCurrentConfig,onApply}={}){
       const types=['audio/mp4','audio/webm;codecs=opus','audio/webm'];
       const mime=types.find(t=>MediaRecorder.isTypeSupported(t));
       recorder=new MediaRecorder(stream,mime?{mimeType:mime}:{});
-      chunks=[];recording=true;$('aiRecordButton').classList.add('recording');$('aiRecordButton').textContent='■ 停止录音';$('aiRecordState').textContent='正在录音，最长 30 秒';
+      chunks=[];cancelRecording=false;recording=true;$('aiRecordButton').classList.add('recording');$('aiRecordButton').textContent='■ 停止录音';$('aiRecordState').textContent='正在录音，最长 30 秒';
       recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
       recorder.onerror=()=>{recording=false;stopTracks();$('aiRecordButton').classList.remove('recording');$('aiRecordButton').textContent='● 开始录音';setStatus('录音失败，请检查麦克风权限。','error');};
       recorder.onstop=async()=>{
         recording=false;if(stopTimer)clearTimeout(stopTimer);stopTimer=null;stopTracks();
+        if(cancelRecording){chunks=[];$('aiRecordState').textContent='录音已取消';return;}
         $('aiRecordButton').classList.remove('recording');$('aiRecordButton').textContent='● 开始录音';$('aiRecordState').textContent='正在转写语音……';
         try{const blob=new Blob(chunks,{type:recorder.mimeType||'audio/webm'});if(!blob.size)throw new Error('录音内容为空，请重试。');await transcribe(blob);}
         catch(error){setStatus(error.message,'error');$('aiRecordState').textContent='转写失败，可重新录音';}
