@@ -129,6 +129,7 @@ function renderProposal(proposal){
     addCard('几何比例关系',[`轨迹半径 r = ${fmt(relation.ratio,4)} × ${measureNames[relation.measureKey]||'所选几何长度'}`,adjustNames[relation.adjust]||adjustNames.speed,'应用后会自动锁定关系，后续修改几何尺寸时同步重新计算']);
     count++;
   }
+  if(Array.isArray(proposal.facts)&&proposal.facts.length){addCard('题目条件（保留）',proposal.facts);count++;}
   renderNotice($('aiAssumptions'),proposal.assumptions||[],'参数说明');
   renderNotice($('aiQuestions'),proposal.questions||[],'可选核对项（不会阻止应用）');
   const warnings=(proposal.warnings||[]).slice();
