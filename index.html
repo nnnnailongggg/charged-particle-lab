@@ -62,6 +62,34 @@ body.minimal-lab{background:#f5f5f3;color:#202c35;font:15px system-ui,-apple-sys
 @media(max-width:760px){.minimal-lab .app-shell{padding:0 12px 16px}.minimal-lab .topbar{height:62px;margin-bottom:10px}.minimal-lab .brand strong{font-size:17px}.minimal-lab .brand-mark{width:32px;height:32px}.minimal-lab .top-actions{gap:2px}.minimal-lab .icon-btn{width:34px;height:36px;font-size:19px}.minimal-lab .lab-grid{grid-template-columns:minmax(0,1fr);gap:14px}.minimal-lab #magnet-plane .visual-panel{grid-row:1}.minimal-lab #magnet-plane .control-panel{grid-row:2;max-height:none;padding:16px}.minimal-lab #planeCanvasWrap{margin:0 10px;height:clamp(300px,48dvh,490px);min-height:300px}.minimal-lab .visual-toolbar{padding:12px 14px;gap:6px}.minimal-lab .canvas-title b{font-size:16px}.minimal-lab .toolbar-tools{gap:2px;flex-wrap:wrap}.minimal-lab .tool-btn,.minimal-lab .view-options>summary{font-size:13px;padding:8px}.minimal-lab .transport-bar{padding:12px;gap:8px;flex-wrap:wrap}.minimal-lab .transport-buttons{gap:4px}.minimal-lab .transport-btn{width:36px;height:40px}.minimal-lab .transport-btn.primary{width:45px}.minimal-lab .timeline{flex:1 1 110px;order:3}.minimal-lab .speed-control{margin-left:auto}.minimal-lab .bottom-right{gap:8px;bottom:8px;right:8px}.minimal-lab .field-legend{font-size:12px}}
 .minimal-lab .dynamic-entry{display:inline-flex;align-items:center;padding:9px 13px;border-radius:10px;background:#e4eee7;color:#276b59;font-size:15px;font-weight:600;white-space:nowrap}@media(max-width:760px){.minimal-lab .dynamic-entry{font-size:13px;padding:8px}.minimal-lab .brand strong{font-size:15px}.minimal-lab #helpBtn{display:none}}
 .lab-switch{display:flex;gap:5px;padding:4px;background:#e9ede8;border-radius:12px;width:max-content;max-width:100%;margin:0 0 18px}.lab-switch a{display:block;color:#53675c;text-decoration:none;border-radius:9px;padding:11px 22px;font:600 16px system-ui,-apple-system,"Microsoft YaHei",sans-serif;white-space:nowrap}.lab-switch a[aria-current=page]{background:white;color:#24644f;box-shadow:0 1px 5px #23382a12}.lab-switch a:focus-visible{outline:2px solid #297c6a;outline-offset:2px}@media(max-width:760px){.lab-switch{width:100%;margin-bottom:12px}.lab-switch a{flex:1;text-align:center;padding:10px 12px;font-size:15px}}
+
+/* V1.7 AI experiment assistant */
+.minimal-lab .ai-launch{background:#e8f1eb;color:#276b59;font-weight:650}
+.ai-assistant-dialog{width:min(560px,calc(100vw - 28px));max-width:none;max-height:min(88dvh,820px);padding:0;border:1px solid #dfe7e1;border-radius:22px;background:#fff;color:#263b32;box-shadow:0 24px 80px #182d2330;overflow:auto}
+.ai-assistant-dialog::backdrop{background:#17251f70;backdrop-filter:blur(3px)}
+.ai-assistant-shell{padding:22px;display:grid;gap:16px}
+.ai-assistant-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.ai-assistant-head b{font-size:20px;font-weight:700}.ai-assistant-head p{margin:5px 0 0;color:#718077;font-size:13px}
+.ai-close{width:36px;height:36px;border:0;border-radius:50%;background:#f1f4f1;color:#53645a;font-size:25px;line-height:1}
+.ai-mode-tabs{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:4px;background:#f0f3ef;border-radius:12px}
+.ai-mode-tabs button{border:0;background:transparent;color:#5a6d61;border-radius:9px;padding:10px;font-size:15px;font-weight:600}
+.ai-mode-tabs button[aria-pressed=true]{background:#fff;color:#276b59;box-shadow:0 1px 5px #23382a12}
+.ai-input-panel{display:grid;gap:10px}.ai-upload-zone{min-height:150px;border:1.5px dashed #b9cbbf;background:#f8faf8;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;cursor:pointer;text-align:center;padding:18px}
+.ai-upload-icon{font-size:28px;color:#397b64}.ai-upload-zone b{font-size:15px}.ai-upload-zone small{font-size:12px;color:#758279}.ai-upload-action{margin-top:4px;border-radius:8px;background:#e6efe8;color:#28664f;padding:8px 14px;font-size:13px;font-weight:650}
+.ai-image-preview{display:grid;gap:7px;justify-items:start}.ai-image-preview img{display:block;max-height:210px;max-width:100%;object-fit:contain;border-radius:10px;background:#f4f6f4;border:1px solid #e2e8e3}
+.ai-text-button{border:0;background:transparent;color:#9c5550;padding:4px 0;font-size:13px}
+.ai-record-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.ai-record-button{border:0;background:#eaf2ec;color:#28664f;border-radius:12px;padding:13px 17px;font-weight:650}.ai-record-button.recording{background:#fff0ed;color:#b34d43}.ai-record-button span{margin-right:7px}.ai-record-row>span{font-size:13px;color:#748078}
+.ai-hint{font-size:13px;line-height:1.65;color:#718077;margin:0}
+.ai-text-label{font-size:13px;font-weight:650;color:#52645a}.ai-assistant-shell textarea{width:100%;resize:vertical;min-height:74px;border:1px solid #dfe7e1;border-radius:11px;padding:11px 12px;color:#293c32;background:#fbfcfb;font:14px/1.55 system-ui,-apple-system,"Microsoft YaHei",sans-serif;outline:none}.ai-assistant-shell textarea:focus{border-color:#77a58e;box-shadow:0 0 0 3px #77a58e20}
+.ai-primary-button,.ai-secondary-button{border:0;border-radius:10px;padding:11px 16px;font-size:14px;font-weight:650}.ai-primary-button{background:#2b715e;color:#fff}.ai-primary-button:disabled{opacity:.45;cursor:not-allowed}.ai-secondary-button{background:#eef2ee;color:#53665b}
+.ai-assistant-actions{display:flex;justify-content:flex-end}.ai-status{margin:0;color:#718077;font-size:13px;line-height:1.5}.ai-status.error{color:#b34d43}.ai-status.success{color:#276b59}
+.ai-result-panel{border-top:1px solid #e8ede8;padding-top:15px;display:grid;gap:10px}.ai-result-title{font-size:15px;font-weight:700}.ai-summary{margin:0;font-size:14px;line-height:1.55;color:#4d6256}
+.ai-parameter-list{display:grid;gap:8px}.ai-parameter-card{border:1px solid #e4eae5;background:#fafcfa;border-radius:11px;padding:11px 12px;display:grid;gap:6px}.ai-parameter-card b{font-size:13px;color:#28664f}.ai-parameter-card span{font-size:13px;line-height:1.6;color:#4c5d53}
+.ai-notices{display:grid;gap:5px;padding:10px 12px;background:#f4f7f3;border-radius:10px;font-size:13px;line-height:1.55;color:#5d6d62}.ai-warning{background:#fff8ed;color:#8a6634}
+.ai-result-actions{display:flex;gap:8px;flex-wrap:wrap}.ai-result-actions .ai-primary-button{flex:1}
+.ai-footnote{color:#89938c;font-size:11px;line-height:1.5}
+@media(max-width:760px){.ai-assistant-dialog{width:calc(100vw - 16px);max-height:90dvh;border-radius:18px;margin:auto auto 8px}.ai-assistant-shell{padding:17px;gap:13px}.ai-assistant-head b{font-size:18px}.ai-upload-zone{min-height:132px}.minimal-lab .ai-launch{font-size:12px;padding:7px 9px}}
+
 </style>
 </head>
 <body class="minimal-lab">
@@ -134,7 +162,7 @@ body.minimal-lab{background:#f5f5f3;color:#202c35;font:15px system-ui,-apple-sys
             <section class="visual-panel">
               <div class="visual-toolbar">
                 <div class="canvas-title"><span class="canvas-live"></span><b>运动模拟</b><small>单位：m · B 垂直纸面</small></div>
-                <div class="toolbar-tools"><button class="tool-btn active" id="vectorToggle" title="显示速度和洛伦兹力">矢量</button><button class="tool-btn" id="circleToggle" title="显示或隐藏完整轨迹圆" aria-pressed="false">轨迹圆</button><details class="view-options"><summary>更多 ···</summary><div class="options-menu"><button class="tool-btn active" id="gridToggle" title="显示网格">网格</button><button class="tool-btn" id="addModeToggle" title="点击画布添加粒子">点击添加粒子</button><button class="tool-btn" id="resetView" title="重置视角">重置视角</button><label><input type="checkbox" id="showCenters" /> <span>圆心与半径</span></label><label><input type="checkbox" id="showEntry" /> <span>入射点 / 出射点</span></label><label><input type="checkbox" id="showForce" checked /> <span>洛伦兹力方向</span></label><label><input type="checkbox" id="showLabels" /> <span>坐标与数值标签</span></label><label><input type="checkbox" id="overlayTrails" /> <span>保留参数变化前的轨迹</span></label></div></details></div>
+                <div class="toolbar-tools"><button class="tool-btn active" id="vectorToggle" title="显示速度和洛伦兹力">矢量</button><button class="tool-btn" id="circleToggle" title="显示或隐藏完整轨迹圆" aria-pressed="false">轨迹圆</button><button class="tool-btn ai-launch" id="aiAssistantOpen" title="拍照识题或语音描述，自动设置实验">✦ AI 助手</button><details class="view-options"><summary>更多 ···</summary><div class="options-menu"><button class="tool-btn active" id="gridToggle" title="显示网格">网格</button><button class="tool-btn" id="addModeToggle" title="点击画布添加粒子">点击添加粒子</button><button class="tool-btn" id="resetView" title="重置视角">重置视角</button><label><input type="checkbox" id="showCenters" /> <span>圆心与半径</span></label><label><input type="checkbox" id="showEntry" /> <span>入射点 / 出射点</span></label><label><input type="checkbox" id="showForce" checked /> <span>洛伦兹力方向</span></label><label><input type="checkbox" id="showLabels" /> <span>坐标与数值标签</span></label><label><input type="checkbox" id="overlayTrails" /> <span>保留参数变化前的轨迹</span></label></div></details></div>
               </div>
               <div class="canvas-wrap" id="planeCanvasWrap"><canvas id="planeCanvas" aria-label="二维带电粒子运动实验画布"></canvas><div class="canvas-overlay top-left"><span class="key-pill">拖动粒子</span><span class="key-pill">拖动速度箭头</span><span class="key-pill">滚轮缩放</span></div><div class="canvas-overlay bottom-left" id="canvasReadout">x：0.00 cm　y：0.00 cm</div><div class="canvas-overlay bottom-right"><span class="field-legend"><i class="dot-symbol"></i> 向外</span><span class="field-legend"><i class="cross-symbol">×</i> 向里</span></div></div>
               <div class="transport-bar">
@@ -224,6 +252,57 @@ body.minimal-lab{background:#f5f5f3;color:#202c35;font:15px system-ui,-apple-sys
 
   <dialog id="helpDialog" class="help-dialog"><div class="dialog-head"><div><div class="eyebrow">QUICK GUIDE</div><h3>实验室使用说明</h3></div><button class="icon-btn" id="closeHelp">×</button></div><div class="help-content"><h4>二维磁场实验</h4><ul><li>添加磁场区域，设置磁感应强度、方向、位置和形状；多个区域的磁场按矢量方向叠加。</li><li>添加电子、质子或 α 粒子，修改初始位置、质量、电荷量、速率和方向。</li><li>拖动粒子改变位置；拖动速度箭头改变初速度；滚轮缩放，拖动画布空白处平移。</li><li>开启「轨迹圆」，修改粒子速度、方向、位置或磁场参数，观察完整的几何轨迹圆；粒子在磁场外时显示下一段实际入射后的轨迹圆。虚线不是磁场外的真实轨迹。</li><li>播放、暂停、单步运行。动画播放倍率只改变演示快慢，不改变物理计算。</li></ul><p class="help-footnote">符号约定：二维画布 x 向右、y 向上；B ⊙ 表示出屏（+z），B ⊗ 表示入屏（−z）。</p></div></dialog>
   <input type="file" id="configFile" accept="application/json" hidden />
-  <script type="module" src="./src/app.js?v=1.6.0"></script>
+  
+<dialog id="aiAssistantDialog" class="ai-assistant-dialog" aria-labelledby="aiAssistantTitle">
+  <div class="ai-assistant-shell">
+    <header class="ai-assistant-head">
+      <div><b id="aiAssistantTitle">AI 智能实验助手</b><p>拍摄题目或说出条件，自动配置实验</p></div>
+      <button type="button" class="ai-close" id="aiAssistantClose" aria-label="关闭">×</button>
+    </header>
+    <div class="ai-mode-tabs">
+      <button type="button" data-ai-mode="photo" aria-pressed="true">拍照识题</button>
+      <button type="button" data-ai-mode="voice" aria-pressed="false">语音描述</button>
+    </div>
+    <section id="aiPhotoPanel" class="ai-input-panel">
+      <input id="aiImageInput" type="file" accept="image/*" capture="environment" hidden>
+      <label class="ai-upload-zone" for="aiImageInput" id="aiUploadZone">
+        <span class="ai-upload-icon">▧</span><b>拍摄或选择物理题目</b>
+        <small>尽量包含完整题干、公式和示意图</small>
+        <span class="ai-upload-action">选择照片</span>
+      </label>
+      <div id="aiImagePreviewWrap" class="ai-image-preview" hidden>
+        <img id="aiImagePreview" alt="待识别的物理题目">
+        <button type="button" id="aiRemoveImage" class="ai-text-button">移除照片</button>
+      </div>
+    </section>
+    <section id="aiVoicePanel" class="ai-input-panel" hidden>
+      <div class="ai-record-row">
+        <button type="button" id="aiRecordButton" class="ai-record-button"><span>●</span> 开始录音</button>
+        <span id="aiRecordState">最长 30 秒</span>
+      </div>
+      <p class="ai-hint">例如：“设置一个 0.05 T、方向向里的矩形磁场，发射一个速度为 2×10⁵ m/s、方向为 30° 的质子。”</p>
+    </section>
+    <label class="ai-text-label" for="aiTextInput">补充说明 / 语音转写文本</label>
+    <textarea id="aiTextInput" rows="3" placeholder="可以补充题目条件，也可以在这里修改语音转写结果……"></textarea>
+    <div class="ai-assistant-actions">
+      <button type="button" id="aiRunButton" class="ai-primary-button">识别并生成参数</button>
+    </div>
+    <p id="aiStatus" class="ai-status" role="status" aria-live="polite">AI 识别服务状态将在首次连接时检查。</p>
+    <section id="aiResultPanel" class="ai-result-panel" hidden>
+      <div class="ai-result-title">识别结果预览</div>
+      <p id="aiSummary" class="ai-summary"></p>
+      <div id="aiParameterList" class="ai-parameter-list"></div>
+      <div id="aiQuestions" class="ai-notices" hidden></div>
+      <div id="aiWarnings" class="ai-notices ai-warning" hidden></div>
+      <div class="ai-result-actions">
+        <button type="button" id="aiApplyButton" class="ai-primary-button">确认并应用</button>
+        <button type="button" id="aiEditButton" class="ai-secondary-button">返回修改</button>
+      </div>
+      <small class="ai-footnote">应用前请核对方向、单位和示意图中的几何条件。AI 不确定的内容不会自动补齐。</small>
+    </section>
+  </div>
+</dialog>
+
+  <script type="module" src="./src/app.js?v=1.7.0"></script>
 </body>
 </html>
