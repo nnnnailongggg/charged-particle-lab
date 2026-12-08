@@ -1,6 +1,6 @@
 const API_URL=window.PHYSICS_LAB_AI_API||'https://charged-particle-lab.vercel.app/api/assistant';
 const $=id=>document.getElementById(id);
-const shapeNames={plane:'无限大匀强磁场',halfplane:'单边界磁场',strip:'平行双边界磁场',rect:'矩形磁场',circle:'圆形磁场',triangle:'三角形磁场',polygon:'复合边界 / 圆弧区域'};
+const shapeNames={plane:'无限大匀强磁场',halfplane:'单边界磁场',strip:'平行双边界磁场',rect:'矩形磁场',circle:'圆形磁场',triangle:'三角形磁场',polygon:'复合边界 / 圆弧区域',arcCorner:'直角边界 + 四分之一圆弧外侧区域'};
 const fmt=(v,d=4)=>Number.isFinite(Number(v))?String(Number(Number(v).toFixed(d))):'未提供';
 function setStatus(message,type=''){const el=$('aiStatus');el.textContent=message;el.className='ai-status'+(type?' '+type:'');}
 async function compressImage(file){
@@ -80,6 +80,14 @@ function renderProposal(proposal){
   if(f&&f.action!=='none'){
     const lines=[];
     if(f.shape)lines.push('区域：'+(shapeNames[f.shape]||f.shape));
+    if(f.shape==='arcCorner'){
+      const quadrants={NE:'第一象限',NW:'第二象限',SW:'第三象限',SE:'第四象限'};
+      lines.push('边界结构：两条互相垂直的直线边界 + 四分之一圆弧 bc');
+      lines.push('圆弧圆心：P（ab、cd 延长线的交点），不是入射点 O');
+      lines.push('磁场范围：'+(quadrants[f.quadrant]||'指定象限')+'内、四分之一圆弧外侧');
+      lines.push('几何关系：Pb = R，Ob = R，因此 PO = 2R');
+      lines.push('圆弧半径 R：'+(f.r!==null&&f.r!==undefined?fmt(f.r)+' m':'题目只给符号 R；应用时使用可修改的演示尺度'));
+    }
     if(f.arc){
       lines.push('边界：圆弧区域（扇形近似，可调整圆心、半径和角度）');
       lines.push('圆弧半径 R：'+(f.r!==null&&f.r!==undefined?fmt(f.r)+' m':'题目未给数值，应用时使用演示初值 0.045 m'));
@@ -104,6 +112,7 @@ function renderProposal(proposal){
     if(p.v!==null&&p.v!==undefined)lines.push('速度大小：'+fmt(p.v,5)+' m/s');
     else lines.push('速度大小：题目未给数值，沿用当前速度或使用演示初值');
     if(p.angle!==null&&p.angle!==undefined)lines.push('初速度方向：'+fmt(p.angle,2)+'°');
+    if(p.anchor?.kind==='arcCornerO')lines.push('初始位置：O 点，PO = '+(p.anchor.offsetRadius||2)+'R（随圆弧半径自动变化）');
     if(p.x!==null&&p.x!==undefined)lines.push('初始位置 x：'+fmt(p.x)+' m');
     if(p.y!==null&&p.y!==undefined)lines.push('初始位置 y：'+fmt(p.y)+' m');
     if(p.m!==null&&p.m!==undefined)lines.push('质量：'+Number(p.m).toExponential(3)+' kg');
