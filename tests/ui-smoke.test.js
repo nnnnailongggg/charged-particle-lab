@@ -74,3 +74,26 @@ test('quarter-circle magnetic field radius and angle remain editable after apply
   assert.match(app,/圆弧半径 R/);
   assert.match(app,/f\.points=makeArcSectorPoints/);
 });
+
+test('geometric ratio controls support circle, rectangle, triangle and polygon references',()=>{
+  assert.match(html,/id="relationFieldSelect"/);
+  assert.match(html,/id="relationParticleSelect"/);
+  assert.match(html,/id="relationMeasureSelect"/);
+  assert.match(html,/id="relationRatioInput"/);
+  assert.match(html,/id="relationAdjustSelect"/);
+  assert.match(app,/function commitRelationFromControls\(\)/);
+  assert.match(app,/function applyRelationConstraint\(\)/);
+  assert.match(app,/getFieldReferenceMeasures/);
+  assert.match(app,/solveOrbitRadiusRatio/);
+  assert.match(app,/reapplyRelationAfterEdit/);
+  assert.match(app,/relation:\{\.\.\.state\.relation\}/);
+});
+
+test('AI geometric ratios can be reviewed and applied as locked experiment constraints',()=>{
+  const assistant=readFileSync(new URL('../src/ai-assistant.js',import.meta.url),'utf8');
+  const api=readFileSync(new URL('../api/assistant.js',import.meta.url),'utf8');
+  assert.match(assistant,/几何比例关系/);
+  assert.match(api,/orbit_radius_ratio/);
+  assert.match(api,/measureKey/);
+  assert.match(app,/config\.relation=\{enabled:true/);
+});
