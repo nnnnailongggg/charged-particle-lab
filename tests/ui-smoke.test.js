@@ -6,6 +6,7 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const app = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 const api = readFileSync(new URL('../api/assistant.js', import.meta.url), 'utf8');
+const physics = readFileSync(new URL('../src/physics.js', import.meta.url), 'utf8');
 
 test('all experiment tabs have matching panels and the direct beam controls exist', () => {
   for (const mode of ['plane', 'helix', 'beam']) {
@@ -109,7 +110,7 @@ test('ratio-constraint heading and polygon-side guidance survive the classroom t
 test('quarter-circle exterior corner is a first-class editable field geometry',()=>{
   assert.match(app,/shape==='arcCorner'/);
   assert.match(app,/function syncGeometryAnchors\(\)/);
-  assert.match(app,/PO = 2R/);
+  assert.match(app,/2R 自动定位/);
   assert.match(app,/kind==='arcCornerO'/);
   assert.match(app,/kind:'ray'/);
   assert.match(app,/kind:'arc'/);
