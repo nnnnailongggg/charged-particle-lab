@@ -55,3 +55,22 @@ test('beam controls are simplified without duplicate action buttons',()=>{
   assert.doesNotMatch(html,/id="beamDivergePreset"/);
   assert.doesNotMatch(app,/beamDivergePreset|applyBeamPreset/);
 });
+
+test('AI assistant allows incomplete symbolic values and offers apply or apply-and-play',()=>{
+  const assistant = readFileSync(new URL('../src/ai-assistant.js', import.meta.url), 'utf8');
+  assert.match(html,/id="aiApplyButton"[^>]*>应用到当前实验/);
+  assert.match(html,/id="aiApplyRunButton"[^>]*>应用并开始演示/);
+  assert.match(html,/id="aiAssumptions"/);
+  assert.match(assistant,/\$\('aiApplyButton'\)\.disabled=!count/);
+  assert.match(assistant,/\$\('aiApplyRunButton'\)\.disabled=!count/);
+  assert.doesNotMatch(assistant,/const unresolved=/);
+  assert.match(app,/function applyAssistantProposal\(proposal,\{start=false\}=\{\}\)/);
+  assert.match(app,/makeArcSectorPoints/);
+});
+
+test('quarter-circle magnetic field radius and angle remain editable after applying AI config',()=>{
+  assert.match(app,/arcStartAngle/);
+  assert.match(app,/arcEndAngle/);
+  assert.match(app,/圆弧半径 R/);
+  assert.match(app,/f\.points=makeArcSectorPoints/);
+});
