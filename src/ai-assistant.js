@@ -25,7 +25,7 @@ async function compressImage(file){
         blob=await encode('image/png');
         if(blob&&blob.size<=maxBytes)break;
       }
-      const quality=[.92,.88,.84,.80,.76,.72][Math.max(0,Math.min(attempt-(file.type==='image/png'?1:0),5))];
+      const quality=[.92,.88,.84,.80,.76,.72][Math.min(attempt,5)];
       blob=await encode('image/jpeg',quality);
       if(blob&&blob.size<=maxBytes)break;
       const shrink=Math.max(.9,1400/Math.max(width,height));width=Math.max(1,Math.round(width*shrink));height=Math.max(1,Math.round(height*shrink));
