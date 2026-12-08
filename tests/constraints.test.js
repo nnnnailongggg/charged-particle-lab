@@ -52,3 +52,17 @@ test('rejects neutral particles, zero field for speed adjustment, and invalid ra
  assert.throws(()=>solveOrbitRadiusRatio({field:{...field,B:0},particle:proton,measureKey:'radius',ratio:3}),/B 为 0/);
  assert.throws(()=>solveOrbitRadiusRatio({field,particle:proton,measureKey:'radius',ratio:0}),/比例必须/);
 });
+
+test('fixed speed and field are checked without being modified',()=>{
+ const field=makeField('circle',{r:.04,B:.05});
+ const particle={...proton,v:.04*3*CONSTANTS.e*.05/CONSTANTS.mp};
+ const result=solveOrbitRadiusRatio({field,particle,measureKey:'radius',ratio:3,adjust:'none'});
+ close(result.actualRadius,.12);
+ assert.equal(result.field.B,.05);
+ assert.equal(result.particle.v,particle.v);
+});
+
+test('fixed physical values that conflict with the requested ratio are not silently changed',()=>{
+ const field=makeField('circle',{r:.04,B:.05});
+ assert.throws(()=>solveOrbitRadiusRatio({field,particle:proton,measureKey:'radius',ratio:3,adjust:'none'}),/速度和磁感应强度与目标比例不一致/);
+});
