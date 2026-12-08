@@ -81,7 +81,7 @@ test('prompt does not require numeric values for symbolic variables and avoids g
  const prompt=buildPrompt('带正电粒子从 O 点进入，边界含半径为 R 的四分之一圆弧，B、m、q 未给具体数值',{});
  assert.match(prompt,/不是识别失败，也不是必须追问的缺项/);
  assert.match(prompt,/不能擅自认定为质子或电子/);
- assert.match(prompt,/shape:"polygon"/);
+ assert.match(prompt,/shape="arcCorner"/);
 });
 
 test('recognizes and sanitizes orbit-radius ratios as first-class AI constraints',()=>{
