@@ -135,6 +135,15 @@ try {
   assert.equal(await particleRows.count(), particleCount + 1, 'adding an electron did not add a row');
   assert.match(await page.locator('#particleList .particle-row.active').textContent(), /电子/);
 
+  await page.locator('label[for="settingsField"]').click();
+  await page.locator('#newFieldShape').selectOption('arcCorner');
+  await page.locator('#addField').click();
+  assert.equal(await page.locator('#fieldEditor .geometry-model-note').isVisible(), true,
+    'quarter-circle exterior corner should expose its geometry model');
+  await page.locator('#fieldEditor [data-field-key="r"]').fill('0.06');
+  await page.locator('#fieldEditor [data-field-key="r"]').press('Tab');
+  await assertCanvasPainted('#planeCanvas','quarter-circle corner field');
+
   const time = page.locator('#timeSlider');
   assert.equal(await time.inputValue(), '0');
   await page.locator('#playBtn').click();
