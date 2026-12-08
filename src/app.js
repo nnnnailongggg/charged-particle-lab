@@ -190,7 +190,7 @@ function drawOrbitStudy(){
 function renderFieldList(){
   $('fieldCount').textContent=`${state.fields.length} 个区域`;
   $('fieldList').innerHTML=state.fields.map(f=>`<button class="field-row ${f.id===state.selectedField?'active':''}" data-field-id="${escHtml(f.id)}"><i class="field-color" style="background:${f.direction==='out'?'#59d8c5':'#ff8996'}"></i><span>${escHtml(f.name)}</span><small>${compactNum(f.B)} T</small></button>`).join('');
-  $('fieldList').querySelectorAll('[data-field-id]').forEach(b=>b.addEventListener('click',()=>{state.selectedField=b.dataset.fieldId;renderFieldList();renderFieldEditor();drawPlane();drawOrbitStudy();refreshV12();}));renderFieldEditor();renderRelationControls();
+  $('fieldList').querySelectorAll('[data-field-id]').forEach(b=>b.addEventListener('click',()=>{state.selectedField=b.dataset.fieldId;if(!state.relation.enabled)state.relation.fieldId=state.selectedField;renderFieldList();renderFieldEditor();drawPlane();drawOrbitStudy();refreshV12();}));renderFieldEditor();renderRelationControls();
 }
 function editorInput(label,key,value,unit='',step='0.001',wide=false,disabled=false){return `<div class="editor-field ${wide?'wide':''}"><label>${label}${unit?'（'+unit+'）':''}</label><input type="number" data-field-key="${key}" value="${compactNum(value)}" step="${step}" ${disabled?'disabled title="由比例关系自动计算"':''}></div>`;}
 function relationMeasureLabel(field,key){
@@ -328,14 +328,14 @@ function renderFieldEditor(){
     else f[key]=Number(input.value);
     if(f.arc)f.points=makeArcSectorPoints({...f.arc,radius:f.r},f.r);
     reapplyRelationAfterEdit();
-    rebuildTrajectories(true);renderFieldList();
+    rebuildTrajectories(true);renderFieldList();if(state.relation.enabled)renderParticleList();
   }));
   $('deleteField').addEventListener('click',()=>{state.fields=state.fields.filter(x=>x.id!==f.id);state.selectedField=state.fields[0]?.id||null;if(state.relation.fieldId===f.id)state.relation.enabled=false;renderFieldList();rebuildTrajectories(true);});
 }
 function renderParticleList(){
   $('particleCount').textContent=`${state.particles.length} 个粒子`;
   $('particleList').innerHTML=state.particles.map(p=>`<button class="particle-row ${p.id===state.selectedParticle?'active':''}" data-particle-id="${escHtml(p.id)}"><i class="particle-color" style="background:${escHtml(p.color)}"></i><span>${escHtml(p.label)}</span><small>${p.q<0?'−':p.q>0?'+':'0'}</small></button>`).join('');
-  $('particleList').querySelectorAll('[data-particle-id]').forEach(b=>b.addEventListener('click',()=>{state.selectedParticle=b.dataset.particleId;renderParticleList();renderParticleEditor();updateMetrics();drawPlane();drawOrbitStudy();refreshV12();}));renderParticleEditor();renderRelationControls();
+  $('particleList').querySelectorAll('[data-particle-id]').forEach(b=>b.addEventListener('click',()=>{state.selectedParticle=b.dataset.particleId;if(!state.relation.enabled)state.relation.particleId=state.selectedParticle;renderParticleList();renderParticleEditor();updateMetrics();drawPlane();drawOrbitStudy();refreshV12();}));renderParticleEditor();renderRelationControls();
 }
 function renderParticleEditor(){
   const p=getSelectedParticle(),box=$('particleEditor');if(!p){box.innerHTML='';return;}
@@ -353,15 +353,15 @@ function renderParticleEditor(){
       rebuildTrajectories(!live||!state.showCircle||!liveEdited);return true;
     };
     if(live)input.addEventListener('input',()=>{if(state.showCircle&&apply())liveEdited=true;});
-    input.addEventListener('change',()=>{if(!liveEdited)apply();liveEdited=false;renderParticleList();});
+    input.addEventListener('change',()=>{if(!liveEdited)apply();liveEdited=false;renderParticleList();if(state.relation.enabled&&state.relation.adjust==='field')renderFieldList();});
   });
   $('deleteParticle').addEventListener('click',()=>{state.particles=state.particles.filter(x=>x.id!==p.id);state.selectedParticle=state.particles[0]?.id||null;if(state.relation.particleId===p.id)state.relation.enabled=false;renderParticleList();rebuildTrajectories(true);});
 }
 function addField(shape){
   const names={plane:'无限大匀强磁场',halfplane:'单边界磁场',strip:'双边界磁场',rect:'矩形磁场',circle:'圆形磁场',triangle:'三角形磁场',polygon:'多边形磁场'};
-  const f=makeField(shape,{id:`field-${Date.now()}`,name:names[shape]||'磁场区域',x:-.04,y:-.03,B:.05,direction:'out'});state.fields.push(f);state.selectedField=f.id;renderFieldList();rebuildTrajectories(true);
+  const f=makeField(shape,{id:`field-${Date.now()}`,name:names[shape]||'磁场区域',x:-.04,y:-.03,B:.05,direction:'out'});state.fields.push(f);state.selectedField=f.id;if(!state.relation.enabled)state.relation.fieldId=f.id;renderFieldList();rebuildTrajectories(true);
 }
-function addParticle(preset='proton',x=-.075,y=0){const p=createParticle(preset,{x,y,color:colorSet[state.particles.length%colorSet.length]});state.particles.push(p);state.selectedParticle=p.id;renderParticleList();rebuildTrajectories(true);}
+function addParticle(preset='proton',x=-.075,y=0){const p=createParticle(preset,{x,y,color:colorSet[state.particles.length%colorSet.length]});state.particles.push(p);state.selectedParticle=p.id;if(!state.relation.enabled)state.relation.particleId=p.id;renderParticleList();rebuildTrajectories(true);}
 function setParticlesFromPreset(items){state.particles=items.map((p,i)=>createParticle(p.preset||'proton',{...p,id:`p-${Date.now()}-${i}`,color:p.color||colorSet[i%colorSet.length]}));state.selectedParticle=state.particles[0]?.id||null;renderParticleList();}
 function loadMagnetPreset(name){
   state.relation.enabled=false;
@@ -417,7 +417,7 @@ function setupPlaneInteractions(){
     else if(planeDrag.kind==='resize'){const f=state.fields.find(x=>x.id===planeDrag.id);if(f){f.w=Math.max(.001,p.x-f.x);f.h=Math.max(.001,p.y-f.y);reapplyRelationAfterEdit();rebuildTrajectories(true);renderFieldEditor();}}
     else if(planeDrag.kind==='pan'){const dx=s.x-planeDrag.last.x,dy=s.y-planeDrag.last.y;planeView.cx-=dx/planeView.scale;planeView.cy+=dy/planeView.scale;planeDrag.last=s;drawPlane();}
   });
-  const end=()=>{const edited=planeDrag?.kind==='particle'||planeDrag?.kind==='velocity';planeDrag=null;c.style.cursor='crosshair';if(edited)renderParticleEditor();};c.addEventListener('pointerup',end);c.addEventListener('pointercancel',end);
+  const end=()=>{const edited=planeDrag?.kind==='particle'||planeDrag?.kind==='velocity';planeDrag=null;c.style.cursor='crosshair';if(edited)renderParticleEditor();if(state.relation.enabled){renderFieldList();renderParticleList();}};c.addEventListener('pointerup',end);c.addEventListener('pointercancel',end);
   c.addEventListener('wheel',e=>{e.preventDefault();const rect=c.getBoundingClientRect(),s={x:e.clientX-rect.left,y:e.clientY-rect.top},before=screenToWorld(s,planeView,rect.width,rect.height);planeView.scale=clamp(planeView.scale*Math.exp(-e.deltaY*.001),700,14000);const after=screenToWorld(s,planeView,rect.width,rect.height);planeView.cx+=before.x-after.x;planeView.cy+=before.y-after.y;drawPlane();},{passive:false});
 }
 function bindPlaneControls(){
