@@ -153,3 +153,45 @@ test('AI prompt explicitly retains conditions not directly representable by a si
  assert.match(prompt,/多个粒子速率不同/);
  assert.match(prompt,/指定出口条件/);
 });
+
+
+test('parses the first complete valid JSON object despite prose and braces inside quoted text',()=>{
+ const result=parseJson('识别结果如下：参数备注写着 {不是 JSON}。\n{"summary":"轨迹说明包含 } 和 { 字符","field":{"action":"update","shape":"rect"}}\n识别完成');
+ assert.equal(result.summary,'轨迹说明包含 } 和 { 字符');
+ assert.equal(result.field.shape,'rect');
+});
+
+test('normalizes common Chinese geometry, field direction and particle labels',()=>{
+ const p=sanitizeProposal({
+  field:{action:'修改',shape:'矩形',direction:'垂直纸面向里',B:.08},
+  particle:{action:'更新',preset:'质子',chargeSign:'正电',v:200000},
+  facts:[...Array.from({length:9},(_,i)=>'条件'+(i+1))]
+ });
+ assert.equal(p.field.action,'update');
+ assert.equal(p.field.shape,'rect');
+ assert.equal(p.field.direction,'in');
+ assert.equal(p.particle.preset,'proton');
+ assert.equal(p.particle.chargeSign,'positive');
+ assert.equal(p.facts.length,9);
+ assert.equal(p.warnings.length,1);
+});
+
+test('falls back to polygon when a new supported boundary is described by valid vertices but shape name is unfamiliar',()=>{
+ const p=sanitizeProposal({
+  field:{action:'update',shape:'hexagon',points:[{x:0,y:0},{x:1,y:0},{x:2,y:1},{x:1,y:2},{x:0,y:2},{x:-1,y:1}]},
+  particle:{action:'none'}
+ });
+ assert.equal(p.field.shape,'polygon');
+ assert.equal(p.field.points.length,6);
+ assert.ok(p.warnings.some(x=>x.includes('多边形磁场处理')));
+});
+
+test('maps an explicit quarter-arc exterior description to the dedicated geometry type',()=>{
+ const p=sanitizeProposal({
+  field:{action:'update',shape:'四分之一圆弧外侧区域',quadrant:'NE',r:.04},
+  particle:{action:'update',chargeSign:'正电'}
+ });
+ assert.equal(p.field.shape,'arcCorner');
+ assert.equal(p.particle.preset,'custom');
+ assert.equal(p.particle.chargeSign,'positive');
+});
