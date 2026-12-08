@@ -4,6 +4,7 @@ import {
   orbitStudySeries, circularMagneticFocus, circularMagneticDivergence, helixStateAt,
 } from './physics.js?v=1.6.0';
 import { bindV12 } from './v12.js?v=1.2.5';
+import { initAIAssistant } from './ai-assistant.js?v=1.7.0';
 
 const $ = (id) => document.getElementById(id);
 const TAU = Math.PI * 2;
@@ -603,6 +604,61 @@ function applyConfig(data){
   $('showCenters').checked=state.showCenters;$('showEntry').checked=state.showEntry;$('showForce').checked=state.showForce;$('showLabels').checked=state.showLabels;
   renderFieldList();renderParticleList();rebuildTrajectories();
 }
+function applyAssistantProposal(proposal){
+  if(!proposal||typeof proposal!=='object')throw new Error('AI 参数结果无效');
+  const config=JSON.parse(JSON.stringify(configSnapshot()));
+  const fieldPatch=proposal.field&&typeof proposal.field==='object'?proposal.field:null;
+  const particlePatch=proposal.particle&&typeof proposal.particle==='object'?proposal.particle:null;
+  const fieldKeys=['shape','B','direction','x','y','w','h','r','angle','width','points','name'];
+  const particleKeys=['preset','label','m','q','x','y','v','angle'];
+  const clean=(source,keys)=>{
+    const out={};
+    for(const key of keys){const value=source[key];if(value!==undefined&&value!==null)out[key]=value;}
+    return out;
+  };
+  let changed=false;
+  if(fieldPatch&&['update','add'].includes(fieldPatch.action)){
+    const patch=clean(fieldPatch,fieldKeys);
+    if(Object.keys(patch).length){
+      const index=config.fields.findIndex(f=>f.id===config.selectedField);
+      if(fieldPatch.action==='update'&&index>=0){
+        const old=config.fields[index],shape=patch.shape||old.shape,merged={...old,...patch,id:old.id};
+        if(shape!==old.shape&&!Object.prototype.hasOwnProperty.call(patch,'points'))merged.points=null;
+        config.fields[index]=makeField(shape,merged);config.selectedField=old.id;
+      }else{
+        const id='ai-field-'+Date.now(),shape=patch.shape||'rect';
+        config.fields.push(makeField(shape,{...patch,id,name:patch.name||'AI 设置磁场'}));config.selectedField=id;
+      }
+      changed=true;
+    }
+  }
+  if(particlePatch&&['update','add'].includes(particlePatch.action)){
+    const patch=clean(particlePatch,particleKeys);
+    if(Object.keys(patch).length){
+      const index=config.particles.findIndex(p=>p.id===config.selectedParticle);
+      if(particlePatch.action==='update'&&index>=0){
+        const old=config.particles[index],preset=patch.preset||old.preset,base=PARTICLE_PRESETS[preset]||null;
+        if(preset==='custom'&&patch.preset&&((patch.m===undefined&&old.preset!=='custom')||(patch.q===undefined&&old.preset!=='custom')))throw new Error('自定义粒子需要明确质量和电荷量。');
+        const merged={...old,...patch,id:old.id,preset};
+        if(patch.preset&&base&&patch.m===undefined)merged.m=base.m;
+        if(patch.preset&&base&&patch.q===undefined)merged.q=base.q;
+        config.particles[index]=createParticle(preset,merged);config.selectedParticle=old.id;
+      }else{
+        const id='ai-particle-'+Date.now(),preset=patch.preset||'proton',base=PARTICLE_PRESETS[preset]||null;
+        if(preset==='custom'&&(patch.m===undefined||patch.q===undefined))throw new Error('自定义粒子需要明确质量和电荷量。');
+        config.particles.push(createParticle(preset,{...patch,...(base||{}),...patch,id,label:patch.label||(base&&base.label)||'自定义粒子'}));config.selectedParticle=id;
+      }
+      changed=true;
+    }
+  }
+  if(!changed)throw new Error('没有识别到可以应用的磁场或粒子参数');
+  config.showCircle=true;
+  state.playing=false;planeLast=0;
+  applyConfig(config);
+  state.showCircle=true;state.simTime=0;$('playBtn').textContent='▶';
+  $('circleToggle').classList.add('active');$('circleToggle').setAttribute('aria-pressed','true');
+  updateMetrics();drawPlane();
+}
 function downloadText(name,text,type='application/json'){const blob=new Blob([text],{type});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function bindPersistence(){
   $('saveExperiment').addEventListener('click',()=>{localStorage.setItem('charged-particle-lab-config',JSON.stringify(configSnapshot()));$('saveExperiment').textContent='已保存 ✓';setTimeout(()=>$('saveExperiment').textContent='保存实验',1200);});
@@ -706,6 +762,7 @@ function init(){
   runInitStep('复杂磁场分析',()=>{refreshV12=bindV12({getState:()=>state,getSelectedParticle,getSelectedField,loadMagnetPreset});});
   runInitStep('默认实验',()=>{loadMagnetPreset('rectangle');syncHelix();launchBeam();});
   runInitStep('恢复本地实验',()=>{try{const saved=localStorage.getItem('charged-particle-lab-config');if(saved)applyConfig(JSON.parse(saved));}catch(error){console.warn('本地实验配置未能恢复',error);}});
+  runInitStep('AI 智能实验助手',()=>initAIAssistant({getCurrentConfig:configSnapshot,onApply:applyAssistantProposal}));
   if(new URLSearchParams(location.search).get('circle')==='1'){state.showCircle=true;$('circleToggle').classList.add('active');$('circleToggle').setAttribute('aria-pressed','true');drawPlane();}
   runInitStep('画布自适应',observeCanvasResize);
   activateMagnetMode(state.magnetMode);
