@@ -113,3 +113,27 @@ test('AI prompt distinguishes geometric ratio constraints from absolute values a
  assert.match(prompt,/sideAB 确实对应图中的 AB 边/);
  assert.match(prompt,/不能擅自修改/);
 });
+
+
+test('recognizes a quarter-circle arc as an exterior corner boundary, not a sector',()=>{
+ const p=sanitizeProposal({
+  summary:'磁场位于两条垂直直线和四分之一圆弧 bc 围成的拐角区域外侧',
+  field:{action:'update',shape:'arcCorner',quadrant:'NE',x:0,y:0,r:null,B:null,direction:'in',arc:{cx:0,cy:0,startAngle:0,endAngle:90,closure:'sector'}},
+  particle:{action:'update',preset:'custom',label:'带正电粒子',chargeSign:'positive',x:null,y:null,v:null,m:null,q:null,angle:90,anchor:{kind:'arcCornerO',offsetRadius:2}},
+  questions:[],warnings:[],assumptions:[],confidence:.91
+ });
+ assert.equal(p.field.shape,'arcCorner');
+ assert.equal(p.field.arc,null,'arc-corner geometry must not be converted into a filled sector');
+ assert.equal(p.field.quadrant,'NE');
+ assert.equal(p.particle.anchor.kind,'arcCornerO');
+ assert.equal(p.particle.anchor.offsetRadius,2);
+});
+
+test('AI prompt separates a circular arc boundary from a sector and preserves PO=2R geometry',()=>{
+ const prompt=buildPrompt('bc 是半径 R 的四分之一圆弧，ab、cd 延长线通过圆弧圆心，Ob=R，粒子从 O 点竖直向上射入。',{});
+ assert.match(prompt,/不能用 sector\/polygon 扇形近似/);
+ assert.match(prompt,/圆弧圆心是两条边界延长线交点 P，不是粒子入射点 O/);
+ assert.match(prompt,/PO=2R/);
+ assert.match(prompt,/arcCornerO/);
+ assert.match(prompt,/只有图中明确画出坐标轴或明确说明 O 为坐标原点时/);
+});
