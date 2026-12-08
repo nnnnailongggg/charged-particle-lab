@@ -104,3 +104,16 @@ test('ratio-constraint heading and polygon-side guidance survive the classroom t
   assert.match(css,/\.minimal-lab \.relation-heading\{display:flex!important/);
   assert.match(css,/\.minimal-lab \.relation-help/);
 });
+
+test('quarter-circle exterior corner is a first-class editable field geometry',()=>{
+  assert.match(app,/shape==='arcCorner'/);
+  assert.match(app,/function syncGeometryAnchors\(\)/);
+  assert.match(app,/PO = 2R/);
+  assert.match(app,/kind==='arcCornerO'/);
+  assert.match(app,/kind:'ray'/);
+  assert.match(app,/kind:'arc'/);
+  assert.match(html,/value="arcCorner"/);
+  assert.match(css,/geometry-model-note/);
+  assert.match(api,/arcCorner/);
+  assert.match(api,/Ob=R/);
+});
