@@ -59,6 +59,7 @@ export function makeField(shape = 'rect', values = {}) {
     width: values.width ?? 0.06,
     points: values.points ?? null,
     arc: values.arc && typeof values.arc === 'object' ? { ...values.arc } : null,
+    quadrant: ['NE','NW','SW','SE'].includes(values.quadrant) ? values.quadrant : 'NE',
     enabled: values.enabled ?? true,
   };
   if (shape === 'triangle' && !base.points) {
@@ -110,6 +111,12 @@ export function containsPoint(field, p) {
       return d >= -1e-12 && d <= Number(field.width)+1e-12;
     }
     case 'circle': return (p.x-field.x)**2+(p.y-field.y)**2 <= field.r**2 + 1e-18;
+    case 'arcCorner': {
+      const sx=field.quadrant==='NW'||field.quadrant==='SW'?-1:1;
+      const sy=field.quadrant==='SW'||field.quadrant==='SE'?-1:1;
+      const dx=p.x-field.x,dy=p.y-field.y;
+      return sx*dx>=-1e-12 && sy*dy>=-1e-12 && dx*dx+dy*dy>=field.r*field.r-1e-12;
+    }
     case 'rect': return p.x >= field.x-1e-12 && p.x <= field.x+field.w+1e-12 && p.y >= field.y-1e-12 && p.y <= field.y+field.h+1e-12;
     case 'triangle':
     case 'polygon': return polygonContains(p, field.points || []);
@@ -129,6 +136,12 @@ function getBoundaries(fields) {
     if (!f.enabled || f.shape === 'plane') continue;
     if (f.shape === 'circle') {
       out.push({kind:'circle',c:{x:f.x,y:f.y},r:f.r,field:f});
+    } else if (f.shape === 'arcCorner') {
+      const sx=f.quadrant==='NW'||f.quadrant==='SW'?-1:1;
+      const sy=f.quadrant==='SW'||f.quadrant==='SE'?-1:1;
+      out.push({kind:'ray',p:{x:f.x+sx*f.r,y:f.y},d:{x:sx,y:0},field:f});
+      out.push({kind:'ray',p:{x:f.x,y:f.y+sy*f.r},d:{x:0,y:sy},field:f});
+      out.push({kind:'arc',c:{x:f.x,y:f.y},r:f.r,sx,sy,field:f});
     } else if (f.shape === 'halfplane' || f.shape === 'strip') {
       const {tangent,normal,origin}=lineFrame(f);
       out.push({kind:'line',p:origin,d:tangent,field:f});
@@ -213,6 +226,16 @@ function timeForArcPoint(seg, point) {
   return delta/Math.abs(omega);
 }
 
+function pointOnBoundaryFeature(point,boundary){
+  if(boundary.kind==='ray'){
+    const along=(point.x-boundary.p.x)*boundary.d.x+(point.y-boundary.p.y)*boundary.d.y;
+    return along>=-1e-10;
+  }
+  if(boundary.kind==='arc'){
+    return boundary.sx*(point.x-boundary.c.x)>=-1e-10 && boundary.sy*(point.y-boundary.c.y)>=-1e-10;
+  }
+  return true;
+}
 function boundaryCandidates(seg, boundary) {
   const {x,y,vx,vy,omega}=seg;
   if (Math.abs(omega)<1e-18) {
@@ -220,19 +243,21 @@ function boundaryCandidates(seg, boundary) {
       const hit=raySegmentIntersection({x,y},{x:vx,y:vy},boundary.p,boundary.q);
       return hit?[hit]:[];
     }
-    if (boundary.kind==='line') {
+    if (boundary.kind==='line'||boundary.kind==='ray') {
       const hit=rayLineIntersection({x,y},{x:vx,y:vy},boundary.p,boundary.d);
-      return hit?[hit]:[];
+      return hit&&pointOnBoundaryFeature(hit.point,boundary)?[hit]:[];
     }
-    return rayCircleIntersections({x,y},{x:vx,y:vy},boundary.c,boundary.r);
+    return rayCircleIntersections({x,y},{x:vx,y:vy},boundary.c,boundary.r)
+      .filter(hit=>pointOnBoundaryFeature(hit.point,boundary));
   }
   const cx=x+vy/omega, cy=y-vx/omega, r=Math.hypot(vx,vy)/Math.abs(omega);
   const c={x:cx,y:cy};
   let points=[];
   if (boundary.kind==='segment') points=lineCircleIntersections(c,r,boundary.p,{x:boundary.q.x-boundary.p.x,y:boundary.q.y-boundary.p.y},true);
-  else if (boundary.kind==='line') points=lineCircleIntersections(c,r,boundary.p,boundary.d,false);
+  else if (boundary.kind==='line'||boundary.kind==='ray') points=lineCircleIntersections(c,r,boundary.p,boundary.d,false);
   else points=circleCircleIntersections(c,r,boundary.c,boundary.r);
-  return points.map(point=>({t:timeForArcPoint(seg,point),point})).filter(hit=>hit.t>1e-10);
+  return points.filter(point=>pointOnBoundaryFeature(point,boundary))
+    .map(point=>({t:timeForArcPoint(seg,point),point})).filter(hit=>hit.t>1e-10);
 }
 
 /** Return the first true field-change event along an exact straight/circular segment. */
