@@ -55,3 +55,31 @@ test('extracts text and finish reason from a DeepSeek completion',()=>{
  assert.equal(result.text,'{"summary":"ok"}');
  assert.equal(result.finishReason,'stop');
 });
+
+test('keeps symbolic physics quantities optional and accepts editable quarter-circle boundaries',()=>{
+ const p=sanitizeProposal({
+  summary:'正电粒子从 O 点进入含四分之一圆弧边界的磁场',
+  field:{action:'update',shape:'polygon',B:null,direction:'in',r:null,arc:{cx:0,cy:0,startAngle:90,endAngle:180,clockwise:false,closure:'sector'}},
+  particle:{action:'update',preset:'custom',label:'带正电粒子（演示参数）',chargeSign:'positive',m:null,q:null,v:null,x:0,y:0,angle:90},
+  assumptions:['B、R、m、q 和 v 未给出具体数值，应用时沿用当前值或使用演示初值。'],
+  questions:[],warnings:[],confidence:.85
+ });
+ assert.equal(p.field.shape,'polygon');
+ assert.equal(p.field.r,null);
+ assert.equal(p.field.arc.cx,0);
+ assert.equal(p.field.arc.startAngle,90);
+ assert.equal(p.particle.preset,'custom');
+ assert.equal(p.particle.chargeSign,'positive');
+ assert.equal(p.particle.m,null);
+ assert.equal(p.particle.q,null);
+ assert.equal(p.particle.v,null);
+ assert.equal(p.questions.length,0);
+ assert.equal(p.assumptions.length,1);
+});
+
+test('prompt does not require numeric values for symbolic variables and avoids guessing particle species',()=>{
+ const prompt=buildPrompt('带正电粒子从 O 点进入，边界含半径为 R 的四分之一圆弧，B、m、q 未给具体数值',{});
+ assert.match(prompt,/不是识别失败，也不是必须追问的缺项/);
+ assert.match(prompt,/不能擅自认定为质子或电子/);
+ assert.match(prompt,/shape:"polygon"/);
+});
