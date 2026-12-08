@@ -198,3 +198,14 @@ test('neutral particle or zero field gives a straight 3D path',()=>{
   close(s.y,0);
   close(s.z,4*Math.cos(Math.PI/6)*2);
 });
+
+test('quarter-circle arc field builds an editable sector polygon for particle simulation',()=>{
+  const sector=makeField('polygon',{B:.2,direction:'in',r:.04,arc:{cx:0,cy:0,startAngle:0,endAngle:90,clockwise:false,closure:'sector'}});
+  assert.equal(sector.arc.startAngle,0);
+  assert.ok(sector.points.length>=14);
+  close(sector.points[0].x,0);close(sector.points[0].y,0);
+  close(sector.points[1].x,.04);close(sector.points[1].y,0);
+  close(sector.points.at(-1).x,0);close(sector.points.at(-1).y,.04);
+  close(fieldAt({x:.02,y:.02},[sector]),-.2);
+  close(fieldAt({x:-.02,y:.02},[sector]),0);
+});
