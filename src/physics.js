@@ -21,6 +21,31 @@ const cross = (a, b) => a.x * b.y - a.y * b.x;
 const norm = (a) => Math.hypot(a.x, a.y);
 const unit = (a) => { const n = norm(a) || 1; return { x: a.x / n, y: a.y / n }; };
 
+export function makeArcSectorPoints(arc = {}, radiusFallback = 0.045) {
+  const cx = Number.isFinite(Number(arc.cx)) ? Number(arc.cx) : 0;
+  const cy = Number.isFinite(Number(arc.cy)) ? Number(arc.cy) : 0;
+  const radius = Number.isFinite(Number(arc.radius)) && Number(arc.radius) > 0
+    ? Number(arc.radius)
+    : (Number.isFinite(Number(radiusFallback)) && Number(radiusFallback) > 0 ? Number(radiusFallback) : 0.045);
+  const start = Number.isFinite(Number(arc.startAngle)) ? Number(arc.startAngle) : 90;
+  const end = Number.isFinite(Number(arc.endAngle)) ? Number(arc.endAngle) : 180;
+  const clockwise = arc.clockwise === true;
+  let delta = end - start;
+  if (clockwise) {
+    while (delta >= 0) delta -= 360;
+  } else {
+    while (delta <= 0) delta += 360;
+  }
+  if (Math.abs(delta) > 360) delta = Math.sign(delta) * 360;
+  const segments = Math.max(12, Math.min(90, Math.ceil(Math.abs(delta) / 4)));
+  const points = arc.closure === 'segment' ? [] : [{ x: cx, y: cy }];
+  for (let i = 0; i <= segments; i++) {
+    const angle = (start + delta * i / segments) * Math.PI / 180;
+    points.push({ x: cx + radius * Math.cos(angle), y: cy + radius * Math.sin(angle) });
+  }
+  return points;
+}
+
 export function makeField(shape = 'rect', values = {}) {
   const base = {
     id: values.id ?? `f-${Math.random().toString(36).slice(2, 8)}`,
@@ -33,10 +58,14 @@ export function makeField(shape = 'rect', values = {}) {
     angle: values.angle ?? 0,
     width: values.width ?? 0.06,
     points: values.points ?? null,
+    arc: values.arc && typeof values.arc === 'object' ? { ...values.arc } : null,
     enabled: values.enabled ?? true,
   };
   if (shape === 'triangle' && !base.points) {
     base.points = [{x:base.x,y:base.y},{x:base.x+base.w,y:base.y},{x:base.x+base.w/2,y:base.y+base.h}];
+  }
+  if (shape === 'polygon' && base.arc && !base.points) {
+    base.points = makeArcSectorPoints({ ...base.arc, radius: base.arc.radius ?? base.r });
   }
   if (shape === 'polygon' && !base.points) {
     base.points = Array.from({length:5},(_,i)=>({x:base.x+base.w/2+Math.cos(-Math.PI/2+i*TAU/5)*base.w/2,y:base.y+base.h/2+Math.sin(-Math.PI/2+i*TAU/5)*base.h/2}));
