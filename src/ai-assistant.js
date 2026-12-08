@@ -25,10 +25,10 @@ async function compressImage(file){
         blob=await encode('image/png');
         if(blob&&blob.size<=maxBytes)break;
       }
-      const quality=[.92,.88,.84,.80,.76,.72][Math.min(attempt-(file.type==='image/png'?1:0),5)];
+      const quality=[.92,.88,.84,.80,.76,.72][Math.max(0,Math.min(attempt-(file.type==='image/png'?1:0),5))];
       blob=await encode('image/jpeg',quality);
       if(blob&&blob.size<=maxBytes)break;
-      width=Math.max(1400,Math.round(width*.9));height=Math.max(1400,Math.round(height*.9));
+      const shrink=Math.max(.9,1400/Math.max(width,height));width=Math.max(1,Math.round(width*shrink));height=Math.max(1,Math.round(height*shrink));
     }
     if(!blob||blob.size>maxBytes)throw new Error('图片仍然过大，请裁剪后重新上传。');
     return await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('图片读取失败。'));reader.readAsDataURL(blob);});
