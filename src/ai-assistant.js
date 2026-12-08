@@ -24,6 +24,34 @@ async function compressImage(file){
   }finally{URL.revokeObjectURL(url);}
 }
 function blobToBase64(blob){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]||'');reader.onerror=()=>reject(new Error('录音读取失败。'));reader.readAsDataURL(blob);});}
+async function convertRecordingToWav(blob){
+  const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+  if(!AudioContextClass)throw new Error('当前浏览器不支持音频转换，请更新浏览器。');
+  const context=new AudioContextClass();
+  try{
+    const decoded=await context.decodeAudioData(await blob.arrayBuffer());
+    const sourceRate=decoded.sampleRate,targetRate=16000,ratio=sourceRate/targetRate;
+    const length=Math.ceil(decoded.length/ratio),mono=new Float32Array(length);
+    const channels=Array.from({length:decoded.numberOfChannels},(_,i)=>decoded.getChannelData(i));
+    for(let i=0;i<length;i++){
+      const position=i*ratio,index=Math.floor(position),fraction=position-index;
+      let sum=0;
+      for(const channel of channels){
+        const a=channel[Math.min(index,channel.length-1)]||0;
+        const b=channel[Math.min(index+1,channel.length-1)]||0;
+        sum+=a+(b-a)*fraction;
+      }
+      mono[i]=sum/channels.length;
+    }
+    const bytes=44+mono.length*2,buffer=new ArrayBuffer(bytes),view=new DataView(buffer);
+    const write=(offset,value)=>{for(let i=0;i<value.length;i++)view.setUint8(offset+i,value.charCodeAt(i));};
+    write(0,'RIFF');view.setUint32(4,bytes-8,true);write(8,'WAVE');write(12,'fmt ');view.setUint32(16,16,true);
+    view.setUint16(20,1,true);view.setUint16(22,1,true);view.setUint32(24,targetRate,true);
+    view.setUint32(28,targetRate*2,true);view.setUint16(32,2,true);view.setUint16(34,16,true);write(36,'data');view.setUint32(40,mono.length*2,true);
+    for(let i=0;i<mono.length;i++){const sample=Math.max(-1,Math.min(1,mono[i]));view.setInt16(44+i*2,sample<0?sample*0x8000:sample*0x7fff,true);}
+    return new Blob([buffer],{type:'audio/wav'});
+  }finally{try{await context.close();}catch{}}
+}
 async function apiRequest(payload){
   let response;
   try{response=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});}
@@ -107,9 +135,9 @@ export function initAIAssistant({getCurrentConfig,onApply}={}){
     try{
       const response=await fetch(API_URL,{method:'GET',headers:{Accept:'application/json'}});
       const data=await response.json();
-      if(data.enabled)setStatus('AI 服务已连接，可以开始识题或语音设置。','success');
-      else setStatus('AI 服务接口已部署，但尚未启用计费。当前可以查看界面，启用后即可识别。');
-    }catch{setStatus('AI 服务暂时无法连接；界面已就绪，待后端部署完成后即可使用。');}
+      if(data.enabled)setStatus('DeepSeek AI 已连接，可以开始识题或语音设置。','success');
+      else setStatus('DeepSeek API 尚未配置或尚未启用。配置完成后即可识别。');
+    }catch{setStatus('DeepSeek API 暂时无法连接，请稍后重试。');}
   });
   $('aiAssistantClose').addEventListener('click',closeDialog);
   dialog.addEventListener('click',e=>{if(e.target===dialog)closeDialog();});
@@ -126,9 +154,11 @@ export function initAIAssistant({getCurrentConfig,onApply}={}){
   });
   $('aiRemoveImage').addEventListener('click',()=>{imageData='';$('aiImagePreview').removeAttribute('src');$('aiImagePreviewWrap').hidden=true;$('aiUploadZone').hidden=false;});
   async function transcribe(blob){
-    if(blob.size>2.8*1024*1024)throw new Error('录音文件过大，请缩短到 30 秒以内。');
-    const audioBase64=await blobToBase64(blob);
-    const data=await apiRequest({action:'transcribe',audioBase64,mediaType:(blob.type||'audio/webm').split(';')[0]});
+    setStatus('正在转换录音格式……');
+    const wav=await convertRecordingToWav(blob);
+    if(wav.size>7.5*1024*1024)throw new Error('录音文件过大，请缩短录音。');
+    const audioBase64=await blobToBase64(wav);
+    const data=await apiRequest({action:'transcribe',audioBase64,mediaType:'audio/wav'});
     if(!data.text)throw new Error('没有识别出语音内容，请重新录制。');
     $('aiTextInput').value=data.text;
     setStatus('语音已转成文字。你可以修改转写内容，再点击“识别并生成参数”。','success');
