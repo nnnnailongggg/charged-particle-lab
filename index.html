@@ -61,6 +61,7 @@ body.minimal-lab{background:#f5f5f3;color:#202c35;font:15px system-ui,-apple-sys
 @media(max-width:1150px){.minimal-lab .lab-grid{grid-template-columns:300px minmax(0,1fr);gap:16px}.minimal-lab .lab-grid.controls-collapsed{grid-template-columns:minmax(0,1fr)}.minimal-lab .app-shell{padding:0 20px 20px}}
 @media(max-width:760px){.minimal-lab .app-shell{padding:0 12px 16px}.minimal-lab .topbar{height:62px;margin-bottom:10px}.minimal-lab .brand strong{font-size:17px}.minimal-lab .brand-mark{width:32px;height:32px}.minimal-lab .top-actions{gap:2px}.minimal-lab .icon-btn{width:34px;height:36px;font-size:19px}.minimal-lab .lab-grid{grid-template-columns:minmax(0,1fr);gap:14px}.minimal-lab #magnet-plane .visual-panel{grid-row:1}.minimal-lab #magnet-plane .control-panel{grid-row:2;max-height:none;padding:16px}.minimal-lab #planeCanvasWrap{margin:0 10px;height:clamp(300px,48dvh,490px);min-height:300px}.minimal-lab .visual-toolbar{padding:12px 14px;gap:6px}.minimal-lab .canvas-title b{font-size:16px}.minimal-lab .toolbar-tools{gap:2px;flex-wrap:wrap}.minimal-lab .tool-btn,.minimal-lab .view-options>summary{font-size:13px;padding:8px}.minimal-lab .transport-bar{padding:12px;gap:8px;flex-wrap:wrap}.minimal-lab .transport-buttons{gap:4px}.minimal-lab .transport-btn{width:36px;height:40px}.minimal-lab .transport-btn.primary{width:45px}.minimal-lab .timeline{flex:1 1 110px;order:3}.minimal-lab .speed-control{margin-left:auto}.minimal-lab .bottom-right{gap:8px;bottom:8px;right:8px}.minimal-lab .field-legend{font-size:12px}}
 .minimal-lab .dynamic-entry{display:inline-flex;align-items:center;padding:9px 13px;border-radius:10px;background:#e4eee7;color:#276b59;font-size:15px;font-weight:600;white-space:nowrap}@media(max-width:760px){.minimal-lab .dynamic-entry{font-size:13px;padding:8px}.minimal-lab .brand strong{font-size:15px}.minimal-lab #helpBtn{display:none}}
+.lab-switch{display:flex;gap:5px;padding:4px;background:#e9ede8;border-radius:12px;width:max-content;max-width:100%;margin:0 0 18px}.lab-switch a{display:block;color:#53675c;text-decoration:none;border-radius:9px;padding:11px 22px;font:600 16px system-ui,-apple-system,"Microsoft YaHei",sans-serif;white-space:nowrap}.lab-switch a[aria-current=page]{background:white;color:#24644f;box-shadow:0 1px 5px #23382a12}.lab-switch a:focus-visible{outline:2px solid #297c6a;outline-offset:2px}@media(max-width:760px){.lab-switch{width:100%;margin-bottom:12px}.lab-switch a{flex:1;text-align:center;padding:10px 12px;font-size:15px}}
 </style>
 </head>
 <body class="minimal-lab">
@@ -71,13 +72,14 @@ body.minimal-lab{background:#f5f5f3;color:#202c35;font:15px system-ui,-apple-sys
         <span><strong>带电粒子运动实验室</strong><small>CHARGED PARTICLE · PHYSICS LAB</small></span>
       </a>
       <div class="top-meta"><span class="live-dot"></span><span>交互仿真 · SI 制单位</span><span class="top-divider"></span><span>人教版 选择性必修第二册</span></div>
-      <div class="top-actions"><a href="./dynamic.html" class="dynamic-entry">动态圆</a>
+      <div class="top-actions">
         <button class="icon-btn" id="collapseControlsGlobal" title="折叠 / 展开参数面板" aria-label="折叠参数面板">☷</button><button class="icon-btn" id="fullscreenBtn" title="全屏演示" aria-label="全屏演示">⛶</button>
         <button class="icon-btn" id="helpBtn" title="使用说明" aria-label="使用说明">?</button>
       </div>
     </header>
 
     <main id="top">
+<nav class="lab-switch" aria-label="实验切换"><a href="./index.html" aria-current="page">自由模拟</a><a href="./dynamic.html">动态圆</a></nav>
       <section class="intro-row">
         <div>
           <div class="eyebrow">INTERACTIVE PHYSICS · CHAPTER 01</div>
