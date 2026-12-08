@@ -65,7 +65,7 @@ async function parseRequest(body){
  if(image)content.push({type:'image_url',image_url:{url:image}});
  const response=await deepseekFetch('https://api.deepseek.com/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:process.env.DEEPSEEK_MODEL||'deepseek-flash',temperature:0,max_tokens:2200,response_format:{type:'json_object'},messages:[{role:'system',content:'你是严谨的高中物理实验参数提取引擎。只返回符合用户指定结构的 JSON，不编造缺失条件。'},{role:'user',content}]})});
  const raw=await response.text();
- if(!response.ok){if(response.status===401)throw new Error('AI 服务认证失败，请检查 Vercel OIDC 配置。');if(response.status===402)throw new Error('DeepSeek API 余额不足，请前往 DeepSeek 开放平台充值。');if(response.status===429)throw new Error('AI 服务请求较多，请稍后重试。');throw new Error('题目识别服务暂时不可用（'+response.status+'）');}
+ if(!response.ok){if(response.status===401)throw new Error('DeepSeek API Key 无效或未授权，请检查 Vercel 中的 DEEPSEEK_API_KEY。');if(response.status===402)throw new Error('DeepSeek API 余额不足，请前往 DeepSeek 开放平台充值。');if(response.status===429)throw new Error('AI 服务请求较多，请稍后重试。');throw new Error('题目识别服务暂时不可用（'+response.status+'）');}
  let payload;try{payload=JSON.parse(raw);}catch{throw new Error('AI 服务返回格式异常');}
  const message=payload.choices&&payload.choices[0]&&payload.choices[0].message&&payload.choices[0].message.content;
  const textOut=Array.isArray(message)?message.map(x=>x.text||'').join('\n'):message;
