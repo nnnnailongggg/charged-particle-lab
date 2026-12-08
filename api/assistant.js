@@ -49,16 +49,16 @@ export function buildPrompt(text,current){
  '用户补充或口述内容：'+(text||'无，请从图片识别。')
  ].join('\n');
 }
-async function gatewayFetch(url,options){const token=process.env.AI_GATEWAY_API_KEY||process.env.VERCEL_OIDC_TOKEN;if(!token)throw new Error('AI Gateway 未配置可用的服务凭证');const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),26000);try{return await fetch(url,{...options,signal:controller.signal});}finally{clearTimeout(timer);}}
-async function parseRequest(body){
+async function gatewayFetch(url,options,req){const token=process.env.AI_GATEWAY_API_KEY||req?.headers?.['x-vercel-oidc-token']||process.env.VERCEL_OIDC_TOKEN;if(!token)throw new Error('AI Gateway 未配置可用的服务凭证');const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),26000);try{return await fetch(url,{...options,signal:controller.signal});}finally{clearTimeout(timer);}}
+async function parseRequest(body,req){
  const image=typeof body.imageData==='string'?body.imageData:'',text=typeof body.text==='string'?body.text.slice(0,5000):'';
  if(!image&&!text)throw new Error('请上传题目照片或输入实验条件');
  if(image&&!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image))throw new Error('图片格式无效');
  if(image&&image.length>3.4*1024*1024)throw new Error('图片过大，请压缩后重新上传');
  const prompt=buildPrompt(text,body.current||{}),content=[{type:'text',text:prompt}];
  if(image)content.push({type:'image_url',image_url:{url:image}});
- const token=process.env.AI_GATEWAY_API_KEY||process.env.VERCEL_OIDC_TOKEN;
- const response=await gatewayFetch('https://ai-gateway.vercel.sh/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({model:process.env.AI_ASSISTANT_MODEL||'anthropic/claude-sonnet-5',temperature:0,max_tokens:2200,messages:[{role:'system',content:'你是严谨的高中物理实验参数抽取引擎。只返回符合用户指定结构的 JSON，不编造缺失条件。'},{role:'user',content}]})});
+ const token=process.env.AI_GATEWAY_API_KEY||req?.headers?.['x-vercel-oidc-token']||process.env.VERCEL_OIDC_TOKEN;
+ const response=await gatewayFetch('https://ai-gateway.vercel.sh/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({model:process.env.AI_ASSISTANT_MODEL||'anthropic/claude-sonnet-5',temperature:0,max_tokens:2200,messages:[{role:'system',content:'你是严谨的高中物理实验参数抽取引擎。只返回符合用户指定结构的 JSON，不编造缺失条件。'},{role:'user',content}]})},req);
  const raw=await response.text();
  if(!response.ok){if(response.status===401)throw new Error('AI 服务认证失败，请检查 Vercel OIDC 配置。');if(response.status===402)throw new Error('AI 服务额度不足，请先检查 AI Gateway 余额或预算。');if(response.status===429)throw new Error('AI 服务请求较多，请稍后重试。');throw new Error('题目识别服务暂时不可用（'+response.status+'）');}
  let payload;try{payload=JSON.parse(raw);}catch{throw new Error('AI 服务返回格式异常');}
@@ -96,13 +96,13 @@ async function parseRequest(body){
  if(p.action!=='none'&&p.preset==='custom'&&(!currentParticle||currentParticle.preset!=='custom')&&(p.m===null||p.q===null))addQuestion('自定义粒子需要明确质量和电荷量。');
  return proposal;
 }
-async function transcribeRequest(body){
+async function transcribeRequest(body,req){
  const audio=typeof body.audioBase64==='string'?body.audioBase64:'',mediaType=typeof body.mediaType==='string'?body.mediaType:'';
  const allowed=new Set(['audio/webm','audio/mp4','audio/mpeg','audio/wav','audio/ogg','audio/flac','audio/x-wav']);
  if(!audio||audio.length>3.8*1024*1024)throw new Error('录音为空或文件过大');
  if(!allowed.has(mediaType))throw new Error('不支持该录音格式，请使用 Safari 或 Chrome 重新录制');
  const token=process.env.AI_GATEWAY_API_KEY||process.env.VERCEL_OIDC_TOKEN;
- const response=await gatewayFetch('https://ai-gateway.vercel.sh/v4/ai/transcription-model',{method:'POST',headers:{Authorization:'Bearer '+token,'ai-gateway-protocol-version':'0.0.1','ai-transcription-model-specification-version':'4','ai-model-id':process.env.AI_TRANSCRIPTION_MODEL||'openai/gpt-transcribe','Content-Type':'application/json'},body:JSON.stringify({audio,mediaType})});
+ const response=await gatewayFetch('https://ai-gateway.vercel.sh/v4/ai/transcription-model',{method:'POST',headers:{Authorization:'Bearer '+token,'ai-gateway-protocol-version':'0.0.1','ai-transcription-model-specification-version':'4','ai-model-id':process.env.AI_TRANSCRIPTION_MODEL||'openai/gpt-transcribe','Content-Type':'application/json'},body:JSON.stringify({audio,mediaType})},req);
  const raw=await response.text();
  if(!response.ok){if(response.status===401)throw new Error('AI 服务认证失败，请检查 Vercel OIDC 配置。');if(response.status===402)throw new Error('AI 服务额度不足，请先检查 AI Gateway 余额或预算。');if(response.status===429)throw new Error('语音识别请求较多，请稍后重试。');throw new Error('语音转写暂时不可用（'+response.status+'）');}
  let result;try{result=JSON.parse(raw);}catch{throw new Error('语音服务返回格式异常');}
@@ -120,8 +120,8 @@ export default async function handler(req,res){
  let body;try{body=readBody(req);}catch{json(res,400,{message:'请求内容不是有效 JSON'});return;}
  if(JSON.stringify(body).length>4.2*1024*1024){json(res,413,{message:'上传内容过大，请缩小照片或缩短录音。'});return;}
  try{
-  if(body.action==='parse'){const proposal=await parseRequest(body);json(res,200,{ok:true,proposal});return;}
-  if(body.action==='transcribe'){const result=await transcribeRequest(body);json(res,200,{ok:true,...result});return;}
+  if(body.action==='parse'){const proposal=await parseRequest(body,req);json(res,200,{ok:true,proposal});return;}
+  if(body.action==='transcribe'){const result=await transcribeRequest(body,req);json(res,200,{ok:true,...result});return;}
   json(res,400,{message:'未知的 AI 助手操作'});return;
  }catch(error){
   const message=error&&error.name==='AbortError'?'AI 处理超时，请稍后重试。':String(error&&error.message||'AI 服务发生未知错误').slice(0,220);
