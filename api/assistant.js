@@ -99,10 +99,6 @@ export default async function handler(req,res){
   json(res,502,{message});return;
  }
 }
- const start=source.indexOf('{'),end=source.lastIndexOf('}');
- if(start<0||end<=start)throw new Error('AI 返回内容不是有效 JSON');
- return JSON.parse(source.slice(start,end+1));
-}
 function currentContext(current){const fields=Array.isArray(current.fields)?current.fields:[],particles=Array.isArray(current.particles)?current.particles:[],field=fields.find(x=>x.id===current.selectedField)||fields[0]||null,particle=particles.find(x=>x.id===current.selectedParticle)||particles[0]||null;const pick=(obj,keys)=>obj?Object.fromEntries(keys.filter(k=>obj[k]!==undefined).map(k=>[k,obj[k]])):null;return {selectedField:pick(field,['id','shape','B','direction','x','y','w','h','r','angle','width','points','enabled','name']),selectedParticle:pick(particle,['id','preset','label','m','q','x','y','v','angle']),fieldCount:fields.length,particleCount:particles.length};}
 export function buildPrompt(text,current){
  return [
