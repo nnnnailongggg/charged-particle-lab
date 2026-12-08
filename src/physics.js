@@ -27,8 +27,8 @@ export function makeArcSectorPoints(arc = {}, radiusFallback = 0.045) {
   const radius = Number.isFinite(Number(arc.radius)) && Number(arc.radius) > 0
     ? Number(arc.radius)
     : (Number.isFinite(Number(radiusFallback)) && Number(radiusFallback) > 0 ? Number(radiusFallback) : 0.045);
-  const start = Number.isFinite(Number(arc.startAngle)) ? Number(arc.startAngle) : 90;
-  const end = Number.isFinite(Number(arc.endAngle)) ? Number(arc.endAngle) : 180;
+  const start = arc.startAngle !== null && arc.startAngle !== undefined && Number.isFinite(Number(arc.startAngle)) ? Number(arc.startAngle) : 90;
+  const end = arc.endAngle !== null && arc.endAngle !== undefined && Number.isFinite(Number(arc.endAngle)) ? Number(arc.endAngle) : 180;
   const clockwise = arc.clockwise === true;
   let delta = end - start;
   if (clockwise) {
