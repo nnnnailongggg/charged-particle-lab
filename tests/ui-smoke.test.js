@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const app = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+const api = readFileSync(new URL('../api/assistant.js', import.meta.url), 'utf8');
 
 test('all experiment tabs have matching panels and the direct beam controls exist', () => {
   for (const mode of ['plane', 'helix', 'beam']) {
