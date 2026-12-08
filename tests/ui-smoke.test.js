@@ -7,6 +7,7 @@ const app = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 const api = readFileSync(new URL('../api/assistant.js', import.meta.url), 'utf8');
 const physics = readFileSync(new URL('../src/physics.js', import.meta.url), 'utf8');
+const assistant = readFileSync(new URL('../src/ai-assistant.js', import.meta.url), 'utf8');
 
 test('all experiment tabs have matching panels and the direct beam controls exist', () => {
   for (const mode of ['plane', 'helix', 'beam']) {
@@ -92,7 +93,6 @@ test('geometric ratio controls support circle, rectangle, triangle and polygon r
 });
 
 test('AI geometric ratios can be reviewed and applied as locked experiment constraints',()=>{
-  const assistant=readFileSync(new URL('../src/ai-assistant.js',import.meta.url),'utf8');
   const api=readFileSync(new URL('../api/assistant.js',import.meta.url),'utf8');
   assert.match(assistant,/几何比例关系/);
   assert.match(api,/orbit_radius_ratio/);
@@ -124,4 +124,14 @@ test('AI preview renders problem facts separately from applied field and particl
   const assistant=readFileSync(new URL('../src/ai-assistant.js',import.meta.url),'utf8');
   assert.match(assistant,/题目条件（保留）/);
   assert.match(assistant,/proposal\.facts/);
+});
+
+
+test('AI image uploads preserve readable source images and use higher-resolution adaptive compression',()=>{
+  const assistant=readFileSync(new URL('../src/ai-assistant.js',import.meta.url),'utf8');
+  assert.match(assistant,/maxBytes=2\.45\*1024\*1024/);
+  assert.match(assistant,/Math\.max\(image\.naturalWidth,image\.naturalHeight\)<=2600/);
+  assert.match(assistant,/const maxSide=2400/);
+  assert.match(assistant,/image\/png/);
+  assert.match(assistant,/const shrink=Math\.max\(\.9,1400\/Math\.max\(width,height\)\)/);
 });
