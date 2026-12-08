@@ -87,7 +87,7 @@ body.minimal-lab{background:#f5f5f3;color:#202c35;font:15px system-ui,-apple-sys
 .ai-result-panel{border-top:1px solid #e8ede8;padding-top:15px;display:grid;gap:10px}.ai-result-title{font-size:15px;font-weight:700}.ai-summary{margin:0;font-size:14px;line-height:1.55;color:#4d6256}
 .ai-parameter-list{display:grid;gap:8px}.ai-parameter-card{border:1px solid #e4eae5;background:#fafcfa;border-radius:11px;padding:11px 12px;display:grid;gap:6px}.ai-parameter-card b{font-size:13px;color:#28664f}.ai-parameter-card span{font-size:13px;line-height:1.6;color:#4c5d53}
 .ai-notices{display:grid;gap:5px;padding:10px 12px;background:#f4f7f3;border-radius:10px;font-size:13px;line-height:1.55;color:#5d6d62}.ai-warning{background:#fff8ed;color:#8a6634}
-.ai-result-actions{display:flex;gap:8px;flex-wrap:wrap}.ai-result-actions .ai-primary-button{flex:1}
+.ai-result-actions{display:flex;gap:8px;flex-wrap:wrap}.ai-result-actions .ai-primary-button{flex:1}.ai-result-actions .ai-run-button{background:#1f8a73}.ai-assumptions{background:#edf7f1;color:#356a52}.ai-assumptions b,.ai-notices b{font-size:13px;color:inherit}.ai-result-actions button{min-height:42px}
 .ai-footnote{color:#89938c;font-size:11px;line-height:1.5}.ai-privacy-note{margin:-8px 0 0;color:#8a958e;font-size:11px;line-height:1.5}
 @media(max-width:760px){.ai-assistant-dialog{width:calc(100vw - 16px);max-height:90dvh;border-radius:18px;margin:auto auto 8px}.ai-assistant-shell{padding:17px;gap:13px}.ai-assistant-head b{font-size:18px}.ai-upload-zone{min-height:132px}.minimal-lab .ai-launch{font-size:12px;padding:7px 9px}}
 
@@ -294,17 +294,19 @@ body.minimal-lab{background:#f5f5f3;color:#202c35;font:15px system-ui,-apple-sys
       <div class="ai-result-title">识别结果预览</div>
       <p id="aiSummary" class="ai-summary"></p>
       <div id="aiParameterList" class="ai-parameter-list"></div>
+      <div id="aiAssumptions" class="ai-notices ai-assumptions" hidden></div>
       <div id="aiQuestions" class="ai-notices" hidden></div>
       <div id="aiWarnings" class="ai-notices ai-warning" hidden></div>
       <div class="ai-result-actions">
-        <button type="button" id="aiApplyButton" class="ai-primary-button">确认并应用</button>
+        <button type="button" id="aiApplyButton" class="ai-primary-button">应用到当前实验</button>
+        <button type="button" id="aiApplyRunButton" class="ai-primary-button ai-run-button">应用并开始演示</button>
         <button type="button" id="aiEditButton" class="ai-secondary-button">返回修改</button>
       </div>
-      <small class="ai-footnote">应用前请核对方向、单位和示意图中的几何条件。AI 不确定的内容不会自动补齐。</small>
+      <small class="ai-footnote">题目没有给出具体数值时，不会因此拒绝应用。系统会沿用当前值或使用明确标注的演示初值；应用后可在磁场和粒子编辑器中调整。</small>
     </section>
   </div>
 </dialog>
 
-  <script type="module" src="./src/app.js?v=1.7.0"></script>
+  <script type="module" src="./src/app.js?v=1.8.0"></script>
 </body>
 </html>
