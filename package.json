@@ -1,6 +1,6 @@
 {
   "name": "charged-particle-physics-lab",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "private": true,
   "type": "module",
   "scripts": {
