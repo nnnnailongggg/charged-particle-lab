@@ -108,6 +108,8 @@ async function transcribeRequest(body){
  if(mediaType!=='audio/wav')throw new Error('录音格式不正确，请重新录制');
  const audioBuffer=Buffer.from(audio,'base64');
  if(audioBuffer.length>8*1024*1024)throw new Error('录音超过 DeepSeek 的 8 MiB 限制，请缩短录音');
+ if(audioBuffer.length<44||audioBuffer.toString('ascii',0,4)!=='RIFF'||audioBuffer.toString('ascii',8,12)!=='WAVE')throw new Error('录音 WAV 文件结构无效，请重新录制');
+ if(audioBuffer.readUInt16LE(20)!==1||audioBuffer.readUInt16LE(22)!==1||audioBuffer.readUInt16LE(34)!==16)throw new Error('录音必须为 16 位 PCM 单声道 WAV 格式');
  const form=new FormData();
  form.append('file',new Blob([audioBuffer],{type:'audio/wav'}),'physics-lab-voice.wav');
  const response=await deepseekFetch('https://api.deepseek.com/v1/tools/asr',{method:'POST',body:form});
