@@ -88,7 +88,7 @@ body.minimal-lab{background:#f5f5f3;color:#202c35;font:15px system-ui,-apple-sys
 .ai-parameter-list{display:grid;gap:8px}.ai-parameter-card{border:1px solid #e4eae5;background:#fafcfa;border-radius:11px;padding:11px 12px;display:grid;gap:6px}.ai-parameter-card b{font-size:13px;color:#28664f}.ai-parameter-card span{font-size:13px;line-height:1.6;color:#4c5d53}
 .ai-notices{display:grid;gap:5px;padding:10px 12px;background:#f4f7f3;border-radius:10px;font-size:13px;line-height:1.55;color:#5d6d62}.ai-warning{background:#fff8ed;color:#8a6634}
 .ai-result-actions{display:flex;gap:8px;flex-wrap:wrap}.ai-result-actions .ai-primary-button{flex:1}
-.ai-footnote{color:#89938c;font-size:11px;line-height:1.5}
+.ai-footnote{color:#89938c;font-size:11px;line-height:1.5}.ai-privacy-note{margin:-8px 0 0;color:#8a958e;font-size:11px;line-height:1.5}
 @media(max-width:760px){.ai-assistant-dialog{width:calc(100vw - 16px);max-height:90dvh;border-radius:18px;margin:auto auto 8px}.ai-assistant-shell{padding:17px;gap:13px}.ai-assistant-head b{font-size:18px}.ai-upload-zone{min-height:132px}.minimal-lab .ai-launch{font-size:12px;padding:7px 9px}}
 
 </style>
@@ -289,6 +289,7 @@ body.minimal-lab{background:#f5f5f3;color:#202c35;font:15px system-ui,-apple-sys
       <button type="button" id="aiRunButton" class="ai-primary-button">识别并生成参数</button>
     </div>
     <p id="aiStatus" class="ai-status" role="status" aria-live="polite">AI 识别服务状态将在首次连接时检查。</p>
+    <p class="ai-privacy-note">识别时，照片、录音和文字会发送给 AI 服务处理；请勿上传含姓名等个人隐私的信息。模型调用启用后会产生按量费用。</p>
     <section id="aiResultPanel" class="ai-result-panel" hidden>
       <div class="ai-result-title">识别结果预览</div>
       <p id="aiSummary" class="ai-summary"></p>
