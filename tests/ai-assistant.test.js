@@ -194,6 +194,6 @@ test('rejects incomplete polygon vertices instead of silently turning them into 
 test('prompt checks diagram topology, Lorentz-force direction and defaults usable question data to update',()=>{
  const prompt=buildPrompt('如图，正电粒子垂直射入匀强磁场',{});
  assert.match(prompt,/磁场边界由哪些直线、线段、射线或圆弧组成/);
- assert.match(prompt,/根据 F=q\\(v×B\\) 检查初始受力/);
+ assert.match(prompt,/根据 F=q\(v×B\) 检查初始受力/);
  assert.match(prompt,/默认目的就是生成当前实验配置/);
 });
