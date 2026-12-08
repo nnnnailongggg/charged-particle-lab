@@ -97,3 +97,10 @@ test('AI geometric ratios can be reviewed and applied as locked experiment const
   assert.match(api,/measureKey/);
   assert.match(app,/config\.relation=\{enabled:true/);
 });
+
+test('ratio-constraint heading and polygon-side guidance survive the classroom theme',()=>{
+  assert.match(html,/class="relation-heading"/);
+  assert.match(html,/class="relation-help"/);
+  assert.match(css,/\.minimal-lab \.relation-heading\{display:flex!important/);
+  assert.match(css,/\.minimal-lab \.relation-help/);
+});
