@@ -99,7 +99,6 @@ export default async function handler(req,res){
   json(res,502,{message});return;
  }
 }
-),'');
  const start=source.indexOf('{'),end=source.lastIndexOf('}');
  if(start<0||end<=start)throw new Error('AI 返回内容不是有效 JSON');
  return JSON.parse(source.slice(start,end+1));
