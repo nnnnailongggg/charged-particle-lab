@@ -289,3 +289,12 @@ test('invalid orbit-radius reference keys and adjustment modes block unsafe auto
   assert.equal(result.canApply,false);
   assert.ok(result.blockingIssues.some(item=>item.includes('参照长度、调整方式')));
 });
+
+
+test('malformed relation objects produce a blocked validation result instead of throwing',()=>{
+  const {evidence,scene}=scene2024();
+  scene.relations.push({type:'orbit-radius-ratio',measureKey:'not-a-real-length',ratio:2,source:'stem',adjust:'mystery'});
+  const result=validateScene(scene,evidence);
+  assert.equal(result.canApply,false);
+  assert.ok(result.blockingIssues.some(item=>item.includes('参照长度、调整方式')));
+});
