@@ -144,9 +144,25 @@ function drawTrajectory(ctx,traj,upto,view,w,h,color,alpha=1,width=2){
 function drawCircle(ctx,c,r,view,w,h,color,dash=[4,4],width=1){const p=worldToScreen(c,view,w,h);ctx.save();ctx.strokeStyle=color;ctx.lineWidth=width;ctx.setLineDash(dash);ctx.beginPath();ctx.arc(p.x,p.y,Math.abs(r*view.scale),0,TAU);ctx.stroke();ctx.restore();}
 function drawParticle(ctx,p,ps,view,w,h,selected){const s=worldToScreen(p,view,w,h);ctx.save();ctx.shadowColor=ps.color;ctx.shadowBlur=selected?5:2;ctx.fillStyle=ps.color;ctx.beginPath();ctx.arc(s.x,s.y,selected?6.5:5,0,TAU);ctx.fill();ctx.shadowBlur=0;ctx.strokeStyle='#ffffff';ctx.lineWidth=1.5;ctx.stroke();if(selected){ctx.strokeStyle=ps.color+'88';ctx.setLineDash([3,4]);ctx.beginPath();ctx.arc(s.x,s.y,11,0,TAU);ctx.stroke();ctx.setLineDash([]);}if(state.showLabels){ctx.fillStyle='#30465d';ctx.font='10px DM Mono, monospace';ctx.fillText(ps.label,s.x+9,s.y-8);}ctx.restore();}
 function drawVector(ctx,origin,vec,view,w,h,color,label,scaleWorld){const a=worldToScreen(origin,view,w,h);const mag=Math.hypot(vec.x,vec.y);if(mag<1e-20)return;const n={x:vec.x/mag,y:vec.y/mag};const len=scaleWorld*view.scale;const b={x:a.x+n.x*len,y:a.y-n.y*len};screenArrow(ctx,a,b,color,2);ctx.save();ctx.font='13px system-ui, sans-serif';ctx.fillStyle=color;ctx.fillText(label,b.x+5,b.y-5);ctx.restore();}
+function drawFieldReferenceMarkers(ctx,field,view,w,h){
+  if(field?.shape!=='circle'||!Array.isArray(field.markers)||!field.markers.length)return;
+  field.markers.forEach(marker=>{
+    const angle=Number(marker.positionAngle)*Math.PI/180;
+    if(!Number.isFinite(angle)||!marker.label)return;
+    const point={x:field.x+field.r*Math.cos(angle),y:field.y+field.r*Math.sin(angle)};
+    const s=worldToScreen(point,view,w,h),dx=Math.cos(angle),dy=-Math.sin(angle);
+    ctx.save();ctx.fillStyle='#ffffff';ctx.strokeStyle='#39745f';ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.arc(s.x,s.y,3.5,0,TAU);ctx.fill();ctx.stroke();
+    ctx.font='600 13px system-ui, sans-serif';ctx.fillStyle='#294b3e';
+    ctx.textAlign=dx>.35?'left':dx<-.35?'right':'center';
+    ctx.textBaseline=dy>.35?'top':dy<-.35?'bottom':'middle';
+    ctx.fillText(marker.label,s.x+dx*8,s.y+dy*8);ctx.restore();
+  });
+}
 function drawPlane(){
   const canvas=$('planeCanvas');if(!canvas)return;const {ctx,w,h}=canvasCtx(canvas);if(w<2||h<2)return;ctx.clearRect(0,0,w,h);const grad=ctx.createLinearGradient(0,0,w,h);grad.addColorStop(0,'#fdfefc');grad.addColorStop(1,'#f9fbf8');ctx.fillStyle=grad;ctx.fillRect(0,0,w,h);
   drawGrid(ctx,planeView,w,h);state.fields.forEach((f,i)=>drawField(ctx,f,planeView,w,h,i));
+  state.fields.forEach(field=>drawFieldReferenceMarkers(ctx,field,planeView,w,h));
   const selectedField=getSelectedField();if(selectedField){ctx.save();ctx.fillStyle='#d99a38';ctx.strokeStyle='#ffffff';ctx.lineWidth=1.5;if(selectedField.shape==='arcCorner'){const center=worldToScreen({x:selectedField.x,y:selectedField.y},planeView,w,h),b=worldToScreen({x:selectedField.x+selectedField.r,y:selectedField.y},planeView,w,h),c=worldToScreen({x:selectedField.x,y:selectedField.y+selectedField.r},planeView,w,h);[center,b,c].forEach(sp=>{ctx.beginPath();ctx.arc(sp.x,sp.y,5,0,TAU);ctx.fill();ctx.stroke();});}else if(selectedField.arc){const center=worldToScreen({x:selectedField.arc.cx??0,y:selectedField.arc.cy??0},planeView,w,h);const handle=worldToScreen({x:(selectedField.arc.cx??0)+selectedField.r*Math.cos((selectedField.arc.endAngle??180)*Math.PI/180),y:(selectedField.arc.cy??0)+selectedField.r*Math.sin((selectedField.arc.endAngle??180)*Math.PI/180)},planeView,w,h);[center,handle].forEach(sp=>{ctx.beginPath();ctx.arc(sp.x,sp.y,5,0,TAU);ctx.fill();ctx.stroke();});}else if(selectedField.points){selectedField.points.forEach(pt=>{const sp=worldToScreen(pt,planeView,w,h);ctx.beginPath();ctx.arc(sp.x,sp.y,5,0,TAU);ctx.fill();ctx.stroke();});}else if(selectedField.shape==='circle'){const sp=worldToScreen({x:selectedField.x+selectedField.r,y:selectedField.y},planeView,w,h);ctx.beginPath();ctx.arc(sp.x,sp.y,5,0,TAU);ctx.fill();ctx.stroke();}else if(selectedField.shape==='rect'){const sp=worldToScreen({x:selectedField.x+selectedField.w,y:selectedField.y+selectedField.h},planeView,w,h);ctx.beginPath();ctx.arc(sp.x,sp.y,5,0,TAU);ctx.fill();ctx.stroke();}ctx.restore();}
   if(state.overlay){state.history.forEach((item)=>item.trajectories.forEach((t,i)=>drawTrajectory(ctx,t,t.duration,planeView,w,h,colorSet[(i+4)%colorSet.length],.23,1.3)));}
   // Draw the geometric orbit before the actual particles and traces.
@@ -741,6 +757,7 @@ function applyConfig(data){
       width:Math.max(.001,number(raw.width,.06)),points:points&&points.length>=3?points:null,
       arc:raw.arc&&typeof raw.arc==='object'?raw.arc:null,
       quadrant:['NE','NW','SW','SE'].includes(raw.quadrant)?raw.quadrant:'NE',
+      markers:Array.isArray(raw.markers)?raw.markers.slice(0,12).map(marker=>({label:String(marker?.label??'').slice(0,8),positionAngle:number(marker?.positionAngle,NaN)})).filter(marker=>marker.label&&Number.isFinite(marker.positionAngle)):[],
       enabled:raw.enabled!==false
     });
   });
@@ -775,7 +792,7 @@ function applyAssistantProposal(proposal,{start=false}={}){
   const config=JSON.parse(JSON.stringify(configSnapshot()));
   const fieldPatch=proposal.field&&typeof proposal.field==='object'?proposal.field:null;
   const particlePatch=proposal.particle&&typeof proposal.particle==='object'?proposal.particle:null;
-  const fieldKeys=['shape','B','direction','x','y','w','h','r','angle','width','points','arc','quadrant','name'];
+  const fieldKeys=['shape','B','direction','x','y','w','h','r','angle','width','points','arc','markers','quadrant','name'];
   const particleKeys=['preset','label','m','q','x','y','v','angle','chargeSign','anchor'];
   const clean=(source,keys)=>{
     const out={};
