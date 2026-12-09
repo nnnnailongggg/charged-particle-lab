@@ -48,7 +48,7 @@ let helixState={B:.05,v:3e5,angle:55,preset:'proton',time:0,playing:false,yaw:-.
 function createParticle(preset='proton',values={}){
   const base=preset==='custom'?{label:'自定义粒子',m:CONSTANTS.mp,q:CONSTANTS.e,color:'#32866a'}:(PARTICLE_PRESETS[preset]||PARTICLE_PRESETS.proton);
   const m=values.m??base.m,q=values.q??base.q,v=values.v??2e5,angle=values.angle??0;
-  return {id:values.id??`p-${Date.now()}-${Math.random().toString(36).slice(2,5)}`,label:values.label??base.label,preset,m,q,x:values.x??-.075,y:values.y??0,v,angle,vx:v*Math.cos(angle*Math.PI/180),vy:v*Math.sin(angle*Math.PI/180),anchor:values.anchor&&typeof values.anchor==='object'?{...values.anchor}:null,color:values.color??base.color};
+  return {id:values.id??`p-${Date.now()}-${Math.random().toString(36).slice(2,5)}`,label:values.label??base.label,preset,m,q,x:values.x??-.075,y:values.y??0,v,angle,vx:v*Math.cos(angle*Math.PI/180),vy:v*Math.sin(angle*Math.PI/180),anchor:values.anchor&&typeof values.anchor==='object'?{...values.anchor}:null,demoValues:values.demoValues===true,color:values.color??base.color};
 }
 function syncGeometryAnchors(){
   for(const p of state.particles){
@@ -131,7 +131,9 @@ function drawField(ctx,f,view,w,h,index=0){
     if(outward){ctx.beginPath();ctx.arc(x,y,1.7,0,TAU);ctx.fill();}else{ctx.beginPath();ctx.moveTo(x-3,y-3);ctx.lineTo(x+3,y+3);ctx.moveTo(x-3,y+3);ctx.lineTo(x+3,y-3);ctx.stroke();}
   }}
   ctx.restore();
-  const labelPos=f.arc?{x:f.arc.cx??0,y:f.arc.cy??0}:['circle','arcCorner'].includes(f.shape)?{x:f.x,y:f.y}:{x:f.x+(f.w||0)/2,y:f.y+(f.h||0)/2};const s=toLabel(labelPos,view,w,h);
+  let labelPos=f.arc?{x:f.arc.cx??0,y:f.arc.cy??0}:['circle','arcCorner'].includes(f.shape)?{x:f.x,y:f.y}:{x:f.x+(f.w||0)/2,y:f.y+(f.h||0)/2};
+  if(f.shape==='halfplane'||f.shape==='strip'){const a=f.angle*Math.PI/180;const n={x:-Math.sin(a),y:Math.cos(a)};labelPos={x:f.x+n.x*.055,y:f.y+n.y*.055};}
+  const s=toLabel(labelPos,view,w,h);
   ctx.save();ctx.font='13px system-ui, sans-serif';ctx.fillStyle=outward?'#147f80':'#b34e5a';ctx.fillText(`B = ${compactNum(Math.abs(f.B))} T`,s.x+6,s.y-7);ctx.restore();
 }
 function toLabel(p,view,w,h){return worldToScreen(p,view,w,h)}
@@ -398,13 +400,14 @@ function renderParticleList(){
 }
 function renderParticleEditor(){
   const p=getSelectedParticle(),box=$('particleEditor');if(!p){box.innerHTML='';return;}
-  box.innerHTML=`<div class="editor-field"><label>质量 m（kg）</label><input type="number" data-particle-key="m" value="${compactNum(p.m)}" step="1e-30" min="1e-40"></div><div class="editor-field"><label>电荷量 q（C）</label><input type="number" data-particle-key="q" value="${compactNum(p.q)}" step="1e-20"></div><div class="editor-field"><label>位置 x（cm）</label><input type="number" data-particle-key="xcm" value="${compactDecimal(p.x*100)}" step="0.1"></div><div class="editor-field"><label>位置 y（cm）</label><input type="number" data-particle-key="ycm" value="${compactDecimal(p.y*100)}" step="0.1"></div><div class="editor-field"><label>速度 v（${state.relation.enabled&&state.relation.adjust==='speed'&&state.relation.particleId===p.id?'由比例关系自动计算':'m/s'}）</label><input type="number" data-particle-key="v" value="${compactNum(p.v)}" step="1000" min="0" ${state.relation.enabled&&state.relation.adjust==='speed'&&state.relation.particleId===p.id?'disabled title="由比例关系自动计算"':''}></div><div class="editor-field"><label>初速度方向 θ（°）</label><input type="number" data-particle-key="angle" value="${compactDecimal(p.angle,1)}" step="1"></div><div class="editor-field"><label>初始动能（eV）</label><input type="number" data-particle-key="energyEV" value="${compactNum(.5*p.m*p.v*p.v/CONSTANTS.e)}" step="1" min="0" ${state.relation.enabled&&state.relation.adjust==='speed'&&state.relation.particleId===p.id?'disabled title="由比例关系自动计算"':''}></div><div class="editor-field"><label>电荷符号可正可负</label><span style="font-size:12px;color:#71849a">${p.q<0?'负电荷':p.q>0?'正电荷':'中性粒子'}</span></div><div class="editor-field wide"><label>粒子名称</label><input type="text" data-particle-key="label" value="${escHtml(p.label)}"></div><div class="editor-field wide"><button class="btn btn-quiet" id="deleteParticle" type="button">删除当前粒子</button></div>`;
+  box.innerHTML=`<div class="editor-field"><label>质量 m（kg）${p.demoValues?'（演示值）':''}</label><input type="number" data-particle-key="m" value="${compactNum(p.m)}" step="1e-30" min="1e-40"></div><div class="editor-field"><label>电荷量 q（C）${p.demoValues?'（演示值）':''}</label><input type="number" data-particle-key="q" value="${compactNum(p.q)}" step="1e-20"></div><div class="editor-field"><label>位置 x（cm）</label><input type="number" data-particle-key="xcm" value="${compactDecimal(p.x*100)}" step="0.1"></div><div class="editor-field"><label>位置 y（cm）</label><input type="number" data-particle-key="ycm" value="${compactDecimal(p.y*100)}" step="0.1"></div><div class="editor-field"><label>速度 v（${p.demoValues?'演示值；':''}${state.relation.enabled&&state.relation.adjust==='speed'&&state.relation.particleId===p.id?'由比例关系自动计算':'m/s'}）</label><input type="number" data-particle-key="v" value="${compactNum(p.v)}" step="1000" min="0" ${state.relation.enabled&&state.relation.adjust==='speed'&&state.relation.particleId===p.id?'disabled title="由比例关系自动计算"':''}></div><div class="editor-field"><label>初速度方向 θ（°）</label><input type="number" data-particle-key="angle" value="${compactDecimal(p.angle,1)}" step="1"></div><div class="editor-field"><label>初始动能（eV）</label><input type="number" data-particle-key="energyEV" value="${compactNum(.5*p.m*p.v*p.v/CONSTANTS.e)}" step="1" min="0" ${state.relation.enabled&&state.relation.adjust==='speed'&&state.relation.particleId===p.id?'disabled title="由比例关系自动计算"':''}></div><div class="editor-field"><label>电荷符号可正可负</label><span style="font-size:12px;color:#71849a">${p.q<0?'负电荷':p.q>0?'正电荷':'中性粒子'}</span></div><div class="editor-field wide"><label>粒子名称</label><input type="text" data-particle-key="label" value="${escHtml(p.label)}"></div><div class="editor-field wide"><button class="btn btn-quiet" id="deleteParticle" type="button">删除当前粒子</button></div>`;
   box.querySelectorAll('[data-particle-key]').forEach(input=>{
     const k=input.dataset.particleKey,live=['xcm','ycm','v','angle'].includes(k);let liveEdited=false;
     const apply=()=>{
       const v=input.type==='text'?input.value:Number(input.value);
       if(input.type!=='text'&&(input.value.trim()===''||!Number.isFinite(v)))return false;
       if(k==='xcm'){p.x=v/100;p.anchor=null;}else if(k==='ycm'){p.y=v/100;p.anchor=null;}else if(k==='angle'){p.angle=v;if(p.anchor?.kind==='arcCornerO')p.anchor=null;}else if(k==='energyEV')p.v=Math.sqrt(Math.max(0,2*v*CONSTANTS.e/p.m));else p[k]=v;
+      if(['m','q','v','energyEV'].includes(k))p.demoValues=false;
       if(k==='m')p.m=Math.max(1e-40,p.m);
       if(['v','angle','energyEV','m'].includes(k)){p.v=Math.max(0,p.v);p.vx=p.v*Math.cos(p.angle*Math.PI/180);p.vy=p.v*Math.sin(p.angle*Math.PI/180);}
       reapplyRelationAfterEdit();
@@ -781,7 +784,7 @@ function applyConfig(data){
     const color=/^#[0-9a-f]{6}$/i.test(String(raw.color??''))?String(raw.color):base.color;
     return createParticle(preset,{
       id,label:String(raw.label??base.label).slice(0,60),m,q,v,angle,
-      x:number(raw.x,-.075),y:number(raw.y,0),anchor:raw.anchor&&raw.anchor.kind==='arcCornerO'?{kind:'arcCornerO',fieldId:String(raw.anchor.fieldId||''),offsetRadius:number(raw.anchor.offsetRadius,2)}:raw.anchor&&raw.anchor.kind==='circleBoundaryPoint'?{kind:'circleBoundaryPoint',fieldId:String(raw.anchor.fieldId||data.selectedField||fields[0]?.id||''),positionAngle:number(raw.anchor.positionAngle,-90)}:null,color
+      x:number(raw.x,-.075),y:number(raw.y,0),anchor:raw.anchor&&raw.anchor.kind==='arcCornerO'?{kind:'arcCornerO',fieldId:String(raw.anchor.fieldId||''),offsetRadius:number(raw.anchor.offsetRadius,2)}:raw.anchor&&raw.anchor.kind==='circleBoundaryPoint'?{kind:'circleBoundaryPoint',fieldId:String(raw.anchor.fieldId||data.selectedField||fields[0]?.id||''),positionAngle:number(raw.anchor.positionAngle,-90)}:null,demoValues:raw.demoValues===true,color
     });
   });
   state.fields=fields;state.particles=particles;syncGeometryAnchors();
@@ -798,10 +801,12 @@ function applyConfig(data){
 function applyAssistantProposal(proposal,{start=false}={}){
   if(!proposal||typeof proposal!=='object')throw new Error('AI 参数结果无效');
   const config=JSON.parse(JSON.stringify(configSnapshot()));
-  const fieldPatch=proposal.field&&typeof proposal.field==='object'?proposal.field:null;
+  const fieldPatches=Array.isArray(proposal.fields)&&proposal.fields.length
+    ?proposal.fields
+    :(proposal.field&&typeof proposal.field==='object'?[proposal.field]:[]);
   const particlePatch=proposal.particle&&typeof proposal.particle==='object'?proposal.particle:null;
   const fieldKeys=['shape','B','direction','x','y','w','h','r','angle','width','points','arc','markers','quadrant','name'];
-  const particleKeys=['preset','label','m','q','x','y','v','angle','chargeSign','anchor'];
+  const particleKeys=['preset','label','m','q','x','y','v','angle','chargeSign','anchor','demoValues'];
   const clean=(source,keys)=>{
     const out={};
     for(const key of keys){const value=source[key];if(value!==undefined&&value!==null)out[key]=value;}
@@ -809,31 +814,37 @@ function applyAssistantProposal(proposal,{start=false}={}){
     return out;
   };
   let changed=false;
-  if(fieldPatch&&['update','add'].includes(fieldPatch.action)){
+  const selectedFieldBefore=config.fields.find(f=>f.id===config.selectedField);
+  const firstPatchB=fieldPatches[0]?.B;
+  const sharedDemoB=firstPatchB!==null&&firstPatchB!==undefined&&Number.isFinite(Number(firstPatchB))
+    ?Math.abs(Number(firstPatchB))
+    :Math.abs(Number(selectedFieldBefore?.B??.05));
+  for(const fieldPatch of fieldPatches){
+    if(!fieldPatch||!['update','add'].includes(fieldPatch.action))continue;
     const patch=clean(fieldPatch,fieldKeys);
-    if(Object.keys(patch).length){
-      const index=config.fields.findIndex(f=>f.id===config.selectedField);
-      if(fieldPatch.action==='update'&&index>=0){
-        const old=config.fields[index],shape=patch.shape||(patch.arc?'polygon':old.shape),merged={...old,...patch,id:old.id};
-        if(shape==='arcCorner'){merged.arc=null;merged.points=null;if(!Object.prototype.hasOwnProperty.call(patch,'r'))merged.r=.045;merged.name=patch.name||'四分之一圆弧外侧磁场';}
-        if(shape!==old.shape&&!Object.prototype.hasOwnProperty.call(patch,'points'))merged.points=null;
-        if(merged.arc){
-          if(!Number.isFinite(Number(merged.r))||Number(merged.r)<=0)merged.r=.045;
-          merged.points=makeArcSectorPoints({...merged.arc,radius:merged.r},merged.r);
-        }
-        config.fields[index]=makeField(shape,merged);config.selectedField=old.id;
-      }else{
-        const id='ai-field-'+Date.now(),shape=patch.shape||(patch.arc?'polygon':'rect');
-        const merged={...patch,id,name:patch.name||'AI 设置磁场'};
-        if(shape==='arcCorner'){merged.arc=null;merged.points=null;merged.r=Number.isFinite(Number(patch.r))&&Number(patch.r)>0?patch.r:.045;merged.quadrant=patch.quadrant||'NE';merged.name=patch.name||'四分之一圆弧外侧磁场';}
-        if(merged.arc){
-          if(!Number.isFinite(Number(merged.r))||Number(merged.r)<=0)merged.r=.045;
-          merged.points=makeArcSectorPoints({...merged.arc,radius:merged.r},merged.r);
-        }
-        config.fields.push(makeField(shape,merged));config.selectedField=id;
+    if(!Object.keys(patch).length)continue;
+    const index=config.fields.findIndex(f=>f.id===config.selectedField);
+    if(fieldPatch.action==='update'&&index>=0){
+      const old=config.fields[index],shape=patch.shape||(patch.arc?'polygon':old.shape),merged={...old,...patch,id:old.id};
+      if(!Object.prototype.hasOwnProperty.call(patch,'B'))merged.B=sharedDemoB;
+      if(shape==='arcCorner'){merged.arc=null;merged.points=null;if(!Object.prototype.hasOwnProperty.call(patch,'r'))merged.r=.045;merged.name=patch.name||'四分之一圆弧外侧磁场';}
+      if(shape!==old.shape&&!Object.prototype.hasOwnProperty.call(patch,'points'))merged.points=null;
+      if(merged.arc){
+        if(!Number.isFinite(Number(merged.r))||Number(merged.r)<=0)merged.r=.045;
+        merged.points=makeArcSectorPoints({...merged.arc,radius:merged.r},merged.r);
       }
-      changed=true;
+      config.fields[index]=makeField(shape,merged);config.selectedField=old.id;
+    }else{
+      const id='ai-field-'+Date.now()+'-'+config.fields.length,shape=patch.shape||(patch.arc?'polygon':'rect');
+      const merged={...patch,id,name:patch.name||'AI 设置磁场',B:patch.B??sharedDemoB};
+      if(shape==='arcCorner'){merged.arc=null;merged.points=null;merged.r=Number.isFinite(Number(patch.r))&&Number(patch.r)>0?patch.r:.045;merged.quadrant=patch.quadrant||'NE';merged.name=patch.name||'四分之一圆弧外侧磁场';}
+      if(merged.arc){
+        if(!Number.isFinite(Number(merged.r))||Number(merged.r)<=0)merged.r=.045;
+        merged.points=makeArcSectorPoints({...merged.arc,radius:merged.r},merged.r);
+      }
+      config.fields.push(makeField(shape,merged));config.selectedField=id;
     }
+    changed=true;
   }
   if(particlePatch&&['update','add'].includes(particlePatch.action)){
     const patch=clean(particlePatch,particleKeys);
@@ -841,13 +852,20 @@ function applyAssistantProposal(proposal,{start=false}={}){
     if(patch.preset==='custom'){
       const currentIndex=particlePatch.action==='update'?config.particles.findIndex(p=>p.id===config.selectedParticle):-1;
       const old=currentIndex>=0?config.particles[currentIndex]:null;
-      patch.m=patch.m??old?.m??PARTICLE_PRESETS.proton.m;
-      if(patch.q===undefined||patch.q===null){
-        const magnitude=Math.abs(old?.q||PARTICLE_PRESETS.proton.q);
-        patch.q=chargeSign==='negative'?-magnitude:chargeSign==='neutral'?0:magnitude;
-      }else if(chargeSign==='positive')patch.q=Math.abs(patch.q);
-      else if(chargeSign==='negative')patch.q=-Math.abs(patch.q);
-      else if(chargeSign==='neutral')patch.q=0;
+      if(patch.demoValues===true){
+        patch.m=patch.m??1e-27;
+        const demoMagnitude=1e-19;
+        patch.q=patch.q??(chargeSign==='negative'?-demoMagnitude:chargeSign==='neutral'?0:demoMagnitude);
+        patch.v=patch.v??2e5;
+      }else{
+        patch.m=patch.m??old?.m??PARTICLE_PRESETS.proton.m;
+        if(patch.q===undefined||patch.q===null){
+          const magnitude=Math.abs(old?.q||PARTICLE_PRESETS.proton.q);
+          patch.q=chargeSign==='negative'?-magnitude:chargeSign==='neutral'?0:magnitude;
+        }else if(chargeSign==='positive')patch.q=Math.abs(patch.q);
+        else if(chargeSign==='negative')patch.q=-Math.abs(patch.q);
+        else if(chargeSign==='neutral')patch.q=0;
+      }
       patch.label=patch.label||'自定义粒子（演示参数）';
     }
     if(Object.keys(patch).length){
