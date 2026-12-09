@@ -493,3 +493,126 @@ body.minimal-lab #magnet-plane .relation-equation > input#relationRatioInput:dis
 .minimal-lab .relation-ratio-preview.error {
   color: #a64c43;
 }
+
+
+/* V1.9.5 — mobile-first controls and touch-friendly expression keypad */
+.relation-math-keypad{display:none}
+.ratio-keypad-hint{margin:0;color:#75847a;font-size:12px;line-height:1.55}
+.ratio-keypad-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.ratio-keypad-grid button{
+  min-width:0;min-height:48px;padding:8px 4px;border:1px solid #dfe8e0;border-radius:11px;
+  background:#f6f8f5;color:#31483b;font:600 16px/1.2 system-ui,-apple-system,"Microsoft YaHei",sans-serif;
+  touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;
+}
+.ratio-keypad-grid button:active{background:#e7f0e9;border-color:#9fbea9;transform:translateY(1px)}
+.ratio-keypad-grid button[data-ratio-action="sqrt"],
+.ratio-keypad-grid button[data-ratio-key="fraction"]{background:#eaf3ec;border-color:#cbded0;color:#28664f}
+.ratio-keypad-grid button[data-ratio-action="backspace"],
+.ratio-keypad-grid button[data-ratio-action="left"],
+.ratio-keypad-grid button[data-ratio-action="right"]{background:#f0f3f0;color:#52645a}
+.ratio-keypad-grid button.ratio-key-clear{grid-column:span 2;background:#fff3f0;border-color:#f0d8d2;color:#9d5148}
+
+@media(max-width:760px){
+  body.minimal-lab{font-size:15px;overscroll-behavior-x:none}
+  body.minimal-lab .app-shell{
+    width:100%;padding:0 10px calc(18px + env(safe-area-inset-bottom));
+  }
+  body.minimal-lab .topbar{
+    position:sticky;top:0;z-index:40;height:58px;margin:0 -10px 8px;padding:0 10px;
+    background:rgba(245,245,243,.96);backdrop-filter:blur(14px);
+    border-bottom:1px solid #e5eae5;
+  }
+  body.minimal-lab .brand{gap:9px}
+  body.minimal-lab .brand strong{font-size:16px}
+  body.minimal-lab .brand-mark{width:32px;height:32px;flex:0 0 32px}
+  body.minimal-lab .top-actions{gap:5px}
+  body.minimal-lab .icon-btn{width:42px;height:42px;border-radius:11px}
+  body.minimal-lab .lab-grid{gap:12px}
+  body.minimal-lab #magnet-plane .visual-panel{
+    grid-row:1;border-radius:16px;overflow:visible;
+  }
+  body.minimal-lab #magnet-plane .control-panel{
+    grid-row:2;max-height:none;overflow:visible;padding:14px;border-radius:16px;
+  }
+  body.minimal-lab #planeCanvasWrap{
+    margin:0 8px;height:clamp(280px,44svh,430px);min-height:260px;border-radius:12px;
+  }
+  body.minimal-lab .visual-toolbar{
+    min-height:52px;padding:9px 11px;gap:7px;align-items:center;
+  }
+  body.minimal-lab .canvas-title b{font-size:16px}
+  body.minimal-lab .toolbar-tools{gap:4px;flex-wrap:wrap}
+  body.minimal-lab .tool-btn,
+  body.minimal-lab .view-options>summary{
+    min-height:40px;padding:8px 10px;border-radius:9px;font-size:13px;
+  }
+  body.minimal-lab .transport-bar{
+    position:sticky;bottom:0;z-index:18;display:flex;flex-wrap:wrap;gap:8px;
+    padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+    border-top:1px solid #edf1ed;border-radius:0 0 16px 16px;
+    background:rgba(255,255,255,.97);box-shadow:0 -5px 18px rgba(35,60,45,.08);
+    backdrop-filter:blur(12px);
+  }
+  body.minimal-lab .transport-buttons{display:flex;gap:7px}
+  body.minimal-lab .transport-btn{width:44px;height:44px;min-width:44px;border-radius:11px}
+  body.minimal-lab .transport-btn.primary{width:50px;min-width:50px}
+  body.minimal-lab .timeline{order:3;flex:1 1 100%;min-width:0}
+  body.minimal-lab .timeline-labels{justify-content:space-between}
+  body.minimal-lab .timeline-labels>span{display:inline;font-size:12px;color:#6c7c70}
+  body.minimal-lab .timeline-labels strong{font-size:13px}
+  body.minimal-lab .timeline input{height:8px;margin:6px 0 2px}
+  body.minimal-lab .speed-control{display:flex;align-items:center;gap:7px;margin-left:auto}
+  body.minimal-lab .speed-control label{display:block!important;font-size:12px;color:#65766a}
+  body.minimal-lab .speed-control select{min-height:42px;padding:8px 10px;font-size:14px}
+  body.minimal-lab .settings-tabs{
+    position:sticky;top:58px;z-index:12;margin:0 0 14px;padding:4px;
+    background:rgba(240,242,239,.97);backdrop-filter:blur(8px);
+  }
+  body.minimal-lab .settings-tabs label{
+    min-height:44px;display:flex;align-items:center;justify-content:center;font-size:15px;
+  }
+  body.minimal-lab .field-row,
+  body.minimal-lab .particle-row{min-height:48px;padding:11px 12px}
+  body.minimal-lab .add-row select,
+  body.minimal-lab .editor-field input,
+  body.minimal-lab .editor-field select,
+  body.minimal-lab .field-control input,
+  body.minimal-lab .field-control select{min-height:48px;font-size:16px}
+  body.minimal-lab .add-row .btn-add{min-height:48px}
+  body.minimal-lab .relation-section{padding-top:16px!important}
+  body.minimal-lab .relation-controls{gap:12px}
+  body.minimal-lab .relation-equation{
+    grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+    grid-template-areas:"label label label" "input times measure";
+    gap:8px;padding:12px;border-radius:12px;
+  }
+  body.minimal-lab .relation-equation>span:first-child{grid-area:label;font-size:13px}
+  body.minimal-lab .relation-equation>input#relationRatioInput{
+    grid-area:input;width:100%;min-width:0;min-height:50px;padding:10px 12px;font-size:18px;
+  }
+  body.minimal-lab .relation-equation>span:nth-of-type(2){grid-area:times;font-size:16px}
+  body.minimal-lab .relation-equation>strong#relationMeasureLabel{
+    grid-area:measure;align-self:center;font-size:13px;
+  }
+  body.minimal-lab .relation-ratio-preview{font-size:12px;line-height:1.55;margin:0}
+  body.minimal-lab .relation-math-keypad{display:grid;gap:8px;margin-top:2px}
+  body.minimal-lab .ratio-keypad-grid button{min-height:50px;font-size:17px}
+  body.minimal-lab .relation-actions{grid-template-columns:1fr;gap:7px}
+  body.minimal-lab .relation-actions button{min-height:48px;font-size:14px}
+  body.minimal-lab .relation-status{font-size:13px;line-height:1.65;padding:11px 12px}
+  body.minimal-lab .editor-card{gap:14px 10px}
+  body.minimal-lab .editor-field label{font-size:13px}
+  body.minimal-lab .canvas-bottom-row{display:flex!important;justify-content:flex-end;padding:8px 12px}
+  body.minimal-lab .canvas-bottom-row span{display:none}
+}
+@media(max-width:380px){
+  body.minimal-lab .app-shell{padding-left:8px;padding-right:8px}
+  body.minimal-lab .brand strong{font-size:15px}
+  body.minimal-lab .topbar{margin-left:-8px;margin-right:-8px;padding-left:8px;padding-right:8px}
+  body.minimal-lab .visual-toolbar{padding-left:8px;padding-right:8px}
+  body.minimal-lab .tool-btn,body.minimal-lab .view-options>summary{padding:7px 8px;font-size:12px}
+  body.minimal-lab #planeCanvasWrap{margin-left:6px;margin-right:6px}
+  body.minimal-lab .control-panel{padding:12px}
+  body.minimal-lab .ratio-keypad-grid{gap:6px}
+  body.minimal-lab .ratio-keypad-grid button{min-height:48px}
+}
