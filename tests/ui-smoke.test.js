@@ -156,3 +156,11 @@ test('AI assistant uses production API only on GitHub Pages and same-origin API 
   const assistant=readFileSync(new URL('../src/ai-assistant.js',import.meta.url),'utf8');
   assert.match(assistant,/location\.hostname\.endsWith\('\.github\.io'\)\?'https:\/\/charged-particle-lab\.vercel\.app\/api\/assistant':'\/api\/assistant'/);
 });
+
+
+test('AI API requests have a bounded client wait and distinguish Vercel 504 responses',()=>{
+ const assistant=readFileSync(new URL('../src/ai-assistant.js',import.meta.url),'utf8');
+ assert.match(assistant,/setTimeout\(\(\)=>controller\.abort\(\),55000\)/);
+ assert.match(assistant,/response\.status===504/);
+ assert.match(assistant,/实验参数尚未应用/);
+});
