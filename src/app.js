@@ -359,7 +359,7 @@ function bindRelationControls(){
 function renderFieldEditor(){
   const f=getSelectedField(),box=$('fieldEditor');if(!f){box.innerHTML='';return;}
   const derivedB=state.relation.enabled&&state.relation.adjust==='field'&&state.relation.fieldId===f.id;
-  let html=editorInput(derivedB?'磁感应强度 B（自动）':'磁感应强度 B','B',f.B,'T','0.001',false,derivedB)+`<div class="editor-field"><label>磁场方向</label><select data-field-key="direction"><option value="out" ${f.direction==='out'?'selected':''}>⊙ 向外</option><option value="in" ${f.direction==='in'?'selected':''}>⊗ 向里</option></select></div>`;
+  let html=editorInput(derivedB?'磁感应强度 B（自动）':`磁感应强度 B${f.demoB?'（演示值）':''}`,'B',f.B,'T','0.001',false,derivedB)+`<div class="editor-field"><label>磁场方向</label><select data-field-key="direction"><option value="out" ${f.direction==='out'?'selected':''}>⊙ 向外</option><option value="in" ${f.direction==='in'?'selected':''}>⊗ 向里</option></select></div>`;
   if(f.shape==='arcCorner'){
     html+=editorInput('圆弧圆心 P 的 x','x',f.x,'m','0.001')+editorInput('圆弧圆心 P 的 y','y',f.y,'m','0.001');
     html+=editorInput('四分之一圆弧半径 R','r',f.r,'m','0.001')+`<div class="editor-field wide"><label>磁场几何模型</label><div class="geometry-model-note">第一象限内、四分之一圆弧外侧；边界由两条垂直射线和圆弧 bc 组成。O 点按 P 右侧 2R 自动定位。</div></div>`;
@@ -382,6 +382,7 @@ function renderFieldEditor(){
       const pts=input.value.split('\n').map(s=>s.trim()).filter(Boolean).map(s=>s.split(/[，,\s]+/).map(Number)).filter(a=>a.length>=2&&a.every(Number.isFinite)).map(a=>({x:a[0],y:a[1]}));
       if(pts.length>=3){f.points=pts;f.arc=null;}
     }else if(key==='direction'||key==='name'||key==='quadrant')f[key]=input.value;
+    else if(key==='B')f.demoB=false;
     else if(key==='arcCx')f.arc={...f.arc,cx:Number(input.value)};
     else if(key==='arcCy')f.arc={...f.arc,cy:Number(input.value)};
     else if(key==='arcStartAngle')f.arc={...f.arc,startAngle:Number(input.value)};
@@ -769,6 +770,7 @@ function applyConfig(data){
       arc:raw.arc&&typeof raw.arc==='object'?raw.arc:null,
       quadrant:['NE','NW','SW','SE'].includes(raw.quadrant)?raw.quadrant:'NE',
       markers:Array.isArray(raw.markers)?raw.markers.slice(0,12).map(marker=>({label:String(marker?.label??'').slice(0,8),positionAngle:number(marker?.positionAngle,NaN)})).filter(marker=>marker.label&&Number.isFinite(marker.positionAngle)):[],
+      demoB:raw.demoB===true,
       enabled:raw.enabled!==false
     });
   });
@@ -826,7 +828,7 @@ function applyAssistantProposal(proposal,{start=false}={}){
     const index=config.fields.findIndex(f=>f.id===config.selectedField);
     if(fieldPatch.action==='update'&&index>=0){
       const old=config.fields[index],shape=patch.shape||(patch.arc?'polygon':old.shape),merged={...old,...patch,id:old.id};
-      if(!Object.prototype.hasOwnProperty.call(patch,'B'))merged.B=sharedDemoB;
+      if(!Object.prototype.hasOwnProperty.call(patch,'B')){merged.B=sharedDemoB;merged.demoB=true;}else merged.demoB=false;
       if(shape==='arcCorner'){merged.arc=null;merged.points=null;if(!Object.prototype.hasOwnProperty.call(patch,'r'))merged.r=.045;merged.name=patch.name||'四分之一圆弧外侧磁场';}
       if(shape!==old.shape&&!Object.prototype.hasOwnProperty.call(patch,'points'))merged.points=null;
       if(merged.arc){
@@ -836,7 +838,7 @@ function applyAssistantProposal(proposal,{start=false}={}){
       config.fields[index]=makeField(shape,merged);config.selectedField=old.id;
     }else{
       const id='ai-field-'+Date.now()+'-'+config.fields.length,shape=patch.shape||(patch.arc?'polygon':'rect');
-      const merged={...patch,id,name:patch.name||'AI 设置磁场',B:patch.B??sharedDemoB};
+      const merged={...patch,id,name:patch.name||'AI 设置磁场',B:patch.B??sharedDemoB,demoB:patch.B===undefined};
       if(shape==='arcCorner'){merged.arc=null;merged.points=null;merged.r=Number.isFinite(Number(patch.r))&&Number(patch.r)>0?patch.r:.045;merged.quadrant=patch.quadrant||'NE';merged.name=patch.name||'四分之一圆弧外侧磁场';}
       if(merged.arc){
         if(!Number.isFinite(Number(merged.r))||Number(merged.r)<=0)merged.r=.045;
@@ -867,6 +869,7 @@ function applyAssistantProposal(proposal,{start=false}={}){
         else if(chargeSign==='neutral')patch.q=0;
       }
       patch.label=patch.label||'自定义粒子（演示参数）';
+      if(patch.demoValues===true&&!String(patch.label).includes('演示'))patch.label+='（演示参数）';
     }
     if(Object.keys(patch).length){
       const index=config.particles.findIndex(p=>p.id===config.selectedParticle);
