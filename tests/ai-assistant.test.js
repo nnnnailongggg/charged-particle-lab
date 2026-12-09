@@ -155,7 +155,7 @@ test('AI prompt explicitly retains conditions not directly representable by a si
 });
 
 
-test('uses a fast evidence pass and a bounded medium-reasoning scene pass',()=>{
+test('uses a fast evidence pass and a bounded low-reasoning scene pass',()=>{
  const evidence=stageRequestOptions('evidence'),scene=stageRequestOptions('scene');
  assert.deepEqual(evidence,{thinkingType:'disabled',reasoningEffort:null,maxTokens:4096,includeImage:true,timeoutMs:20000});
  assert.deepEqual(scene,{thinkingType:'enabled',reasoningEffort:'low',maxTokens:8192,includeImage:false,timeoutMs:22000});
@@ -166,7 +166,7 @@ test('uses a fast evidence pass and a bounded medium-reasoning scene pass',()=>{
  assert.deepEqual(evidenceRequest.response_format,{type:'json_object'});
  const sceneRequest=buildCompletionRequest({model:'deepseek-flash',content:'根据证据建立物理场景',...scene});
  assert.deepEqual(sceneRequest.thinking,{type:'enabled'});
- assert.equal(sceneRequest.reasoning_effort,'medium');
+ assert.equal(sceneRequest.reasoning_effort,'low');
  assert.equal(sceneRequest.max_tokens,8192);
  assert.equal(sceneRequest.response_format.type,'json_object');
 });
@@ -373,6 +373,6 @@ test('same-origin health GET may omit Origin but POST still requires an allowed 
 test('normalizes base64 image data and detects the real image MIME from file bytes',()=>{
  const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jpWQAAAAASUVORK5CYII=';
  assert.equal(normalizeImageDataUrl('data:image/png;base64,'+png),'data:image/png;base64,'+png);
- assert.throws(()=>normalizeImageDataUrl('data:image/jpeg;base64,'+png),/PNG/);
+ assert.equal(normalizeImageDataUrl('data:image/jpeg;base64,'+png),'data:image/png;base64,'+png);
  assert.throws(()=>normalizeImageDataUrl('data:image/png;base64,%%%'),/格式无效/);
 });
