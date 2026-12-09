@@ -46,6 +46,13 @@ export function makeArcSectorPoints(arc = {}, radiusFallback = 0.045) {
   return points;
 }
 
+export function resolveSceneFieldId(sceneFieldId, sceneFieldToRuntimeId, existingRuntimeIds = new Set()) {
+  if (!sceneFieldId) return null;
+  const mapped = sceneFieldToRuntimeId?.get(sceneFieldId);
+  if (mapped) return mapped;
+  return existingRuntimeIds.has(sceneFieldId) ? sceneFieldId : null;
+}
+
 export function makeField(shape = 'rect', values = {}) {
   const base = {
     id: values.id ?? `f-${Math.random().toString(36).slice(2, 8)}`,
