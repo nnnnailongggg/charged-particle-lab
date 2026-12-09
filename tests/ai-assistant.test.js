@@ -371,7 +371,7 @@ test('same-origin health GET may omit Origin but POST still requires an allowed 
 });
 
 test('normalizes base64 image data and detects the real image MIME from file bytes',()=>{
- const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jpWQAAAAASUVORK5CYII=';
+ const png='iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGklEQVR42mP8//8/AymAiYFEMKphVMPQ0QAAVW0DHfeH1GIAAAAASUVORK5CYII=';
  assert.equal(normalizeImageDataUrl('data:image/png;base64,'+png),'data:image/png;base64,'+png);
  assert.equal(normalizeImageDataUrl('data:image/jpeg;base64,'+png),'data:image/png;base64,'+png);
  assert.throws(()=>normalizeImageDataUrl('data:image/png;base64,%%%'),/格式无效/);
