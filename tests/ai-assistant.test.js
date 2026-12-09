@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseJson,sanitizeProposal,buildPrompt,buildCompletionRequest,extractCompletion,isAllowedOrigin,stageRequestOptions,parseStageCompletion} from '../api/assistant.js';
+import {parseJson,sanitizeProposal,buildPrompt,buildCompletionRequest,extractCompletion,isAllowedOrigin,isAllowedRequestOrigin,normalizeImageDataUrl,stageRequestOptions,parseStageCompletion} from '../api/assistant.js';
 
 test('parses a fenced JSON response from the model',()=>{
  const fence=String.fromCharCode(96).repeat(3);
@@ -158,7 +158,7 @@ test('AI prompt explicitly retains conditions not directly representable by a si
 test('uses a fast evidence pass and a bounded medium-reasoning scene pass',()=>{
  const evidence=stageRequestOptions('evidence'),scene=stageRequestOptions('scene');
  assert.deepEqual(evidence,{thinkingType:'disabled',reasoningEffort:null,maxTokens:4096,includeImage:true,timeoutMs:20000});
- assert.deepEqual(scene,{thinkingType:'enabled',reasoningEffort:'medium',maxTokens:8192,includeImage:false,timeoutMs:22000});
+ assert.deepEqual(scene,{thinkingType:'enabled',reasoningEffort:'low',maxTokens:8192,includeImage:false,timeoutMs:22000});
  const evidenceRequest=buildCompletionRequest({model:'deepseek-flash',content:'识别题图',...evidence});
  assert.deepEqual(evidenceRequest.thinking,{type:'disabled'});
  assert.equal(evidenceRequest.reasoning_effort,undefined);
@@ -355,4 +355,24 @@ test('does not retry truncated stage output, preventing a second long model call
  assert.throws(()=>parseStageCompletion({text:'{"fields":[',finishReason:'length'},'scene'),/输出达到长度上限/);
  assert.throws(()=>parseStageCompletion({text:'',finishReason:'stop'},'evidence'),/没有返回有效内容/);
  assert.deepEqual(parseStageCompletion({text:'{"ok":true}',finishReason:'stop'},'scene'),{ok:true});
+});
+
+
+test('uses low rather than medium reasoning effort for the scene stage because DeepSeek maps medium to high',()=>{
+ const request=buildCompletionRequest({model:'deepseek-flash',content:'场景',...stageRequestOptions('scene')});
+ assert.equal(request.reasoning_effort,'low');
+});
+
+test('same-origin health GET may omit Origin but POST still requires an allowed origin',()=>{
+ assert.equal(isAllowedRequestOrigin(undefined,'GET'),true);
+ assert.equal(isAllowedRequestOrigin(undefined,'POST'),false);
+ assert.equal(isAllowedRequestOrigin('https://charged-particle-abc-3385084461-5353.vercel.app','POST'),true);
+ assert.equal(isAllowedRequestOrigin('https://evil.example','GET'),false);
+});
+
+test('normalizes base64 image data and detects the real image MIME from file bytes',()=>{
+ const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jpWQAAAAASUVORK5CYII=';
+ assert.equal(normalizeImageDataUrl('data:image/png;base64,'+png),'data:image/png;base64,'+png);
+ assert.throws(()=>normalizeImageDataUrl('data:image/jpeg;base64,'+png),/PNG/);
+ assert.throws(()=>normalizeImageDataUrl('data:image/png;base64,%%%'),/Base64|编码/);
 });
