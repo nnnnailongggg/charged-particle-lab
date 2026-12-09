@@ -276,3 +276,23 @@ test('prompt keeps multiple-choice option hypotheses out of experimental configu
  assert.match(prompt,/circleBoundaryPoint/);
  assert.match(prompt,/不能放在圆心/);
 });
+
+test('preserves named cardinal points on a circular magnetic boundary',()=>{
+ const p=sanitizeProposal({
+  field:{action:'update',shape:'circle',x:0,y:0,r:null,direction:'in',markers:[
+   {label:'P',positionAngle:-90},{label:'Q',positionAngle:90},{label:'M',positionAngle:180},{label:'N',positionAngle:0}
+  ]},
+  particle:{action:'update',preset:'custom',chargeSign:'positive',anchor:{kind:'circleBoundaryPoint',positionAngle:-90}},
+  facts:['P、Q 为竖直直径端点，M、N 为水平直径端点。'],
+  warnings:[],questions:[],assumptions:[]
+ });
+ assert.deepEqual(p.field.markers,[
+  {label:'P',positionAngle:-90},{label:'Q',positionAngle:90},{label:'M',positionAngle:180},{label:'N',positionAngle:0}
+ ]);
+});
+
+test('prompt preserves named points on circular regions for exit-position analysis',()=>{
+ const prompt=buildPrompt('P、Q 为竖直直径两端点，M、N 为水平直径两端点。粒子从 P 射入。',{});
+ assert.match(prompt,/必须保留为 field\.markers/);
+ assert.match(prompt,/P:-90°、Q:90°、M:180°、N:0°/);
+});
