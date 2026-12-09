@@ -193,18 +193,36 @@ export function buildPrompt(text,current){
  '用户补充或口述内容：'+(text||'无，请从图片识别。')
  ].join('\n');
 }
-export function buildCompletionRequest({model,content,messages,jsonMode=true,system=SYSTEM_MESSAGE}){
+export function stageRequestOptions(stage){
+ if(stage==='evidence')return {thinkingType:'disabled',reasoningEffort:null,maxTokens:4096,includeImage:true,timeoutMs:20000};
+ return {thinkingType:'enabled',reasoningEffort:'medium',maxTokens:8192,includeImage:false,timeoutMs:22000};
+}
+export function buildCompletionRequest({model,content,messages,jsonMode=true,system=SYSTEM_MESSAGE,thinkingType='disabled',reasoningEffort=null,maxTokens=4096}){
  const userMessages=Array.isArray(messages)?messages:[{role:'user',content}];
- const requestBody={model,thinking:{type:'enabled'},reasoning_effort:'high',max_tokens:8192,messages:[system,...userMessages]};
+ const requestBody={model,max_tokens:maxTokens,messages:[system,...userMessages],thinking:{type:thinkingType}};
+ if(thinkingType==='enabled'&&reasoningEffort)requestBody.reasoning_effort=reasoningEffort;
  if(jsonMode)requestBody.response_format={type:'json_object'};
  return requestBody;
 }
-async function deepseekFetch(url,options){
+export function parseStageCompletion(completion,stage){
+ const label=stage==='evidence'?'题干与图示证据提取':'物理场景建模';
+ if(completion.finishReason==='length')throw new Error(label+'输出达到长度上限；为避免不完整场景，本次不会重试或应用。请裁剪题图后重试。');
+ if(!completion.text?.trim())throw new Error(completion.refusal||label+'没有返回有效内容，请更换清晰题图后重试。');
+ try{return parseJson(completion.text);}
+ catch{throw new Error(label+'已返回内容，但结构化结果无法解析；本次不会应用不完整配置，请重试。');}
+}
+async function deepseekRequest(url,options,timeoutMs=18000){
  const key=process.env.DEEPSEEK_API_KEY;
  if(!key)throw new Error('尚未配置 DeepSeek API Key，请先在 Vercel 环境变量中设置 DEEPSEEK_API_KEY。');
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),18000);
- try{return await fetch(url,{...options,headers:{...(options.headers||{}),Authorization:'Bearer '+key},signal:controller.signal});}
- finally{clearTimeout(timer);}
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
+ try{
+  const response=await fetch(url,{...options,headers:{...(options.headers||{}),Authorization:'Bearer '+key},signal:controller.signal});
+  // Keep the abort timer active while consuming the response body. Previously it
+  // was cleared as soon as headers arrived, so a stalled body could occupy the
+  // Vercel function until its hard 60-second timeout.
+  const raw=await response.text();
+  return {response,raw};
+ }finally{clearTimeout(timer);}
 }
 async function parseRequest(body){
  const image=typeof body.imageData==='string'?body.imageData:'',text=typeof body.text==='string'?body.text.slice(0,5000):'';
@@ -214,39 +232,42 @@ async function parseRequest(body){
  const model=process.env.DEEPSEEK_MODEL||'deepseek-flash';
  const current=currentContext(body.current||{});
  const systemFor={evidence:{role:'system',content:'你只负责从高中物理题目中提取可核对的文字与图示证据。不要直接生成实验配置，不要解题，不要把选择题选项当作已知条件。输出符合 JSON 结构的证据清单。'},scene:{role:'system',content:'你是高中物理场景建模器。根据原题和证据清单生成 Physics Scene IR。必须保留证据来源、未知量和区域关系；不得编造题目条件。输出符合 JSON 结构的场景对象。'}};
- async function requestCompletion(stagePrompt,stage,jsonMode){
+ const requestDeadline=Date.now()+52000;
+ async function requestCompletion(stagePrompt,stage){
+  const settings=stageRequestOptions(stage);
+  const remaining=requestDeadline-Date.now();
+  if(remaining<3000)throw new Error('AI 识别已接近服务器处理时限，请裁剪题目图片后重试。');
+  const timeoutMs=Math.max(1000,Math.min(settings.timeoutMs,remaining-2500));
   const userContent=[{type:'text',text:stagePrompt}];
-  if(image)userContent.push({type:'image_url',image_url:{url:image,detail:'original'}});
-  const requestBody=buildCompletionRequest({model,messages:[{role:'user',content:userContent}],system:systemFor[stage],jsonMode});
-  const response=await deepseekFetch('https://api.deepseek.com/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(requestBody)});
-  const raw=await response.text();
+  // The first stage extracts all visual evidence. The second stage consumes
+  // that structured evidence instead of sending the same image a second time.
+  if(image&&settings.includeImage)userContent.push({type:'image_url',image_url:{url:image}});
+  const requestBody=buildCompletionRequest({
+   model,messages:[{role:'user',content:userContent}],system:systemFor[stage],
+   thinkingType:settings.thinkingType,reasoningEffort:settings.reasoningEffort,maxTokens:settings.maxTokens
+  });
+  const started=Date.now();
+  let result;
+  try{
+   result=await deepseekRequest('https://api.deepseek.com/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(requestBody)},timeoutMs);
+  }catch(error){
+   if(error?.name==='AbortError')throw new Error((stage==='evidence'?'题干与图示证据提取':'物理场景建模')+'超过 '+Math.round(timeoutMs/1000)+' 秒仍未完成，已主动停止，避免网页等待至 504。请裁剪题目图片后重试。');
+   throw error;
+  }
+  const {response,raw}=result;
+  console.info('[AI assistant] stage completed',{stage,model,elapsedMs:Date.now()-started,status:response.status,hasImage:settings.includeImage&&!!image,responseChars:raw.length});
   if(!response.ok){
-   console.error('[AI assistant] DeepSeek upstream request failed',{stage,model,status:response.status,hasImage:!!image,imageLength:image.length,body:raw.slice(0,1600)});
+   console.error('[AI assistant] DeepSeek upstream request failed',{stage,model,status:response.status,hasImage:settings.includeImage&&!!image,imageLength:settings.includeImage?image.length:0,body:raw.slice(0,1200)});
    if(response.status===401)throw new Error('DeepSeek API Key 无效或未授权，请检查 Vercel 中的 DEEPSEEK_API_KEY。');
    if(response.status===402)throw new Error('DeepSeek API 余额不足，请前往 DeepSeek 开放平台充值。');
    if(response.status===429)throw new Error('AI 服务请求较多，请稍后重试。');
-   throw new Error(stage==='evidence'?'题目证据提取服务暂时不可用（'+response.status+'）':'物理场景建模服务暂时不可用（'+response.status+'）');
+   throw new Error((stage==='evidence'?'题目证据提取':'物理场景建模')+'服务暂时不可用（'+response.status+'）');
   }
   let payload;try{payload=JSON.parse(raw);}catch{throw new Error('AI 服务返回格式异常');}
   return extractCompletion(payload);
  }
- let retryUsed=false;
  async function runStage(stagePrompt,stage){
-  let completion=await requestCompletion(stagePrompt,stage,true),parsed=null;
-  if(completion.text.trim())try{parsed=parseJson(completion.text);}catch{}
-  if(!parsed){
-   if(retryUsed)throw new Error('模型连续两次未能生成有效结构化结果；为避免错误配置，本次停止应用。');
-   retryUsed=true;
-   console.warn('[AI assistant] structured stage retry',{stage,model,finishReason:completion.finishReason,hasImage:!!image,refusal:!!completion.refusal});
-   completion=await requestCompletion(stagePrompt,stage,false);
-   if(!completion.text.trim())throw new Error(completion.refusal||'AI 未能完成'+(stage==='evidence'?'题目证据提取':'物理场景建模')+'，请更换清晰完整的题目照片后重试。');
-   try{parsed=parseJson(completion.text);}catch(error){
-    if(completion.finishReason==='length')throw new Error('AI 输出达到长度上限，'+(stage==='evidence'?'证据提取':'物理场景')+'内容不完整。');
-    throw new Error('AI 已返回内容，但'+(stage==='evidence'?'证据清单':'物理场景')+'格式无法解析，请重试。');
-   }
-  }
-  if(completion.finishReason==='length')throw new Error('AI 输出达到长度上限，'+(stage==='evidence'?'证据清单':'物理场景')+'内容可能不完整。');
-  return parsed;
+  return parseStageCompletion(await requestCompletion(stagePrompt,stage),stage);
  }
 
  const evidenceRaw=await runStage(buildPerceptionPrompt(text),'evidence');
@@ -266,8 +287,7 @@ async function transcribeRequest(body){
  if(audioBuffer.readUInt16LE(20)!==1||audioBuffer.readUInt16LE(22)!==1||audioBuffer.readUInt16LE(34)!==16)throw new Error('录音必须为 16 位 PCM 单声道 WAV 格式');
  const form=new FormData();
  form.append('file',new Blob([audioBuffer],{type:'audio/wav'}),'physics-lab-voice.wav');
- const response=await deepseekFetch('https://api.deepseek.com/v1/tools/asr',{method:'POST',body:form});
- const raw=await response.text();
+ const {response,raw}=await deepseekRequest('https://api.deepseek.com/v1/tools/asr',{method:'POST',body:form},18000);
  if(!response.ok){
   if(response.status===401)throw new Error('DeepSeek API Key 无效或未授权，请检查 Vercel 环境变量。');
   if(response.status===402)throw new Error('DeepSeek API 余额不足，请前往 DeepSeek 开放平台充值。');
