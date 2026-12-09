@@ -139,9 +139,24 @@ test('AI image uploads preserve readable source images and use higher-resolution
 test('geometric ratio control has no prefilled hypothesis before a user enables it',()=>{
   assert.match(html,/id="relationRatioInput" type="text" value=""[^>]*placeholder="如 √2、sqrt\(3\)\/2、3\/2"/);
   assert.match(html,/id="relationRatioPreview"/);
+  assert.match(html,/id="relationMathKeypad"/);
+  assert.match(html,/data-ratio-action="sqrt"/);
+  assert.match(html,/data-ratio-key="fraction"/);
+  assert.match(html,/inputmode="none"/);
+  assert.match(app,/function bindRelationMathKeypad\(\)/);
+  assert.match(app,/setRangeText\('√\(\)'/);
   assert.match(app,/parseMathExpression/);
   assert.match(app,/relation:\{enabled:false,fieldId:'field-1',particleId:'p-1',measureKey:'width',ratio:null/);
   assert.match(app,/ratio:savedRelation\.enabled===true[^,]+\?Number\(savedRelation\.ratio\):null/);
+});
+
+test('mobile math keypad supports cursor-aware root, fraction, delete and clear actions',()=>{
+  assert.match(app,/data-ratio-action/);
+  assert.match(app,/selectionStart/);
+  assert.match(app,/setRangeText/);
+  assert.match(css,/\.ratio-keypad-grid\{display:grid;grid-template-columns:repeat\(4/);
+  assert.match(css,/position:sticky;bottom:0/);
+  assert.match(css,/grid-template-areas:"label label label"/);
 });
 
 test('ratio apply button enables only after a valid multiplier is entered',()=>{

@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f5f7fa" />
   <meta name="description" content="高中物理带电粒子在磁场中运动的交互实验室：自定义磁场和粒子，实时观察二维运动轨迹。" />
   <title>带电粒子运动实验室 · PHYSICS LAB</title>
-  <link rel="stylesheet" href="./styles.css?v=1.2.7" />
+  <link rel="stylesheet" href="./styles.css?v=1.2.8" />
   <style>
 /* V1.4 | minimal classroom workspace */
 body.minimal-lab{background:#f5f5f3;color:#202c35;font:15px system-ui,-apple-system,BlinkMacSystemFont,"Microsoft YaHei",sans-serif}
@@ -160,8 +160,36 @@ body.minimal-lab{background:#f5f5f3;color:#202c35;font:15px system-ui,-apple-sys
                   <div class="editor-field wide"><label for="relationParticleSelect">作用粒子</label><select id="relationParticleSelect"></select></div>
                   <div class="editor-field wide"><label for="relationMeasureSelect">几何参照量</label><select id="relationMeasureSelect"></select></div>
                   <p class="relation-help">三角形 / 多边形的边 AB、BC 等按顶点坐标列表顺序命名。</p>
-                  <div class="relation-equation"><span>轨迹半径 r =</span><input id="relationRatioInput" type="text" value="" placeholder="如 √2、sqrt(3)/2、3/2" autocomplete="off" spellcheck="false" inputmode="text" aria-label="轨迹半径与几何参照量的倍数" aria-describedby="relationRatioPreview"><span>×</span><strong id="relationMeasureLabel">参照量</strong></div>
+                  <div class="relation-equation"><span>轨迹半径 r =</span><input id="relationRatioInput" type="text" value="" placeholder="如 √2、sqrt(3)/2、3/2" autocomplete="off" spellcheck="false" inputmode="none" aria-label="轨迹半径与几何参照量的倍数" aria-describedby="relationRatioPreview relationMathHint"><span>×</span><strong id="relationMeasureLabel">参照量</strong></div>
                   <small id="relationRatioPreview" class="relation-ratio-preview" aria-live="polite">支持 √、sqrt()、分数和四则运算，例如 √2、sqrt(3)/2</small>
+                  <div id="relationMathKeypad" class="relation-math-keypad" aria-label="数学表达式键盘">
+                    <p id="relationMathHint" class="ratio-keypad-hint">手机可直接点按：先输入分子，点“分数线 /”，再输入分母。根号键会插入 √()，数字自动填入括号；可用箭头移动光标。</p>
+                    <div class="ratio-keypad-grid">
+                      <button type="button" data-ratio-action="sqrt" aria-label="插入根号">√()</button>
+                      <button type="button" data-ratio-key="fraction" aria-label="插入分数线">分数线 /</button>
+                      <button type="button" data-ratio-key="(">(</button>
+                      <button type="button" data-ratio-key=")">)</button>
+                      <button type="button" data-ratio-key="7">7</button>
+                      <button type="button" data-ratio-key="8">8</button>
+                      <button type="button" data-ratio-key="9">9</button>
+                      <button type="button" data-ratio-action="backspace" aria-label="退格">⌫</button>
+                      <button type="button" data-ratio-key="4">4</button>
+                      <button type="button" data-ratio-key="5">5</button>
+                      <button type="button" data-ratio-key="6">6</button>
+                      <button type="button" data-ratio-key="×">×</button>
+                      <button type="button" data-ratio-key="1">1</button>
+                      <button type="button" data-ratio-key="2">2</button>
+                      <button type="button" data-ratio-key="3">3</button>
+                      <button type="button" data-ratio-key="÷">÷</button>
+                      <button type="button" data-ratio-key="0">0</button>
+                      <button type="button" data-ratio-key=".">.</button>
+                      <button type="button" data-ratio-key="+">+</button>
+                      <button type="button" data-ratio-key="−">−</button>
+                      <button type="button" data-ratio-action="left" aria-label="光标左移">←</button>
+                      <button type="button" data-ratio-action="right" aria-label="光标右移">→</button>
+                      <button type="button" data-ratio-action="clear" class="ratio-key-clear">清空</button>
+                    </div>
+                  </div>
                   <div class="editor-field wide"><label for="relationAdjustSelect">自动调整方式</label><select id="relationAdjustSelect"><option value="speed">自动调整粒子速度 v（推荐）</option><option value="field">自动调整磁感应强度 B</option><option value="none">不调整，只检查现有参数</option></select></div>
                   <div class="relation-actions"><button type="button" class="btn btn-outline full-btn" id="relationApply">应用并锁定比例</button><button type="button" class="btn btn-quiet full-btn" id="relationRelease" disabled>解除锁定</button></div>
                   <p id="relationStatus" class="relation-status" aria-live="polite">选择磁场的几何尺寸，设置轨迹半径与它的倍数，网站会自动计算需要调整的物理量。</p>
@@ -322,6 +350,6 @@ body.minimal-lab{background:#f5f5f3;color:#202c35;font:15px system-ui,-apple-sys
   </div>
 </dialog>
 
-  <script type="module" src="./src/app.js?v=1.9.11"></script>
+  <script type="module" src="./src/app.js?v=1.9.12"></script>
 </body>
 </html>

@@ -181,12 +181,46 @@ try {
 
   await page.setViewportSize({ width:390, height:844 });
   await page.waitForTimeout(150);
-  const mobile = await page.evaluate(() => ({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,canvas:document.querySelector('#planeCanvas').getBoundingClientRect().width}));
+  const mobile = await page.evaluate(() => ({
+    width:innerWidth,
+    scrollWidth:document.documentElement.scrollWidth,
+    canvas:document.querySelector('#planeCanvas').getBoundingClientRect().width,
+    keypad:document.querySelector('#relationMathKeypad').getBoundingClientRect().width,
+    keypadDisplay:getComputedStyle(document.querySelector('#relationMathKeypad')).display,
+    transportPosition:getComputedStyle(document.querySelector('#magnet-plane .transport-bar')).position
+  }));
   assert.ok(mobile.scrollWidth <= mobile.width + 1, 'mobile page has horizontal overflow: ' + JSON.stringify(mobile));
   assert.ok(mobile.canvas > 250, 'mobile canvas is too narrow: ' + JSON.stringify(mobile));
+  assert.equal(mobile.keypadDisplay,'grid','mobile math keypad should be visible');
+  assert.ok(mobile.keypad > 250,'mobile math keypad should use the available width');
+  assert.equal(mobile.transportPosition,'sticky','mobile playback controls should remain easy to reach');
+
+  // Exercise the on-screen keypad exactly as a phone user would.
+  await ratioInput.fill('');
+  await page.locator('#relationMathKeypad [data-ratio-action="sqrt"]').click();
+  assert.equal(await ratioInput.inputValue(),'√()','root key should insert an editable radical template');
+  assert.equal(await ratioInput.evaluate(el=>el.selectionStart),2,'root key should place the caret inside the radical');
+  await page.locator('#relationMathKeypad [data-ratio-key="3"]').click();
+  assert.equal(await ratioInput.inputValue(),'√(3)','number key should fill the radical');
+  await page.locator('#relationMathKeypad [data-ratio-action="right"]').click();
+  await page.locator('#relationMathKeypad [data-ratio-key="fraction"]').click();
+  await page.locator('#relationMathKeypad [data-ratio-key="2"]').click();
+  assert.equal(await ratioInput.inputValue(),'√(3)/2','fraction key should insert the fraction line at the caret');
+  assert.match(await ratioPreview.textContent(),/0\.8660254/,'keypad expression should be evaluated immediately');
+  await page.locator('#relationMathKeypad [data-ratio-action="backspace"]').click();
+  assert.equal(await ratioInput.inputValue(),'√(3)/','backspace should delete the character before the caret');
+  await page.locator('#relationMathKeypad [data-ratio-action="clear"]').click();
+  assert.equal(await ratioInput.inputValue(),'','clear key should empty the expression');
+
+  await page.setViewportSize({ width:320, height:740 });
+  await page.waitForTimeout(100);
+  const narrow = await page.evaluate(() => ({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,canvas:document.querySelector('#planeCanvas').getBoundingClientRect().width,keypad:document.querySelector('#relationMathKeypad').getBoundingClientRect().width}));
+  assert.ok(narrow.scrollWidth <= narrow.width + 1, '320px mobile page has horizontal overflow: ' + JSON.stringify(narrow));
+  assert.ok(narrow.canvas > 250, '320px mobile canvas is too narrow: ' + JSON.stringify(narrow));
+  assert.ok(narrow.keypad > 250, '320px mobile keypad is too narrow: ' + JSON.stringify(narrow));
 
   assert.deepEqual(errors, [], 'browser console/runtime errors: ' + errors.join(' | '));
-  process.stdout.write('Browser smoke passed: 2D fields, geometric ratio locking, particles, playback/reset, and mobile layout.\n');
+  process.stdout.write('Browser smoke passed: 2D fields, geometric ratio locking, keypad expression entry, playback/reset, and responsive mobile layout.\n');
 } finally {
   await browser.close();
   await new Promise(resolve => server.close(resolve));
