@@ -193,7 +193,7 @@ export function buildCompletionRequest({model,content,messages,jsonMode=true,sys
 async function deepseekFetch(url,options){
  const key=process.env.DEEPSEEK_API_KEY;
  if(!key)throw new Error('尚未配置 DeepSeek API Key，请先在 Vercel 环境变量中设置 DEEPSEEK_API_KEY。');
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),26000);
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),18000);
  try{return await fetch(url,{...options,headers:{...(options.headers||{}),Authorization:'Bearer '+key},signal:controller.signal});}
  finally{clearTimeout(timer);}
 }
@@ -220,10 +220,13 @@ async function parseRequest(body){
   let payload;try{payload=JSON.parse(raw);}catch{throw new Error('AI 服务返回格式异常');}
   return extractCompletion(payload);
  }
+ let retryUsed=false;
  async function runStage(stagePrompt,stage){
   let completion=await requestCompletion(stagePrompt,stage,true),parsed=null;
   if(completion.text.trim())try{parsed=parseJson(completion.text);}catch{}
   if(!parsed){
+   if(retryUsed)throw new Error('模型连续两次未能生成有效结构化结果；为避免错误配置，本次停止应用。');
+   retryUsed=true;
    console.warn('[AI assistant] structured stage retry',{stage,model,finishReason:completion.finishReason,hasImage:!!image,refusal:!!completion.refusal});
    completion=await requestCompletion(stagePrompt,stage,false);
    if(!completion.text.trim())throw new Error(completion.refusal||'AI 未能完成'+(stage==='evidence'?'题目证据提取':'物理场景建模')+'，请更换清晰完整的题目照片后重试。');
