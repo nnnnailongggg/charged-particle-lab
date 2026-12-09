@@ -848,7 +848,11 @@ function applyAssistantProposal(proposal,{start=false}={}){
     }
     changed=true;
   }
-  if(particlePatch&&['update','add'].includes(particlePatch.action)){
+  const particlePatches=Array.isArray(proposal.particles)&&proposal.particles.length
+    ?proposal.particles
+    :(proposal.particle&&typeof proposal.particle==='object'?[proposal.particle]:[]);
+  for(const particlePatch of particlePatches){
+    if(!particlePatch||!['update','add'].includes(particlePatch.action))continue;
     const patch=clean(particlePatch,particleKeys);
     const chargeSign=patch.chargeSign;delete patch.chargeSign;
     if(patch.preset==='custom'){
@@ -876,14 +880,14 @@ function applyAssistantProposal(proposal,{start=false}={}){
       if(particlePatch.action==='update'&&index>=0){
         const old=config.particles[index],preset=patch.preset||old.preset,base=PARTICLE_PRESETS[preset]||null;
         const merged={...old,...patch,id:old.id,preset};
-        if(patch.anchor?.kind==='arcCornerO'||patch.anchor?.kind==='circleBoundaryPoint')merged.anchor={...patch.anchor,fieldId:config.selectedField};
+        if(patch.anchor?.kind==='arcCornerO'||patch.anchor?.kind==='circleBoundaryPoint')merged.anchor={...patch.anchor,fieldId:patch.anchor.fieldId||config.selectedField};
         if(patch.preset&&base&&patch.m===undefined)merged.m=base.m;
         if(patch.preset&&base&&patch.q===undefined)merged.q=base.q;
         config.particles[index]=createParticle(preset,merged);config.selectedParticle=old.id;
       }else{
-        const id='ai-particle-'+Date.now(),preset=patch.preset||'proton',base=PARTICLE_PRESETS[preset]||null;
+        const id='ai-particle-'+Date.now()+'-'+config.particles.length,preset=patch.preset||'proton',base=PARTICLE_PRESETS[preset]||null;
         const particleConfig={...(base||{}),...patch,id,label:patch.label||(base&&base.label)||'自定义粒子（演示参数）'};
-        if(patch.anchor?.kind==='arcCornerO'||patch.anchor?.kind==='circleBoundaryPoint')particleConfig.anchor={...patch.anchor,fieldId:config.selectedField};
+        if(patch.anchor?.kind==='arcCornerO'||patch.anchor?.kind==='circleBoundaryPoint')particleConfig.anchor={...patch.anchor,fieldId:patch.anchor.fieldId||config.selectedField};
         config.particles.push(createParticle(preset,particleConfig));config.selectedParticle=id;
       }
       changed=true;
