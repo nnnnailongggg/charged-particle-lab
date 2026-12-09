@@ -137,12 +137,16 @@ test('AI image uploads preserve readable source images and use higher-resolution
 });
 
 test('geometric ratio control has no prefilled hypothesis before a user enables it',()=>{
-  assert.match(html,/id="relationRatioInput" type="number" value=""[^>]*placeholder="输入倍数"/);
+  assert.match(html,/id="relationRatioInput" type="text" value=""[^>]*placeholder="如 √2、sqrt\(3\)\/2、3\/2"/);
+  assert.match(html,/id="relationRatioPreview"/);
+  assert.match(app,/parseMathExpression/);
   assert.match(app,/relation:\{enabled:false,fieldId:'field-1',particleId:'p-1',measureKey:'width',ratio:null/);
   assert.match(app,/ratio:savedRelation\.enabled===true[^,]+\?Number\(savedRelation\.ratio\):null/);
 });
 
 test('ratio apply button enables only after a valid multiplier is entered',()=>{
   assert.match(app,/relationRatioInput'\)\.addEventListener\('input'/);
-  assert.match(app,/!Number\.isFinite\(ratio\)\|\|ratio<=0/);
+  assert.match(app,/function readRelationRatioInput\(\)/);
+  assert.match(app,/updateRelationRatioPreview\(\)/);
+  assert.match(app,/!parsed\.valid/);
 });
