@@ -360,18 +360,19 @@ function renderFieldEditor(){
   const f=getSelectedField(),box=$('fieldEditor');if(!f){box.innerHTML='';return;}
   const derivedB=state.relation.enabled&&state.relation.adjust==='field'&&state.relation.fieldId===f.id;
   let html=editorInput(derivedB?'磁感应强度 B（自动）':`磁感应强度 B${f.demoB?'（演示值）':''}`,'B',f.B,'T','0.001',false,derivedB)+`<div class="editor-field"><label>磁场方向</label><select data-field-key="direction"><option value="out" ${f.direction==='out'?'selected':''}>⊙ 向外</option><option value="in" ${f.direction==='in'?'selected':''}>⊗ 向里</option></select></div>`;
+  if(f.demoGeometry)html+=`<div class="editor-field wide"><div class="geometry-model-note">几何尺寸来自演示初值，不是题目给定数值。请根据题目或实验需要调整。</div></div>`;
   if(f.shape==='arcCorner'){
-    html+=editorInput('圆弧圆心 P 的 x','x',f.x,'m','0.001')+editorInput('圆弧圆心 P 的 y','y',f.y,'m','0.001');
-    html+=editorInput('四分之一圆弧半径 R','r',f.r,'m','0.001')+`<div class="editor-field wide"><label>磁场几何模型</label><div class="geometry-model-note">第一象限内、四分之一圆弧外侧；边界由两条垂直射线和圆弧 bc 组成。O 点按 P 右侧 2R 自动定位。</div></div>`;
+    html+=editorInput(`圆弧圆心 P 的 x`,'x',f.x,'m','0.001')+editorInput('圆弧圆心 P 的 y','y',f.y,'m','0.001');
+    html+=editorInput(`四分之一圆弧半径 R${f.demoGeometry?'（演示值）':''}`,'r',f.r,'m','0.001')+`<div class="editor-field wide"><label>磁场几何模型</label><div class="geometry-model-note">第一象限内、四分之一圆弧外侧；边界由两条垂直射线和圆弧 bc 组成。O 点按 P 右侧 2R 自动定位。</div></div>`;
   }else if(f.arc){
     html+=editorInput('圆弧圆心 x','arcCx',f.arc.cx??0,'m','0.001')+editorInput('圆弧圆心 y','arcCy',f.arc.cy??0,'m','0.001');
     html+=editorInput('圆弧半径 R','r',f.r,'m','0.001')+editorInput('圆弧起始角','arcStartAngle',f.arc.startAngle??90,'°','1')+editorInput('圆弧终止角','arcEndAngle',f.arc.endAngle??180,'°','1');
     html+=`<div class="editor-field wide"><span style="font-size:12px;color:#71849a">圆弧边界按扇形区域近似；修改 R 或角度后会自动重建边界。</span></div>`;
   }else{
     html+=editorInput('参考点 x','x',f.x,'m','0.001')+editorInput('参考点 y','y',f.y,'m','0.001');
-    if(f.shape==='rect')html+=editorInput('宽度 w','w',f.w,'m','0.001')+editorInput('高度 h','h',f.h,'m','0.001');
-    if(f.shape==='circle')html+=editorInput('半径 r','r',f.r,'m','0.001');
-    if(f.shape==='halfplane'||f.shape==='strip'){html+=editorInput('边界方向角','angle',f.angle,'°','1');if(f.shape==='strip')html+=editorInput('两边界间距','width',f.width,'m','0.001');}
+    if(f.shape==='rect')html+=editorInput(`宽度 w${f.demoGeometry?'（演示值）':''}`,'w',f.w,'m','0.001')+editorInput(`高度 h${f.demoGeometry?'（演示值）':''}`,'h',f.h,'m','0.001');
+    if(f.shape==='circle')html+=editorInput(`半径 r${f.demoGeometry?'（演示值）':''}`,'r',f.r,'m','0.001');
+    if(f.shape==='halfplane'||f.shape==='strip'){html+=editorInput('边界方向角','angle',f.angle,'°','1');if(f.shape==='strip')html+=editorInput(`两边界间距${f.demoGeometry?'（演示值）':''}`,'width',f.width,'m','0.001');}
     if(f.shape==='triangle'||f.shape==='polygon')html+=`<div class="editor-field wide"><label>顶点坐标（x,y；单位 m）</label><textarea data-field-key="points" rows="3" style="width:100%;background:#fbfcfd;color:#2f465c;border:1px solid #d8e2eb;border-radius:8px;padding:9px;font:12px 'DM Mono'">${(f.points||[]).map(p=>`${compactNum(p.x,4)}, ${compactNum(p.y,4)}`).join('\n')}</textarea></div>`;
   }
   html+=`<div class="editor-field wide"><label>区域名称</label><input data-field-key="name" type="text" value="${escHtml(f.name)}"></div><div class="editor-field wide"><button class="btn btn-quiet" id="deleteField" type="button">删除当前磁场区域</button></div>`;
