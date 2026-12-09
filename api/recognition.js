@@ -8,15 +8,22 @@ const numberOrNull = value => value === null || value === undefined || value ===
 const cleanText = (value, max = 240) => typeof value === 'string' ? value.trim().slice(0,max) : '';
 const textArray = (value, max = 24) => Array.isArray(value) ? value.slice(0,max).map(item => cleanText(item,240)).filter(Boolean) : [];
 const point = value => isObject(value) ? {x:numberOrNull(value.x),y:numberOrNull(value.y)} : {x:null,y:null};
+const UNIT_ALIASES = {
+  m:{m:1,cm:.01,mm:.001,km:1000},
+  T:{T:1,tesla:1,mT:.001,uT:.000001,'μT':.000001},
+  kg:{kg:1,g:.001,mg:.000001},
+  C:{C:1,coulomb:1,mC:.001,uC:.000001,'μC':.000001,nC:.000000001},
+  'm/s':{'m/s':1,'km/s':1000,'cm/s':.01,'km/h':1/3.6}
+};
 const quantity = (raw, defaultUnit) => {
-  if (finite(raw)) return {value:raw,symbol:null,unit:defaultUnit};
-  if (typeof raw === 'string') return {value:null,symbol:cleanText(raw,24) || null,unit:defaultUnit};
-  if (!isObject(raw)) return {value:null,symbol:null,unit:defaultUnit};
-  return {
-    value:numberOrNull(raw.value),
-    symbol:cleanText(raw.symbol,24) || null,
-    unit:cleanText(raw.unit,16) || defaultUnit
-  };
+  if (finite(raw)) return {value:raw,symbol:null,unit:defaultUnit,unitUnsupported:false};
+  if (typeof raw === 'string') return {value:null,symbol:cleanText(raw,24) || null,unit:defaultUnit,unitUnsupported:false};
+  if (!isObject(raw)) return {value:null,symbol:null,unit:defaultUnit,unitUnsupported:false};
+  const value=numberOrNull(raw.value),symbol=cleanText(raw.symbol,24)||null,inputUnit=cleanText(raw.unit,16)||defaultUnit;
+  if (value===null) return {value:null,symbol,unit:defaultUnit,unitUnsupported:false};
+  const factor=UNIT_ALIASES[defaultUnit]?.[inputUnit];
+  if (factor===undefined) return {value:null,symbol:symbol||String(value),unit:inputUnit,unitUnsupported:true};
+  return {value:value*factor,symbol,unit:defaultUnit,unitUnsupported:false};
 };
 const uniqueStrings = value => [...new Set(textArray(value,16))];
 
@@ -232,6 +239,7 @@ export function validateScene(scene, evidence) {
     const geometry = field.geometry || {};
     if (!SHAPES.has(geometry.type)) errors.push(field.name + '的区域形状无法识别。');
     if (!DIRECTIONS.has(field.direction)) errors.push(field.name + '的磁场方向不明确，不能安全应用。');
+    if (field.magnitude.unitUnsupported) errors.push(field.name + '的磁感应强度单位无法换算为 T，不能安全应用。');
     if (field.magnitude.value !== null && (!finite(field.magnitude.value) || field.magnitude.value < 0)) errors.push(field.name + '的磁感应强度数值无效。');
     if (field.magnitude.value === null && !field.magnitude.symbol) warnings.push(field.name + '的磁感应强度没有数值或符号，需人工补充。');
     if (field.magnitude.value === null && field.magnitude.symbol) warnings.push(field.name + '的 ' + field.magnitude.symbol + ' 只有符号量，模拟时使用可编辑演示值。');
@@ -241,17 +249,20 @@ export function validateScene(scene, evidence) {
       const line = geometry.boundary;
       if (!finite(line?.point?.x) || !finite(line?.point?.y) || !finite(line?.angleDeg)) errors.push(field.name + '缺少有效的分界直线位置或方向。');
       if (!['positive','negative'].includes(line?.side)) errors.push(field.name + '没有说明磁场位于分界线的哪一侧。');
+      if (geometry.type === 'strip' && geometry.width.unitUnsupported) errors.push(field.name + '的条带宽度单位无法换算为 m。');
       if (geometry.type === 'strip' && geometry.width.value !== null && geometry.width.value <= 0) errors.push(field.name + '的条带宽度必须大于零。');
       if (geometry.type === 'strip' && geometry.width.value === null) warnings.push(field.name + '的条带宽度未给出具体数值，应用时需要演示尺度。');
     }
     if (geometry.type === 'rect') {
       const b = geometry.bounds;
       if (![b?.x,b?.y].every(finite)) errors.push(field.name + '的矩形参考位置不明确。');
+      if (b.width.unitUnsupported || b.height.unitUnsupported) errors.push(field.name + '的矩形尺寸单位无法换算为 m。');
       if ((b.width.value !== null && b.width.value <= 0) || (b.height.value !== null && b.height.value <= 0)) errors.push(field.name + '的矩形尺寸必须大于零。');
       if (b.width.value === null || b.height.value === null) warnings.push(field.name + '的矩形尺寸未给出具体数值，应用时使用可修改的演示尺度。');
     }
     if (geometry.type === 'circle') {
       if (![geometry.center?.x,geometry.center?.y].every(finite)) errors.push(field.name + '缺少有效圆心坐标。');
+      if (geometry.radius.unitUnsupported) errors.push(field.name + '的半径单位无法换算为 m。');
       if (geometry.radius.value !== null && geometry.radius.value <= 0) errors.push(field.name + '的半径必须大于零。');
       if (geometry.radius.value === null) warnings.push(field.name + '的半径未给出具体数值，应用时使用可修改的演示尺度。');
       const labels=new Set();
@@ -265,6 +276,7 @@ export function validateScene(scene, evidence) {
     }
     if (geometry.type === 'arcCorner') {
       if (![geometry.center?.x,geometry.center?.y].every(finite)) errors.push(field.name + '缺少圆弧圆心。');
+      if (geometry.radius.unitUnsupported) errors.push(field.name + '的圆弧半径单位无法换算为 m。');
       if (geometry.radius.value !== null && geometry.radius.value <= 0) errors.push(field.name + '的圆弧半径必须大于零。');
       if (geometry.radius.value === null) warnings.push(field.name + '的圆弧半径未给出具体数值，应用时使用可修改的演示尺度。');
       if (!QUADRANTS.has(geometry.quadrant)) errors.push(field.name + '的圆弧象限不明确。');
@@ -276,6 +288,9 @@ export function validateScene(scene, evidence) {
     const position=particle.initial.position;
     const anchoredCircle=position.boundaryMarker&&fieldById.get(position.boundaryFieldId)?.geometry.type==='circle'&&fieldById.get(position.boundaryFieldId)?.geometry.markers.some(marker=>marker.label===position.boundaryMarker);
     if (![position.x,position.y].every(finite)&&!anchoredCircle) errors.push((particle.label || particle.id) + '的初始位置不明确。');
+    if (particle.mass.unitUnsupported) errors.push((particle.label || particle.id) + '的质量单位无法换算为 kg。');
+    if (particle.charge.unitUnsupported) errors.push((particle.label || particle.id) + '的电荷量单位无法换算为 C。');
+    if (particle.initial.speed.unitUnsupported) errors.push((particle.label || particle.id) + '的速度单位无法换算为 m/s。');
     if (particle.mass.value !== null && particle.mass.value <= 0) errors.push((particle.label || particle.id) + '的质量必须大于零。');
     if (particle.charge.value !== null && ((particle.chargeSign==='positive'&&particle.charge.value<=0)||(particle.chargeSign==='negative'&&particle.charge.value>=0)||(particle.chargeSign==='neutral'&&particle.charge.value!==0))) errors.push((particle.label || particle.id) + '的电荷数值与电性标注不一致。');
     if (particle.initial.speed.value !== null && particle.initial.speed.value < 0) errors.push((particle.label || particle.id) + '的速度大小不能为负数。');
