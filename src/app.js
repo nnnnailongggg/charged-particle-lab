@@ -134,7 +134,7 @@ function drawField(ctx,f,view,w,h,index=0){
   let labelPos=f.arc?{x:f.arc.cx??0,y:f.arc.cy??0}:['circle','arcCorner'].includes(f.shape)?{x:f.x,y:f.y}:{x:f.x+(f.w||0)/2,y:f.y+(f.h||0)/2};
   if(f.shape==='halfplane'||f.shape==='strip'){const a=f.angle*Math.PI/180;const n={x:-Math.sin(a),y:Math.cos(a)};labelPos={x:f.x+n.x*.055,y:f.y+n.y*.055};}
   const s=toLabel(labelPos,view,w,h);
-  ctx.save();ctx.font='13px system-ui, sans-serif';ctx.fillStyle=outward?'#147f80':'#b34e5a';ctx.fillText(`B = ${compactNum(Math.abs(f.B))} T`,s.x+6,s.y-7);ctx.restore();
+  ctx.save();ctx.font='13px system-ui, sans-serif';ctx.fillStyle=outward?'#147f80':'#b34e5a';ctx.fillText(`B = ${compactNum(Math.abs(f.B))} T${f.demoB?'（演示）':''}${f.demoGeometry?' · 几何演示':''}`,s.x+6,s.y-7);ctx.restore();
 }
 function toLabel(p,view,w,h){return worldToScreen(p,view,w,h)}
 function segmentPoint(seg,t){const {x,y,vx,vy,omega}=seg;if(Math.abs(omega)<1e-18)return{x:x+vx*t,y:y+vy*t};const s=Math.sin(omega*t),c=Math.cos(omega*t);return{x:x+(vx*s+vy*(1-c))/omega,y:y+(vy*s-vx*(1-c))/omega};}
@@ -239,7 +239,7 @@ function drawOrbitStudy(){
 
 function renderFieldList(){
   $('fieldCount').textContent=`${state.fields.length} 个区域`;
-  $('fieldList').innerHTML=state.fields.map(f=>`<button class="field-row ${f.id===state.selectedField?'active':''}" data-field-id="${escHtml(f.id)}"><i class="field-color" style="background:${f.direction==='out'?'#59d8c5':'#ff8996'}"></i><span>${escHtml(f.name)}</span><small>${compactNum(f.B)} T</small></button>`).join('');
+  $('fieldList').innerHTML=state.fields.map(f=>`<button class="field-row ${f.id===state.selectedField?'active':''}" data-field-id="${escHtml(f.id)}"><i class="field-color" style="background:${f.direction==='out'?'#59d8c5':'#ff8996'}"></i><span>${escHtml(f.name)}</span><small>${compactNum(f.B)} T${f.demoB||f.demoGeometry?' · 演示':''}</small></button>`).join('');
   $('fieldList').querySelectorAll('[data-field-id]').forEach(b=>b.addEventListener('click',()=>{state.selectedField=b.dataset.fieldId;if(!state.relation.enabled)state.relation.fieldId=state.selectedField;renderFieldList();renderFieldEditor();drawPlane();drawOrbitStudy();refreshV12();}));renderFieldEditor();renderRelationControls();
 }
 function editorInput(label,key,value,unit='',step='0.001',wide=false,disabled=false){return `<div class="editor-field ${wide?'wide':''}"><label>${label}${unit?'（'+unit+'）':''}</label><input type="number" data-field-key="${key}" value="${compactNum(value)}" step="${step}" ${disabled?'disabled title="由比例关系自动计算"':''}></div>`;}
@@ -388,6 +388,7 @@ function renderFieldEditor(){
     else if(key==='arcEndAngle')f.arc={...f.arc,endAngle:Number(input.value)};
     else f[key]=Number(input.value);
     if(key==='B')f.demoB=false;
+    if(['r','w','h','width','points'].includes(key))f.demoGeometry=false;
     if(f.arc)f.points=makeArcSectorPoints({...f.arc,radius:f.r},f.r);
     syncGeometryAnchors();reapplyRelationAfterEdit();
     rebuildTrajectories(true);renderFieldList();renderParticleList();
@@ -401,7 +402,7 @@ function renderParticleList(){
 }
 function renderParticleEditor(){
   const p=getSelectedParticle(),box=$('particleEditor');if(!p){box.innerHTML='';return;}
-  box.innerHTML=`<div class="editor-field"><label>质量 m（kg）${p.demoValues?'（演示值）':''}</label><input type="number" data-particle-key="m" value="${compactNum(p.m)}" step="1e-30" min="1e-40"></div><div class="editor-field"><label>电荷量 q（C）${p.demoValues?'（演示值）':''}</label><input type="number" data-particle-key="q" value="${compactNum(p.q)}" step="1e-20"></div><div class="editor-field"><label>位置 x（cm）</label><input type="number" data-particle-key="xcm" value="${compactDecimal(p.x*100)}" step="0.1"></div><div class="editor-field"><label>位置 y（cm）</label><input type="number" data-particle-key="ycm" value="${compactDecimal(p.y*100)}" step="0.1"></div><div class="editor-field"><label>速度 v（${p.demoValues?'演示值；':''}${state.relation.enabled&&state.relation.adjust==='speed'&&state.relation.particleId===p.id?'由比例关系自动计算':'m/s'}）</label><input type="number" data-particle-key="v" value="${compactNum(p.v)}" step="1000" min="0" ${state.relation.enabled&&state.relation.adjust==='speed'&&state.relation.particleId===p.id?'disabled title="由比例关系自动计算"':''}></div><div class="editor-field"><label>初速度方向 θ（°）</label><input type="number" data-particle-key="angle" value="${compactDecimal(p.angle,1)}" step="1"></div><div class="editor-field"><label>初始动能（eV）</label><input type="number" data-particle-key="energyEV" value="${compactNum(.5*p.m*p.v*p.v/CONSTANTS.e)}" step="1" min="0" ${state.relation.enabled&&state.relation.adjust==='speed'&&state.relation.particleId===p.id?'disabled title="由比例关系自动计算"':''}></div><div class="editor-field"><label>电荷符号可正可负</label><span style="font-size:12px;color:#71849a">${p.q<0?'负电荷':p.q>0?'正电荷':'中性粒子'}</span></div><div class="editor-field wide"><label>粒子名称</label><input type="text" data-particle-key="label" value="${escHtml(p.label)}"></div><div class="editor-field wide"><button class="btn btn-quiet" id="deleteParticle" type="button">删除当前粒子</button></div>`;
+  box.innerHTML=`<div class="editor-field"><label>质量 m（kg）${p.demoValues&&p.preset==='custom'?'（演示值）':''}</label><input type="number" data-particle-key="m" value="${compactNum(p.m)}" step="1e-30" min="1e-40"></div><div class="editor-field"><label>电荷量 q（C）${p.demoValues&&p.preset==='custom'?'（演示值）':''}</label><input type="number" data-particle-key="q" value="${compactNum(p.q)}" step="1e-20"></div><div class="editor-field"><label>位置 x（cm）</label><input type="number" data-particle-key="xcm" value="${compactDecimal(p.x*100)}" step="0.1"></div><div class="editor-field"><label>位置 y（cm）</label><input type="number" data-particle-key="ycm" value="${compactDecimal(p.y*100)}" step="0.1"></div><div class="editor-field"><label>速度 v（${p.demoValues?'演示值；':''}${state.relation.enabled&&state.relation.adjust==='speed'&&state.relation.particleId===p.id?'由比例关系自动计算':'m/s'}）</label><input type="number" data-particle-key="v" value="${compactNum(p.v)}" step="1000" min="0" ${state.relation.enabled&&state.relation.adjust==='speed'&&state.relation.particleId===p.id?'disabled title="由比例关系自动计算"':''}></div><div class="editor-field"><label>初速度方向 θ（°）</label><input type="number" data-particle-key="angle" value="${compactDecimal(p.angle,1)}" step="1"></div><div class="editor-field"><label>初始动能（eV）</label><input type="number" data-particle-key="energyEV" value="${compactNum(.5*p.m*p.v*p.v/CONSTANTS.e)}" step="1" min="0" ${state.relation.enabled&&state.relation.adjust==='speed'&&state.relation.particleId===p.id?'disabled title="由比例关系自动计算"':''}></div><div class="editor-field"><label>电荷符号可正可负</label><span style="font-size:12px;color:#71849a">${p.q<0?'负电荷':p.q>0?'正电荷':'中性粒子'}</span></div><div class="editor-field wide"><label>粒子名称</label><input type="text" data-particle-key="label" value="${escHtml(p.label)}"></div><div class="editor-field wide"><button class="btn btn-quiet" id="deleteParticle" type="button">删除当前粒子</button></div>`;
   box.querySelectorAll('[data-particle-key]').forEach(input=>{
     const k=input.dataset.particleKey,live=['xcm','ycm','v','angle'].includes(k);let liveEdited=false;
     const apply=()=>{
@@ -771,6 +772,7 @@ function applyConfig(data){
       quadrant:['NE','NW','SW','SE'].includes(raw.quadrant)?raw.quadrant:'NE',
       markers:Array.isArray(raw.markers)?raw.markers.slice(0,12).map(marker=>({label:String(marker?.label??'').slice(0,8),positionAngle:number(marker?.positionAngle,NaN)})).filter(marker=>marker.label&&Number.isFinite(marker.positionAngle)):[],
       demoB:raw.demoB===true,
+      demoGeometry:raw.demoGeometry===true,
       enabled:raw.enabled!==false
     });
   });
@@ -807,7 +809,7 @@ function applyAssistantProposal(proposal,{start=false}={}){
     ?proposal.fields
     :(proposal.field&&typeof proposal.field==='object'?[proposal.field]:[]);
   const particlePatch=proposal.particle&&typeof proposal.particle==='object'?proposal.particle:null;
-  const fieldKeys=['shape','B','direction','x','y','w','h','r','angle','width','points','arc','markers','quadrant','name'];
+  const fieldKeys=['shape','B','direction','x','y','w','h','r','angle','width','points','arc','markers','quadrant','name','demoGeometry'];
   const particleKeys=['preset','label','m','q','x','y','v','angle','chargeSign','anchor','demoValues'];
   const clean=(source,keys)=>{
     const out={};
