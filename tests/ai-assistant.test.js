@@ -296,3 +296,40 @@ test('prompt preserves named points on circular regions for exit-position analys
  assert.match(prompt,/必须保留为 field\.markers/);
  assert.match(prompt,/P:-90°、Q:90°、M:180°、N:0°/);
 });
+
+test('sanitizes two opposite half-plane regions and keeps a symbolic positive particle custom',()=>{
+ const p=sanitizeProposal({
+  summary:'PQ 两侧方向相反的匀强磁场',
+  field:{action:'none'},
+  fields:[
+   {action:'update',shape:'halfplane',x:0,y:0,angle:-45,B:null,direction:'out',name:'PQ 右上侧磁场'},
+   {action:'add',shape:'halfplane',x:0,y:0,angle:135,B:null,direction:'in',name:'PQ 左下侧磁场'}
+  ],
+  particle:{action:'update',preset:'custom',label:'a 点正电粒子（比荷 k=q/m）',chargeSign:'positive',x:0,y:0,v:null,angle:0,m:null,q:null,demoValues:true},
+  facts:['a、b 均在 PQ 上，ab=d。'],
+  assumptions:['k、v、B 是题目符号量；演示值不代表题目已知条件。'],
+  warnings:[],questions:[],confidence:.96
+ });
+ assert.equal(p.field.action,'none');
+ assert.equal(p.fields.length,2);
+ assert.deepEqual(p.fields.map(f=>[f.shape,f.x,f.y,f.angle,f.direction]),[
+  ['halfplane',0,0,-45,'out'],['halfplane',0,0,135,'in']
+ ]);
+ assert.equal(p.fields[0].B,null);
+ assert.equal(p.particle.preset,'custom');
+ assert.equal(p.particle.chargeSign,'positive');
+ assert.equal(p.particle.angle,0);
+ assert.equal(p.particle.demoValues,true);
+ assert.equal(p.particle.m,null);
+ assert.equal(p.particle.q,null);
+ assert.equal(p.particle.v,null);
+});
+
+test('prompt requires both half-planes for opposite fields on a line',()=>{
+ const prompt=buildPrompt('直线 PQ 与水平面成45°，PQ 两侧有方向相反的匀强磁场。粒子从 a 点水平向右射出。',{});
+ assert.match(prompt,/必须创建两个独立 halfplane 磁场/);
+ assert.match(prompt,/angle=-45°/);
+ assert.match(prompt,/angle=135°/);
+ assert.match(prompt,/particle\.angle=0°/);
+ assert.match(prompt,/demoValues=true/);
+});
