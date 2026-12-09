@@ -167,8 +167,8 @@ function renderProposal(proposal){
   const review=$('aiReviewConfirmed');
   review.checked=false;
   review.disabled=!validation.canApply;
-  $('aiApplyButton').disabled=!validation.canApply;
-  $('aiApplyRunButton').disabled=!validation.canApply;
+  $('aiApplyButton').disabled=true;
+  $('aiApplyRunButton').disabled=true;
   $('aiApplyButton').textContent='应用到当前实验';
   $('aiApplyRunButton').textContent='应用并开始演示';
   $('aiResultPanel').hidden=false;
@@ -178,6 +178,8 @@ function renderProposal(proposal){
 export function initAIAssistant({getCurrentConfig,onApply}={}){
   const dialog=$('aiAssistantDialog');if(!dialog)return;
   let mode='photo',imageData='',proposal=null,recorder=null,stream=null,chunks=[],stopTimer=null,recording=false,cancelRecording=false;
+  function syncReviewButtons(){const allowed=proposal?.validation?.canApply===true,confirmed=$('aiReviewConfirmed').checked;$('aiApplyButton').disabled=!allowed||!confirmed;$('aiApplyRunButton').disabled=!allowed||!confirmed;}
+  $('aiReviewConfirmed').addEventListener('change',syncReviewButtons);
   function stopTracks(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}}
   function setMode(next){
     mode=next;
@@ -197,7 +199,7 @@ export function initAIAssistant({getCurrentConfig,onApply}={}){
     try{
       const response=await fetch(API_URL,{method:'GET',headers:{Accept:'application/json'}});
       const data=await response.json();
-      if(data.enabled)setStatus('DeepSeek AI 已连接，可以开始识题或语音设置。','success');
+      if(data.enabled)setStatus('分阶段 AI 识题引擎已连接：证据提取、物理建模、自动校验。','success');
       else setStatus('DeepSeek API 尚未配置或尚未启用。配置完成后即可识别。');
     }catch{setStatus('DeepSeek API 暂时无法连接，请稍后重试。');}
   });
@@ -251,7 +253,8 @@ export function initAIAssistant({getCurrentConfig,onApply}={}){
   $('aiRunButton').addEventListener('click',async()=>{
     const text=$('aiTextInput').value.trim();
     if(!text&&!imageData){setStatus(mode==='photo'?'请先拍摄或选择一道物理题目。':'请先录音，或输入实验条件。','error');return;}
-    $('aiRunButton').disabled=true;$('aiRunButton').textContent='正在识别……';$('aiResultPanel').hidden=true;proposal=null;
+    $('aiRunButton').disabled=true;$('aiRunButton').textContent='正在识别……';$('aiResultPanel').hidden=true;$('aiReviewConfirmed').checked=false;$('aiReviewConfirmed').disabled=true;proposal=null;
+    setStatus('正在执行：题干与图示证据提取 → 物理场景建模 → 物理一致性校验……');
     try{
       const current=typeof getCurrentConfig==='function'?getCurrentConfig():{};
       const data=await apiRequest({action:'parse',text,imageData:mode==='photo'?imageData:'',current});
@@ -264,6 +267,9 @@ export function initAIAssistant({getCurrentConfig,onApply}={}){
     const button=startAfter?$('aiApplyRunButton'):$('aiApplyButton');
     if(!proposal||button.disabled)return;
     try{
+      if(proposal.validation?.canApply!==true)throw new Error('物理场景校验未通过，不能应用。');
+      if(!$('aiReviewConfirmed').checked)throw new Error('请先核对识别依据并勾选确认。');
+      proposal.validation.userConfirmed=true;
       onApply(proposal,{start:startAfter});
       $('aiApplyButton').disabled=true;$('aiApplyRunButton').disabled=true;
       if(startAfter){closeDialog();}
