@@ -108,7 +108,13 @@ try {
     'geometric ratio controls should remain visible in the classroom layout');
   assert.equal(await page.locator('#relationMeasureSelect').inputValue(), 'radius',
     'a circular field should default to its radius as the reference length');
+  assert.equal(await page.locator('#relationRatioInput').inputValue(), '',
+    'an inactive ratio should not display a prefilled hypothesis');
+  assert.equal(await page.locator('#relationApply').isDisabled(), true,
+    'ratio locking should wait for an explicit multiplier');
   await page.locator('#relationRatioInput').fill('3');
+  assert.equal(await page.locator('#relationApply').isDisabled(), false,
+    'entering a valid multiplier should enable ratio locking');
   await page.locator('#relationAdjustSelect').selectOption('speed');
   await page.locator('#relationApply').click();
   assert.match(await page.locator('#relationStatus').textContent(), /已锁定/,
