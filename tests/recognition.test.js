@@ -237,3 +237,28 @@ test('the scene normalizer refuses to silently truncate too many field regions',
   const raw={fields:Array.from({length:9},(_,i)=>({id:'f'+i,geometry:{type:'plane'},direction:'in',magnitude:{symbol:'B',value:null},sourceEvidence:[]})),particles:[]};
   assert.throws(()=>normalizeScene(raw),/超过当前最多 8 个/);
 });
+
+
+test('converts common source units to SI before creating simulation parameters',()=>{
+  const scene=normalizeScene({
+    fields:[{id:'c',geometry:{type:'circle',center:{x:0,y:0},radius:{value:5,unit:'cm',symbol:'R'}},direction:'in',magnitude:{value:50,unit:'mT',symbol:'B'},sourceEvidence:['e1']}],
+    particles:[{id:'p',species:'proton',chargeSign:'positive',mass:{value:1000,unit:'g',symbol:'m'},charge:{value:2,unit:'μC',symbol:'q'},initial:{position:{x:0,y:0},speed:{value:36,unit:'km/h',symbol:'v'},direction:{angleDeg:0}},sourceEvidence:['e1']}],
+    relations:[],constraints:[],confidence:{overall:.95}
+  });
+  assert.equal(scene.fields[0].geometry.radius.value,.05);
+  assert.equal(scene.fields[0].magnitude.value,.05);
+  assert.equal(scene.particles[0].mass.value,1);
+  assert.equal(scene.particles[0].charge.value,2e-6);
+  assert.equal(scene.particles[0].initial.speed.value,10);
+});
+
+test('unsupported units block application rather than silently treating values as SI',()=>{
+  const evidence=normalizeEvidence({items:[{id:'e1',source:'stem',text:'磁感应强度为 500 G。'}]});
+  const scene=normalizeScene({
+    fields:[{id:'f',geometry:{type:'plane'},direction:'in',magnitude:{value:500,unit:'gauss',symbol:'B'},sourceEvidence:['e1']}],
+    particles:[],relations:[],constraints:[],confidence:{overall:.9}
+  });
+  const result=validateScene(scene,evidence);
+  assert.equal(result.canApply,false);
+  assert.ok(result.blockingIssues.some(item=>item.includes('单位无法换算为 T')));
+});
