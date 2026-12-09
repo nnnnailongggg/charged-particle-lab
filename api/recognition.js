@@ -109,7 +109,7 @@ function normalizeGeometry(raw) {
   }
   if (type === 'rect') {
     const bounds = isObject(geometry.bounds) ? geometry.bounds : {};
-    return {type,bounds:{x:numberOrNull(bounds.x),y:numberOrNull(bounds.y),width:numberOrNull(bounds.width),height:numberOrNull(bounds.height)}};
+    return {type,bounds:{x:numberOrNull(bounds.x),y:numberOrNull(bounds.y),width:quantity(bounds.width,'m'),height:quantity(bounds.height,'m')}};
   }
   if (type === 'circle') {
     return {type,center:point(geometry.center),radius:quantity(geometry.radius,'m')};
@@ -235,16 +235,18 @@ export function validateScene(scene, evidence) {
       if (!finite(line?.point?.x) || !finite(line?.point?.y) || !finite(line?.angleDeg)) errors.push(field.name + '缺少有效的分界直线位置或方向。');
       if (!['positive','negative'].includes(line?.side)) errors.push(field.name + '没有说明磁场位于分界线的哪一侧。');
       if (geometry.type === 'strip' && geometry.width.value !== null && geometry.width.value <= 0) errors.push(field.name + '的条带宽度必须大于零。');
-      if (geometry.type === 'strip' && geometry.width.value === null && !geometry.width.symbol) warnings.push(field.name + '的条带宽度未给出，暂不能确定区域宽度。');
+      if (geometry.type === 'strip' && geometry.width.value === null) warnings.push(field.name + '的条带宽度未给出具体数值，应用时需要演示尺度。');
     }
     if (geometry.type === 'rect') {
       const b = geometry.bounds;
-      if (![b?.x,b?.y,b?.width,b?.height].every(finite) || b.width <= 0 || b.height <= 0) errors.push(field.name + '的矩形边界不完整或尺寸无效。');
+      if (![b?.x,b?.y].every(finite)) errors.push(field.name + '的矩形参考位置不明确。');
+      if ((b.width.value !== null && b.width.value <= 0) || (b.height.value !== null && b.height.value <= 0)) errors.push(field.name + '的矩形尺寸必须大于零。');
+      if (b.width.value === null || b.height.value === null) warnings.push(field.name + '的矩形尺寸未给出具体数值，应用时使用可修改的演示尺度。');
     }
     if (geometry.type === 'circle') {
       if (![geometry.center?.x,geometry.center?.y].every(finite)) errors.push(field.name + '缺少有效圆心坐标。');
       if (geometry.radius.value !== null && geometry.radius.value <= 0) errors.push(field.name + '的半径必须大于零。');
-      if (geometry.radius.value === null && !geometry.radius.symbol) warnings.push(field.name + '的半径未提供，应用时需使用演示尺度。');
+      if (geometry.radius.value === null) warnings.push(field.name + '的半径未给出具体数值，应用时使用可修改的演示尺度。');
     }
     if (geometry.type === 'triangle' || geometry.type === 'polygon') {
       if (geometry.vertices.length < 3 || geometry.vertices.some(p=>!finite(p.x)||!finite(p.y))) errors.push(field.name + '的顶点坐标不完整。');
@@ -252,6 +254,7 @@ export function validateScene(scene, evidence) {
     if (geometry.type === 'arcCorner') {
       if (![geometry.center?.x,geometry.center?.y].every(finite)) errors.push(field.name + '缺少圆弧圆心。');
       if (geometry.radius.value !== null && geometry.radius.value <= 0) errors.push(field.name + '的圆弧半径必须大于零。');
+      if (geometry.radius.value === null) warnings.push(field.name + '的圆弧半径未给出具体数值，应用时使用可修改的演示尺度。');
       if (!QUADRANTS.has(geometry.quadrant)) errors.push(field.name + '的圆弧象限不明确。');
     }
   }
@@ -264,6 +267,7 @@ export function validateScene(scene, evidence) {
     if (particle.mass.value === null && particle.species === 'generic') warnings.push((particle.label || particle.id) + '的质量只有符号量或未给出，将使用标注的演示值。');
     if (particle.charge.value === null && particle.species === 'generic') warnings.push((particle.label || particle.id) + '的电荷量只有符号量或未给出，将使用标注的演示值。');
     if (particle.initial.speed.value === null) warnings.push((particle.label || particle.id) + '的速度大小未给出具体数值，模拟时使用可修改的演示值。');
+    if (particle.initial.direction.angleDeg === null) warnings.push((particle.label || particle.id) + '的初速度方向尚未确定，需要在应用前核对。');
     refCheck(particle.sourceEvidence,(particle.label || particle.id));
   }
 
@@ -272,6 +276,7 @@ export function validateScene(scene, evidence) {
     if (relation.type === 'shared-boundary') {
       if (pair.length !== 2 || pair.some(item=>!item)) errors.push('共享边界关系引用的磁场区域无效。');
       else if (!lineMatches(pair[0].geometry.boundary,pair[1].geometry.boundary)) errors.push('两个磁场被声明为共用分界线，但其直线位置或方向不一致。');
+      else if (pair[0].geometry.boundary.side === pair[1].geometry.boundary.side) errors.push('两个磁场共用分界线，但被设置在同一侧，不能表示分界线两侧的两个区域。');
     }
     if (relation.type === 'opposite-directions') {
       if (pair.length !== 2 || pair.some(item=>!item)) errors.push('相反方向关系引用的磁场区域无效。');
@@ -321,7 +326,7 @@ function fieldToLegacy(field,index) {
     patch.x=boundary.point.x;patch.y=boundary.point.y;patch.angle=boundary.angleDeg+sideOffset;
     if (geometry.type==='strip') patch.width=geometry.width.value;
   } else if (geometry.type==='rect') {
-    patch.x=geometry.bounds.x;patch.y=geometry.bounds.y;patch.w=geometry.bounds.width;patch.h=geometry.bounds.height;
+    patch.x=geometry.bounds.x;patch.y=geometry.bounds.y;patch.w=geometry.bounds.width.value;patch.h=geometry.bounds.height.value;
   } else if (geometry.type==='circle') {
     patch.x=geometry.center.x;patch.y=geometry.center.y;patch.r=geometry.radius.value;
   } else if (geometry.type==='triangle' || geometry.type==='polygon') {
@@ -348,7 +353,7 @@ function particleToLegacy(particle,index) {
     y:initial.position.y,
     v:initial.speed.value,
     angle:initial.direction.angleDeg,
-    demoValues:generic && (particle.mass.value===null || particle.charge.value===null || initial.speed.value===null)
+    demoValues:particle.mass.value===null || particle.charge.value===null || initial.speed.value===null
   };
 }
 
