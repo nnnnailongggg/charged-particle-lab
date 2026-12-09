@@ -64,10 +64,16 @@ async function convertRecordingToWav(blob){
   }finally{try{await context.close();}catch{}}
 }
 async function apiRequest(payload){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),55000);
   let response;
-  try{response=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});}
-  catch{throw new Error('无法连接 AI 服务，请检查网络或稍后再试。');}
+  try{
+    response=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:controller.signal});
+  }catch(error){
+    if(error?.name==='AbortError')throw new Error('AI 识别等待超过 55 秒，已停止等待。请裁剪题目图片后重试；实验参数尚未应用。');
+    throw new Error('无法连接 AI 服务，请检查网络或稍后再试。');
+  }finally{clearTimeout(timer);}
   const data=await response.json().catch(()=>({}));
+  if(response.status===504)throw new Error('AI 服务超过服务器处理时限（504）。本次没有应用任何实验参数，请稍后重试或裁剪题目图片。');
   if(!response.ok)throw new Error(data.message||('AI 服务请求失败（'+response.status+'）'));
   return data;
 }
