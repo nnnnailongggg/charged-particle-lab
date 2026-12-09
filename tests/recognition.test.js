@@ -367,3 +367,14 @@ test('circular field boundary-marker constraint rejects a point not on a numeric
   assert.equal(validation.canApply,false);
   assert.ok(validation.blockingIssues.some(item=>item.includes('不在指定圆形磁场的圆周上')));
 });
+
+
+test('circular boundary marker backfills the duplicate point label when a model omits it',()=>{
+  const {evidence,scene}=scene2025();
+  scene.particles[0].initial.position.pointLabel='';
+  const normalized=normalizeScene(scene);
+  assert.equal(normalized.particles[0].initial.position.pointLabel,'P');
+  const validation=validateScene(normalized,evidence);
+  assert.equal(validation.canApply,true);
+  assert.equal(validation.blockingIssues.length,0);
+});
