@@ -805,6 +805,8 @@ function applyConfig(data){
 }
 function applyAssistantProposal(proposal,{start=false}={}){
   if(!proposal||typeof proposal!=='object')throw new Error('AI 参数结果无效');
+  if(proposal.validation?.canApply!==true)throw new Error('物理场景校验未通过，不能应用。');
+  if(proposal.validation?.requiresConfirmation===true&&proposal.validation?.userConfirmed!==true)throw new Error('请先核对识别依据并确认应用。');
   const config=JSON.parse(JSON.stringify(configSnapshot()));
   const fieldPatches=Array.isArray(proposal.fields)&&proposal.fields.length
     ?proposal.fields
