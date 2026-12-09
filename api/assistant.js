@@ -1,4 +1,4 @@
-import {buildPerceptionPrompt,buildScenePrompt,normalizeEvidence,normalizeScene,validateScene,sceneToProposal} from './recognition.js';
+import {buildPerceptionPrompt,buildScenePrompt,normalizeEvidence,buildProposalFromResponses} from './recognition.js';
 export const config = { maxDuration: 60 };
 const ALLOWED_ORIGINS = new Set(['https://nnnnailongggg.github.io','https://charged-particle-lab.vercel.app','http://localhost:4173','http://127.0.0.1:4173']);
 const rateBuckets = new Map();
@@ -240,9 +240,7 @@ async function parseRequest(body){
  const evidence=normalizeEvidence(evidenceRaw);
  if(!evidence.items.length&&!evidence.stemText&&!text)throw new Error('未能从图片中提取到可核对的题干或图示证据。');
  const sceneRaw=await runStage(buildScenePrompt(text,evidence,current),'scene');
- const scene=normalizeScene(sceneRaw);
- const validation=validateScene(scene,evidence);
- return sceneToProposal(scene,evidence,validation);
+ return buildProposalFromResponses(evidence,sceneRaw);
 }
 async function transcribeRequest(body){
  const audio=typeof body.audioBase64==='string'?body.audioBase64:'';
