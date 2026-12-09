@@ -1,0 +1,212 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  buildPerceptionPrompt, buildScenePrompt, normalizeEvidence, normalizeScene,
+  validateScene, sceneToProposal
+} from '../api/recognition.js';
+
+function evidence2024() {
+  return normalizeEvidence({
+    schemaVersion:'1.0',
+    stemText:'直线 PQ 与水平面成 45°，PQ 两侧存在方向相反的匀强磁场。粒子从 a 点水平向右射出。',
+    options:['A. B 可能为 3√2v/(kd)','B. B 可能为 √2v/(2kd)'],
+    items:[
+      {id:'e1',source:'stem',kind:'given',text:'PQ 与水平面成 45°，ab=d。',confidence:.99},
+      {id:'e2',source:'diagram',kind:'boundary',text:'PQ 从左上向右下倾斜，与水平面夹角 45°。',confidence:.98},
+      {id:'e3',source:'diagram',kind:'region',text:'PQ 右上侧区域画有点，表示磁场垂直纸面向外。',confidence:.98},
+      {id:'e4',source:'diagram',kind:'region',text:'PQ 左下侧区域画有叉，表示磁场垂直纸面向里。',confidence:.98},
+      {id:'e5',source:'diagram',kind:'vector',text:'粒子从 a 点水平向右运动。',confidence:.96},
+      {id:'e6',source:'stem',kind:'given',text:'粒子带正电，比荷为 k。',confidence:.99}
+    ],
+    ambiguities:[],
+    confidence:.97
+  });
+}
+
+function scene2024() {
+  const evidence=evidence2024();
+  const scene=normalizeScene({
+    schemaVersion:'1.0',
+    problemType:'magnetic-particle-motion',
+    coordinateSystem:{xAxis:'right',yAxis:'up',originLabel:'a',originReason:'以粒子起射点 a 为局部原点'},
+    fields:[
+      {id:'right',name:'PQ 右上侧磁场',geometry:{type:'halfplane',boundary:{point:{x:0,y:0},angleDeg:-45,side:'positive'}},direction:'out',magnitude:{symbol:'B',value:null,unit:'T'},sourceEvidence:['e2','e3']},
+      {id:'left',name:'PQ 左下侧磁场',geometry:{type:'halfplane',boundary:{point:{x:0,y:0},angleDeg:-45,side:'negative'}},direction:'in',magnitude:{symbol:'B',value:null,unit:'T'},sourceEvidence:['e2','e4']}
+    ],
+    particles:[
+      {id:'p1',label:'a 点正电粒子',species:'generic',chargeSign:'positive',mass:{symbol:'m',value:null,unit:'kg'},charge:{symbol:'q',value:null,unit:'C'},initial:{position:{x:0,y:0,pointLabel:'a'},speed:{symbol:'v',value:null,unit:'m/s'},direction:{angleDeg:0,description:'水平向右'}},sourceEvidence:['e5','e6']}
+    ],
+    relations:[
+      {type:'shared-boundary',fieldIds:['right','left']},
+      {type:'opposite-directions',fieldIds:['right','left']},
+      {type:'equal-magnitude',fieldIds:['right','left']}
+    ],
+    constraints:[{type:'particle-on-boundary',particleId:'p1',fieldId:'right',pointLabel:'a'}],
+    facts:['a、b 均位于 PQ 上，ab=d。','粒子带正电，比荷为 k=q/m。'],
+    unknowns:['B、v、m、q 没有给出具体数值。'],
+    assumptions:[],
+    confidence:{overall:.96,geometry:.96,directions:.98,particle:.97}
+  });
+  return {evidence,scene};
+}
+
+test('perception prompt separates stem, diagram evidence and multiple-choice options',()=>{
+  const prompt=buildPerceptionPrompt('PQ 两侧磁场方向相反，选项 A 假设速度为 3v。');
+  assert.match(prompt,/选择题选项必须只放入 options/);
+  assert.match(prompt,/不要建立运动方程/);
+  assert.match(prompt,/source=option/);
+});
+
+test('scene prompt requires a separate half-plane for each side of a boundary',()=>{
+  const {evidence}=scene2024();
+  const prompt=buildScenePrompt('PQ 两侧方向相反。',evidence,{fieldCount:1});
+  assert.match(prompt,/必须逐区建立两个 field/);
+  assert.match(prompt,/shared-boundary/);
+  assert.match(prompt,/source=option/);
+});
+
+test('2024 two-region question becomes two opposite half-planes sharing one boundary',()=>{
+  const {evidence,scene}=scene2024();
+  const validation=validateScene(scene,evidence);
+  assert.equal(validation.canApply,true);
+  assert.equal(validation.blockingIssues.length,0);
+  const proposal=sceneToProposal(scene,evidence,validation);
+  assert.equal(proposal.fields.length,2);
+  assert.equal(proposal.fields[0].shape,'halfplane');
+  assert.equal(proposal.fields[0].angle,-45);
+  assert.equal(proposal.fields[0].direction,'out');
+  assert.equal(proposal.fields[1].angle,135);
+  assert.equal(proposal.fields[1].direction,'in');
+  assert.equal(proposal.fields[0].B,null);
+  assert.equal(proposal.particle.preset,'custom');
+  assert.equal(proposal.particle.chargeSign,'positive');
+  assert.equal(proposal.particle.angle,0);
+  assert.equal(proposal.particle.demoValues,true);
+  assert.equal(proposal.particle.m,null);
+  assert.equal(proposal.particle.q,null);
+  assert.equal(proposal.particle.v,null);
+  assert.ok(proposal.assumptions.some(item=>item.includes('B、v、m、q')));
+});
+
+test('a shared-boundary relation is rejected when the two lines do not coincide',()=>{
+  const {evidence,scene}=scene2024();
+  scene.fields[1].geometry.boundary.point={x:0.01,y:0};
+  const result=validateScene(scene,evidence);
+  assert.equal(result.canApply,false);
+  assert.ok(result.blockingIssues.some(item=>item.includes('共用分界线')));
+});
+
+test('a shared-boundary relation is rejected when both fields occupy the same side',()=>{
+  const {evidence,scene}=scene2024();
+  scene.fields[1].geometry.boundary.side='positive';
+  const result=validateScene(scene,evidence);
+  assert.equal(result.canApply,false);
+  assert.ok(result.blockingIssues.some(item=>item.includes('同一侧')));
+});
+
+test('opposite-direction relation rejects fields with the same direction',()=>{
+  const {evidence,scene}=scene2024();
+  scene.fields[1].direction='out';
+  const result=validateScene(scene,evidence);
+  assert.equal(result.canApply,false);
+  assert.ok(result.blockingIssues.some(item=>item.includes('方向相反')));
+});
+
+test('particle-on-boundary constraint checks the actual initial coordinate',()=>{
+  const {evidence,scene}=scene2024();
+  scene.particles[0].initial.position.y=.02;
+  const result=validateScene(scene,evidence);
+  assert.equal(result.canApply,false);
+  assert.ok(result.blockingIssues.some(item=>item.includes('初始位置与题目指定的分界线不重合')));
+});
+
+test('unknown evidence references block application instead of being silently ignored',()=>{
+  const {evidence,scene}=scene2024();
+  scene.fields[0].sourceEvidence=['missing-evidence'];
+  const result=validateScene(scene,evidence);
+  assert.equal(result.canApply,false);
+  assert.ok(result.blockingIssues.some(item=>item.includes('不存在的证据')));
+});
+
+test('symbolic magnetic and particle quantities remain symbolic and trigger review, not fabricated values',()=>{
+  const {evidence,scene}=scene2024();
+  const result=validateScene(scene,evidence);
+  const proposal=sceneToProposal(scene,evidence,result);
+  assert.equal(proposal.fields[0].B,null);
+  assert.equal(proposal.particle.m,null);
+  assert.equal(proposal.particle.q,null);
+  assert.equal(proposal.particle.v,null);
+  assert.equal(result.canApply,true);
+  assert.equal(result.requiresConfirmation,true);
+  assert.equal(result.status,'needs-review');
+});
+
+test('multiple-choice options remain separate from physical known conditions',()=>{
+  const {evidence,scene}=scene2024();
+  assert.equal(evidence.options.length,2);
+  assert.ok(evidence.items.filter(item=>item.source==='option').length>=2);
+  assert.equal(scene.facts.some(item=>item.includes('3√2v')),false);
+  assert.equal(scene.relations.some(item=>item.type==='orbit-radius-ratio'),false);
+});
+
+test('low confidence requires review but does not erase otherwise valid scene data',()=>{
+  const {evidence,scene}=scene2024();
+  scene.confidence.overall=.62;
+  const result=validateScene(scene,evidence);
+  assert.equal(result.canApply,true);
+  assert.equal(result.status,'needs-review');
+  assert.ok(result.reviewIssues.some(item=>item.includes('低于 0.80')));
+});
+
+test('unknown field direction blocks application',()=>{
+  const {evidence,scene}=scene2024();
+  scene.fields[0].direction=null;
+  const result=validateScene(scene,evidence);
+  assert.equal(result.canApply,false);
+  assert.ok(result.blockingIssues.some(item=>item.includes('磁场方向不明确')));
+});
+
+test('2025 circular-field question preserves named points and all-direction entry as facts',()=>{
+  const evidence=normalizeEvidence({
+    stemText:'半径为 R 的圆形区域内有垂直纸面向里的匀强磁场。正粒子以相同速率从 P 点向圆面内各个方向射入。',
+    options:['A. 若速率为 BqR/m','B. 若速率为 2BqR/m'],
+    items:[
+      {id:'c1',source:'stem',kind:'given',text:'圆形磁场区域半径为 R。',confidence:.98},
+      {id:'c2',source:'diagram',kind:'region',text:'圆形区域内全部为叉号，表示磁场向里。',confidence:.99},
+      {id:'c3',source:'diagram',kind:'point',text:'P、Q、M、N 是圆周上的四个点，P 在下方。',confidence:.96},
+      {id:'c4',source:'stem',kind:'given',text:'正粒子从 P 点向圆面内各个方向射入，速率相同。',confidence:.98}
+    ],
+    confidence:.96
+  });
+  const scene=normalizeScene({
+    schemaVersion:'1.0',
+    coordinateSystem:{xAxis:'right',yAxis:'up',originLabel:'O'},
+    fields:[{id:'circle',name:'圆形磁场区域',geometry:{type:'circle',center:{x:0,y:0},radius:{symbol:'R',value:null,unit:'m'}},direction:'in',magnitude:{symbol:'B',value:null,unit:'T'},sourceEvidence:['c1','c2','c3']}],
+    particles:[{id:'p',label:'正电粒子',species:'generic',chargeSign:'positive',mass:{symbol:'m',value:null,unit:'kg'},charge:{symbol:'q',value:null,unit:'C'},initial:{position:{x:0,y:-1,pointLabel:'P'},speed:{symbol:'v',value:null,unit:'m/s'},direction:{angleDeg:null,description:'从 P 点向圆面内各个方向'}},sourceEvidence:['c4','c3']}],
+    relations:[],constraints:[],
+    facts:['P、Q、M、N 为圆周上的指定点。','粒子以相同速率从 P 点向圆面内各个方向射入。'],
+    unknowns:['R、B、m、q、v 的具体数值未给出。'],
+    assumptions:['以圆心 O 为原点，圆半径使用演示尺度。'],
+    confidence:{overall:.93,geometry:.95,directions:.99,particle:.91}
+  });
+  const result=validateScene(scene,evidence);
+  const proposal=sceneToProposal(scene,evidence,result);
+  assert.equal(result.canApply,true);
+  assert.ok(proposal.facts.some(item=>item.includes('各个方向')));
+  assert.ok(proposal.evidence.options.length===2);
+  assert.equal(proposal.relation,null);
+  assert.deepEqual(proposal.fields[0].markers,undefined);
+});
+
+test('normalizes rectangle, circle and polygon geometry without estimating physical lengths',()=>{
+  const evidence=normalizeEvidence({items:[{id:'e1',source:'stem',text:'如图所示。'}]});
+  const scene=normalizeScene({
+    fields:[
+      {id:'r',geometry:{type:'rect',bounds:{x:0,y:0,width:2,height:1}},direction:'in',magnitude:{symbol:'B',value:null},sourceEvidence:['e1']},
+      {id:'c',geometry:{type:'circle',center:{x:0,y:0},radius:{symbol:'R',value:null}},direction:'out',magnitude:{symbol:'B',value:null},sourceEvidence:['e1']},
+      {id:'p',geometry:{type:'polygon',vertices:[{x:0,y:0},{x:1,y:0},{x:0,y:1}]},direction:'in',magnitude:{symbol:'B',value:null},sourceEvidence:['e1']}
+    ],
+    particles:[],relations:[],constraints:[],confidence:{overall:.9}
+  });
+  assert.equal(scene.fields[0].geometry.bounds.width.value,undefined);
+});
