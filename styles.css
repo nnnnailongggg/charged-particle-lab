@@ -469,3 +469,27 @@ body.minimal-lab #magnet-plane .relation-equation > input#relationRatioInput:dis
   -webkit-text-fill-color: #829087;
   cursor: not-allowed;
 }
+
+
+/* Mathematical expression preview for the geometric ratio control. */
+.relation-ratio-preview {
+  display: block;
+  min-height: 1.5em;
+  margin: -5px 0 3px;
+  color: var(--dim);
+  font-size: 11px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.minimal-lab .relation-ratio-preview {
+  color: #75847a;
+  font-size: 12px;
+}
+.relation-ratio-preview.success,
+.minimal-lab .relation-ratio-preview.success {
+  color: #2c715b;
+}
+.relation-ratio-preview.error,
+.minimal-lab .relation-ratio-preview.error {
+  color: #a64c43;
+}
