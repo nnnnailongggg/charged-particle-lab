@@ -2,7 +2,7 @@ import {
   CONSTANTS, PARTICLE_PRESETS, makeField, makeArcSectorPoints, fieldBz, fieldAt, containsPoint,
   simulateParticle, stateAt, trajectoryCircle, orbitMetrics, helixMetrics,
   orbitStudySeries, circularMagneticFocus, circularMagneticDivergence, helixStateAt,
-} from './physics.js?v=1.7.2';
+} from './physics.js?v=1.7.3';
 import { getFieldReferenceMeasures, solveOrbitRadiusRatio } from './constraints.js?v=1.0.0';
 import { bindV12 } from './v12.js?v=1.2.5';
 import { initAIAssistant } from './ai-assistant.js?v=1.9.6';
@@ -382,12 +382,12 @@ function renderFieldEditor(){
       const pts=input.value.split('\n').map(s=>s.trim()).filter(Boolean).map(s=>s.split(/[，,\s]+/).map(Number)).filter(a=>a.length>=2&&a.every(Number.isFinite)).map(a=>({x:a[0],y:a[1]}));
       if(pts.length>=3){f.points=pts;f.arc=null;}
     }else if(key==='direction'||key==='name'||key==='quadrant')f[key]=input.value;
-    else if(key==='B')f.demoB=false;
     else if(key==='arcCx')f.arc={...f.arc,cx:Number(input.value)};
     else if(key==='arcCy')f.arc={...f.arc,cy:Number(input.value)};
     else if(key==='arcStartAngle')f.arc={...f.arc,startAngle:Number(input.value)};
     else if(key==='arcEndAngle')f.arc={...f.arc,endAngle:Number(input.value)};
     else f[key]=Number(input.value);
+    if(key==='B')f.demoB=false;
     if(f.arc)f.points=makeArcSectorPoints({...f.arc,radius:f.r},f.r);
     syncGeometryAnchors();reapplyRelationAfterEdit();
     rebuildTrajectories(true);renderFieldList();renderParticleList();
