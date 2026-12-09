@@ -1,4 +1,4 @@
-const API_URL=window.PHYSICS_LAB_AI_API||'https://charged-particle-lab.vercel.app/api/assistant';
+const API_URL=window.PHYSICS_LAB_AI_API||(location.hostname.endsWith('.github.io')?'https://charged-particle-lab.vercel.app/api/assistant':'/api/assistant');
 const $=id=>document.getElementById(id);
 const shapeNames={plane:'无限大匀强磁场',halfplane:'单边界磁场',strip:'平行双边界磁场',rect:'矩形磁场',circle:'圆形磁场',triangle:'三角形磁场',polygon:'复合边界 / 圆弧区域',arcCorner:'直角边界 + 四分之一圆弧外侧区域'};
 const fmt=(v,d=4)=>Number.isFinite(Number(v))?String(Number(Number(v).toFixed(d))):'未提供';
