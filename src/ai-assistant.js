@@ -116,6 +116,19 @@ function renderProposal(proposal){
     const canApply=['shape','B','direction','x','y','w','h','r','angle','width','points','arc','name'].some(key=>f[key]!==null&&f[key]!==undefined);
     if(lines.length&&canApply){addCard((f.action==='add'?'新增':'更新')+'磁场区域',lines);count++;}
   }
+  const multiFields=Array.isArray(proposal.fields)?proposal.fields:[];
+  multiFields.forEach((field,index)=>{
+    if(!field||field.action==='none')return;
+    const lines=[];
+    lines.push('区域：'+(shapeNames[field.shape]||field.shape));
+    if(field.name)lines.push('名称：'+field.name);
+    if(field.direction)lines.push('方向：'+(field.direction==='in'?'垂直纸面向里（⊗）':'垂直纸面向外（⊙）'));
+    if(field.shape==='halfplane')lines.push('边界方向角：'+fmt(field.angle,2)+'°（与其他区域共用分界线时需保持同一参考点和直线）');
+    if(field.B!==null&&field.B!==undefined)lines.push('磁感应强度：'+fmt(field.B,5)+' T');
+    else lines.push('磁感应强度 B：题目未给具体数值，应用时使用可编辑演示值');
+    if(field.x!==null&&field.x!==undefined&&field.y!==null&&field.y!==undefined)lines.push('边界参考点：('+fmt(field.x)+', '+fmt(field.y)+') m');
+    addCard((field.action==='add'?'新增':'更新')+'磁场区域 '+(index+1),lines);count++;
+  });
   const p=proposal.particle;
   if(p&&p.action!=='none'){
     const lines=[];
@@ -132,6 +145,7 @@ function renderProposal(proposal){
     else lines.push('质量 m：题目未给数值，沿用当前参数或使用演示初值');
     if(p.q!==null&&p.q!==undefined)lines.push('电荷量：'+Number(p.q).toExponential(3)+' C');
     else lines.push('电荷量 q：题目未给数值，沿用当前参数或使用演示初值');
+    if(p.demoValues===true)lines.push('数值说明：题目只给符号量；应用后填入明确标记的可编辑演示值，不代表题目已知条件。');
     const canApply=['preset','label','chargeSign','m','q','x','y','v','angle'].some(key=>p[key]!==null&&p[key]!==undefined);
     if(lines.length&&canApply){addCard((p.action==='add'?'新增':'更新')+'粒子',lines);count++;}
   }
