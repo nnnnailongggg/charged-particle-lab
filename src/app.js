@@ -4,6 +4,7 @@ import {
   orbitStudySeries, circularMagneticFocus, circularMagneticDivergence, helixStateAt,
 } from './physics.js?v=1.7.3';
 import { getFieldReferenceMeasures, solveOrbitRadiusRatio } from './constraints.js?v=1.0.0';
+import { parseMathExpression } from './math-expression.js?v=1.0.0';
 import { bindV12 } from './v12.js?v=1.2.5';
 import { initAIAssistant } from './ai-assistant.js?v=1.9.6';
 
@@ -37,7 +38,7 @@ const escHtml=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':
 const state={
   magnetMode:'plane',fields:[makeField('rect',{id:'field-1',name:'矩形匀强磁场',x:-0.045,y:-0.035,w:0.09,h:0.07,B:0.05,direction:'out'})],
   particles:[{id:'p-1',label:'质子',preset:'proton',m:CONSTANTS.mp,q:CONSTANTS.e,x:-0.075,y:0,v:2e5,angle:0,vx:2e5,vy:0,color:PARTICLE_PRESETS.proton.color}],
-  selectedField:'field-1',selectedParticle:'p-1',relation:{enabled:false,fieldId:'field-1',particleId:'p-1',measureKey:'width',ratio:null,adjust:'speed'},trajectories:[],history:[],simTime:0,duration:0,playing:false,playback:1,addMode:false,
+  selectedField:'field-1',selectedParticle:'p-1',relation:{enabled:false,fieldId:'field-1',particleId:'p-1',measureKey:'width',ratio:null,ratioExpression:'',adjust:'speed'},trajectories:[],history:[],simTime:0,duration:0,playing:false,playback:1,addMode:false,
   showGrid:true,showVectors:true,showCircle:new URLSearchParams(location.search).get('circle')==='1',showCenters:false,showEntry:false,showForce:true,showLabels:false,overlay:false,
   beamParticles:[],beamTrajectories:[],beamFields:[],beamTime:0,beamDuration:0,beamRunning:false,beamMode:null,beamSource:null,beamFocusPoint:null,beamReferencePeriod:0,beamFocusValid:false,beamOrbitRadius:0,beamFieldRadius:0,
 };
@@ -250,6 +251,43 @@ function setRelationStatus(message,kind=''){
   const node=$('relationStatus');if(!node)return;
   node.textContent=message;node.classList.toggle('success',kind==='success');node.classList.toggle('error',kind==='error');
 }
+function readRelationRatioInput(){
+  const raw=$('relationRatioInput').value.trim();
+  if(!raw)return {valid:false,empty:true,error:'请输入倍数。'};
+  try{
+    const value=parseMathExpression(raw);
+    if(!Number.isFinite(value)||value<=0)return {valid:false,error:'倍数必须是大于 0 的有限数值。'};
+    if(value<0.0001||value>10000)return {valid:false,error:'倍数范围为 0.0001～10000。'};
+    return {valid:true,value};
+  }catch(error){
+    return {valid:false,error:error.message||'表达式格式不正确。'};
+  }
+}
+function updateRelationRatioPreview(){
+  const input=$('relationRatioInput');if(!input)return {valid:false,empty:true};
+  const raw=input.value.trim(),result=readRelationRatioInput();
+  if(raw){
+    state.relation.ratioExpression=input.value;
+    if(result.valid&&!state.relation.enabled)state.relation.ratio=result.value;
+  }else{
+    state.relation.ratioExpression='';
+    if(!state.relation.enabled)state.relation.ratio=null;
+  }
+  const preview=$('relationRatioPreview');
+  if(preview){
+    preview.textContent=!raw
+      ?'支持 √、sqrt()、分数和四则运算，例如 √2、sqrt(3)/2'
+      :result.valid?'计算结果：'+expFmt(result.value,8):'无法计算：'+result.error;
+    preview.classList.toggle('error',!!raw&&!result.valid);
+    preview.classList.toggle('success',!!raw&&result.valid);
+  }
+  const field=state.fields.find(item=>item.id===$('relationFieldSelect').value);
+  const particle=state.particles.find(item=>item.id===$('relationParticleSelect').value);
+  const measures=field?getFieldReferenceMeasures(field):[];
+  $('relationApply').disabled=!field||!particle||!measures.length||!result.valid;
+  return result;
+}
+
 function renderRelationControls(){
   const rel=state.relation;if(!rel)return;
   const fieldSelect=$('relationFieldSelect'),particleSelect=$('relationParticleSelect'),measureSelect=$('relationMeasureSelect');
@@ -267,13 +305,13 @@ function renderRelationControls(){
   if(measures.some(item=>item.key===rel.measureKey))measureSelect.value=rel.measureKey;
   else if(!rel.enabled&&measures.length){rel.measureKey=measures[0].key;measureSelect.value=rel.measureKey;}
   else measureSelect.value='';
-  $('relationRatioInput').value=rel.ratio===null||rel.ratio===undefined?'':String(rel.ratio);
+  $('relationRatioInput').value=typeof rel.ratioExpression==='string'?rel.ratioExpression:(rel.ratio===null||rel.ratio===undefined?'':String(rel.ratio));
   $('relationAdjustSelect').value=rel.adjust||'speed';
   $('relationMeasureLabel').textContent=relationMeasureLabel(field,measureSelect.value);
   $('relationStateLabel').textContent=rel.enabled?'已锁定':'未启用';
   $('relationRelease').disabled=!rel.enabled;
-  $('relationApply').disabled=!field||!particle||!measures.length||!Number.isFinite(Number(rel.ratio))||Number(rel.ratio)<=0;
   $('relationMeasureSelect').disabled=!measures.length;
+  updateRelationRatioPreview();
   if(rel.enabled){
     const measure=getFieldReferenceMeasures(field).find(item=>item.key===rel.measureKey);
     if(!field||!particle||!measure){
@@ -303,8 +341,10 @@ function reapplyRelationAfterEdit(){
   }catch(error){setRelationStatus(error.message,'error');return false;}
 }
 function commitRelationFromControls(){
+  const parsed=readRelationRatioInput();
+  if(!parsed.valid){updateRelationRatioPreview();setRelationStatus(parsed.error||'请输入倍数。','error');return;}
   const previous={...state.relation};
-  state.relation={enabled:true,fieldId:$('relationFieldSelect').value,particleId:$('relationParticleSelect').value,measureKey:$('relationMeasureSelect').value,ratio:Number($('relationRatioInput').value),adjust:$('relationAdjustSelect').value};
+  state.relation={enabled:true,fieldId:$('relationFieldSelect').value,particleId:$('relationParticleSelect').value,measureKey:$('relationMeasureSelect').value,ratio:parsed.value,ratioExpression:$('relationRatioInput').value.trim(),adjust:$('relationAdjustSelect').value};
   try{
     const result=applyRelationConstraint();
     state.playing=false;planeLast=0;$('playBtn').textContent='▶';
@@ -338,15 +378,13 @@ function bindRelationControls(){
     renderRelationControls();
   });
   $('relationRatioInput').addEventListener('input',()=>{
-    const raw=$('relationRatioInput').value.trim();
-    const ratio=raw===''?null:Number(raw);state.relation.ratio=ratio;
-    const field=state.fields.find(item=>item.id===$('relationFieldSelect').value);
-    const particle=state.particles.find(item=>item.id===$('relationParticleSelect').value);
-    const measures=field?getFieldReferenceMeasures(field):[];
-    $('relationApply').disabled=!field||!particle||!measures.length||!Number.isFinite(ratio)||ratio<=0;
+    updateRelationRatioPreview();
   });
   $('relationRatioInput').addEventListener('change',()=>{
-    state.relation.ratio=Number($('relationRatioInput').value);
+    const parsed=readRelationRatioInput();
+    if(!parsed.valid){updateRelationRatioPreview();setRelationStatus(parsed.error||'请输入倍数。','error');return;}
+    state.relation.ratio=parsed.value;
+    state.relation.ratioExpression=$('relationRatioInput').value.trim();
     if(state.relation.enabled){try{applyRelationConstraint();rebuildTrajectories(true);renderFieldList();renderParticleList();}catch(error){setRelationStatus(error.message,'error');}}
     renderRelationControls();
   });
@@ -793,7 +831,7 @@ function applyConfig(data){
   state.selectedField=fields.some(f=>f.id===data.selectedField)?data.selectedField:(fields[0]?.id||null);
   state.selectedParticle=particles.some(p=>p.id===data.selectedParticle)?data.selectedParticle:(particles[0]?.id||null);
   const savedRelation=data.relation&&typeof data.relation==='object'?data.relation:{};
-  state.relation={enabled:savedRelation.enabled===true,fieldId:fields.some(f=>f.id===savedRelation.fieldId)?savedRelation.fieldId:state.selectedField,particleId:particles.some(p=>p.id===savedRelation.particleId)?savedRelation.particleId:state.selectedParticle,measureKey:typeof savedRelation.measureKey==='string'?savedRelation.measureKey:'',ratio:savedRelation.enabled===true&&Number.isFinite(Number(savedRelation.ratio))&&Number(savedRelation.ratio)>0?Number(savedRelation.ratio):null,adjust:['speed','field','none'].includes(savedRelation.adjust)?savedRelation.adjust:'speed'};
+  state.relation={enabled:savedRelation.enabled===true,fieldId:fields.some(f=>f.id===savedRelation.fieldId)?savedRelation.fieldId:state.selectedField,particleId:particles.some(p=>p.id===savedRelation.particleId)?savedRelation.particleId:state.selectedParticle,measureKey:typeof savedRelation.measureKey==='string'?savedRelation.measureKey:'',ratio:savedRelation.enabled===true&&Number.isFinite(Number(savedRelation.ratio))&&Number(savedRelation.ratio)>0?Number(savedRelation.ratio):null,ratioExpression:typeof savedRelation.ratioExpression==='string'?savedRelation.ratioExpression.slice(0,120):(savedRelation.enabled===true&&Number.isFinite(Number(savedRelation.ratio))&&Number(savedRelation.ratio)>0?String(savedRelation.ratio):''),adjust:['speed','field','none'].includes(savedRelation.adjust)?savedRelation.adjust:'speed'};
   if(state.relation.enabled){try{applyRelationConstraint();}catch(error){state.relation.enabled=false;console.warn('已保存的比例约束无法恢复',error);}}
   for(const k of ['showGrid','showVectors','showCircle','showCenters','showEntry','showForce','showLabels'])if(typeof data[k]==='boolean')state[k]=data[k];
   $('gridToggle').classList.toggle('active',state.showGrid);$('vectorToggle').classList.toggle('active',state.showVectors);$('circleToggle').classList.toggle('active',state.showCircle);$('circleToggle').setAttribute('aria-pressed',String(state.showCircle));

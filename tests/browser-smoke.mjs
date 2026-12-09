@@ -112,9 +112,28 @@ try {
     'an inactive ratio should not display a prefilled hypothesis');
   assert.equal(await page.locator('#relationApply').isDisabled(), true,
     'ratio locking should wait for an explicit multiplier');
-  await page.locator('#relationRatioInput').fill('3');
+  const ratioInput=page.locator('#relationRatioInput');
+  const ratioPreview=page.locator('#relationRatioPreview');
+  await ratioInput.fill('√2');
+  assert.match(await ratioPreview.textContent(), /1\.4142136/,
+    'square-root notation should be evaluated and previewed');
   assert.equal(await page.locator('#relationApply').isDisabled(), false,
-    'entering a valid multiplier should enable ratio locking');
+    'a valid square-root expression should enable ratio locking');
+  await ratioInput.fill('sqrt(3)/2');
+  assert.match(await ratioPreview.textContent(), /0\.8660254/,
+    'sqrt() fractions should be evaluated');
+  await ratioInput.fill('2√5');
+  assert.match(await ratioPreview.textContent(), /4\.472136/,
+    'implicit multiplication with a square root should be evaluated');
+  await ratioInput.fill('3/2');
+  assert.match(await ratioPreview.textContent(), /1\.5/,
+    'ordinary fractions should be evaluated');
+  await ratioInput.fill('sqrt(');
+  assert.equal(await page.locator('#relationApply').isDisabled(), true,
+    'an incomplete expression must not be applied');
+  await ratioInput.fill('3');
+  assert.equal(await page.locator('#relationApply').isDisabled(), false,
+    'entering a valid numeric multiplier should enable ratio locking');
   await page.locator('#relationAdjustSelect').selectOption('speed');
   await page.locator('#relationApply').click();
   assert.match(await page.locator('#relationStatus').textContent(), /已锁定/,
