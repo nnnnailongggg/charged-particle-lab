@@ -135,3 +135,9 @@ test('AI image uploads preserve readable source images and use higher-resolution
   assert.match(assistant,/image\/png/);
   assert.match(assistant,/const shrink=Math\.max\(\.9,1400\/Math\.max\(width,height\)\)/);
 });
+
+test('geometric ratio control has no prefilled hypothesis before a user enables it',()=>{
+  assert.match(html,/id="relationRatioInput" type="number" value=""[^>]*placeholder="输入倍数"/);
+  assert.match(app,/relation:\{enabled:false,fieldId:'field-1',particleId:'p-1',measureKey:'width',ratio:null/);
+  assert.match(app,/ratio:savedRelation\.enabled===true[^,]+\?Number\(savedRelation\.ratio\):null/);
+});
