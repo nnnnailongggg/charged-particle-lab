@@ -338,11 +338,26 @@ export function validateScene(scene, evidence) {
   for (const constraint of scene?.constraints || []) {
     if (constraint.type === 'particle-on-boundary') {
       const particle=particleById.get(constraint.particleId),field=fieldById.get(constraint.fieldId);
-      if (!particle || !field || !['halfplane','strip'].includes(field.geometry.type)) errors.push('粒子位于边界上的约束引用无效。');
-      else {
+      if (!particle || !field) {
+        errors.push('粒子位于边界上的约束引用无效。');
+      } else if (['halfplane','strip'].includes(field.geometry.type)) {
         const line=field.geometry.boundary,p=particle.initial.position,rad=line.angleDeg*Math.PI/180;
         const distance=Math.abs((p.x-line.point.x)*(-Math.sin(rad))+(p.y-line.point.y)*Math.cos(rad));
         if (distance>1e-6) errors.push('粒子初始位置与题目指定的分界线不重合。');
+      } else if (field.geometry.type === 'circle') {
+        const position=particle.initial.position;
+        const markerLabel=constraint.pointLabel;
+        const marker=field.geometry.markers.find(item=>item.label===markerLabel);
+        if (!marker || position.pointLabel!==markerLabel || position.boundaryMarker!==markerLabel || position.boundaryFieldId!==field.id) {
+          errors.push('粒子位于圆周标记点的约束引用无效。');
+        } else if (finite(position.positionAngleDeg) && Math.abs(((position.positionAngleDeg-marker.positionAngleDeg+540)%360)-180)>1e-6) {
+          errors.push('粒子初始位置与题目指定的圆周标记点不一致。');
+        } else if (finite(field.geometry.radius.value) && finite(position.x) && finite(position.y)) {
+          const radialDistance=Math.hypot(position.x-field.geometry.center.x,position.y-field.geometry.center.y);
+          if (Math.abs(radialDistance-field.geometry.radius.value)>1e-6*Math.max(1,field.geometry.radius.value)) errors.push('粒子初始位置不在指定圆形磁场的圆周上。');
+        }
+      } else {
+        errors.push('粒子位于边界上的约束引用无效。');
       }
     }
   }
