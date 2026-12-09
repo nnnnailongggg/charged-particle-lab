@@ -6,7 +6,16 @@ const SHAPES = new Set(['plane','halfplane','strip','rect','circle','triangle','
 const PRESETS = new Set(['proton','electron','alpha','neutron','custom']);
 const SYSTEM_MESSAGE={role:'system',content:'你是严谨的高中物理实验参数提取引擎。一道题可以包含多个相邻或分区磁场，必须逐区识别，不能默认只有一个磁场区域。必须严格区分题干已知条件、示意图信息和选择题选项中的待验证假设；选项中的若/如果/当等条件绝不能当作题干已知条件。先认真分析题干和示意图，再只返回符合指定结构的 JSON；不输出推理文本，不编造缺失条件。'};
 function json(res,status,payload){res.statusCode=status;res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Cache-Control','no-store');res.end(JSON.stringify(payload));}
-function cors(req,res){const origin=req.headers.origin;if(!origin||!ALLOWED_ORIGINS.has(origin))return false;res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Vary','Origin');res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS');res.setHeader('Access-Control-Allow-Headers','Content-Type');res.setHeader('Access-Control-Max-Age','600');return true;}
+export function isAllowedOrigin(origin){
+ if(typeof origin!=='string'||!origin)return false;
+ if(ALLOWED_ORIGINS.has(origin))return true;
+ try{
+  const url=new URL(origin),host=url.hostname.toLowerCase();
+  if(url.protocol!=='https:'||url.origin!==origin||url.port||url.username||url.password)return false;
+  return host.startsWith('charged-particle-')&&host.endsWith('-3385084461-5353.vercel.app');
+ }catch{return false;}
+}
+function cors(req,res){const origin=req.headers.origin;if(!isAllowedOrigin(origin))return false;res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Vary','Origin');res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS');res.setHeader('Access-Control-Allow-Headers','Content-Type');res.setHeader('Access-Control-Max-Age','600');return true;}
 function readBody(req){if(req.body&&typeof req.body==='object'&&!Buffer.isBuffer(req.body))return req.body;if(Buffer.isBuffer(req.body))return JSON.parse(req.body.toString('utf8'));if(typeof req.body==='string')return JSON.parse(req.body);return {};}
 function allowRate(req){const now=Date.now(),ip=String(req.headers['x-forwarded-for']||req.socket.remoteAddress||'unknown').split(',')[0].trim();const bucket=rateBuckets.get(ip)||{start:now,count:0};if(now-bucket.start>600000){bucket.start=now;bucket.count=0;}bucket.count+=1;rateBuckets.set(ip,bucket);if(rateBuckets.size>5000){for(const [key,value] of rateBuckets){if(now-value.start>1200000)rateBuckets.delete(key);}}return bucket.count<=12;}
 function numberOrNull(value,min,max){if(value===null||value===undefined||value==='')return null;const n=Number(value);return Number.isFinite(n)&&n>=min&&n<=max?n:null;}
