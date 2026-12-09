@@ -6,6 +6,12 @@ const SHAPES = new Set(['plane','halfplane','strip','rect','circle','triangle','
 const PRESETS = new Set(['proton','electron','alpha','neutron','custom']);
 const SYSTEM_MESSAGE={role:'system',content:'你是严谨的高中物理实验参数提取引擎。一道题可以包含多个相邻或分区磁场，必须逐区识别，不能默认只有一个磁场区域。必须严格区分题干已知条件、示意图信息和选择题选项中的待验证假设；选项中的若/如果/当等条件绝不能当作题干已知条件。先认真分析题干和示意图，再只返回符合指定结构的 JSON；不输出推理文本，不编造缺失条件。'};
 function json(res,status,payload){res.statusCode=status;res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Cache-Control','no-store');res.end(JSON.stringify(payload));}
+export function isAllowedRequestOrigin(origin,method='GET'){
+ // Same-origin GET health checks often omit Origin; allow this read-only request.
+ // Mutating POST requests must still carry an explicitly trusted origin.
+ if(!origin)return method==='GET';
+ return isAllowedOrigin(origin);
+}
 export function isAllowedOrigin(origin){
  if(typeof origin!=='string'||!origin)return false;
  if(ALLOWED_ORIGINS.has(origin))return true;
@@ -15,7 +21,7 @@ export function isAllowedOrigin(origin){
   return host.startsWith('charged-particle-')&&host.endsWith('-3385084461-5353.vercel.app');
  }catch{return false;}
 }
-function cors(req,res){const origin=req.headers.origin;if(!isAllowedOrigin(origin))return false;res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Vary','Origin');res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS');res.setHeader('Access-Control-Allow-Headers','Content-Type');res.setHeader('Access-Control-Max-Age','600');return true;}
+function cors(req,res){const origin=req.headers.origin;if(!isAllowedRequestOrigin(origin,req.method))return false;if(!origin)return true;res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Vary','Origin');res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS');res.setHeader('Access-Control-Allow-Headers','Content-Type');res.setHeader('Access-Control-Max-Age','600');return true;}
 function readBody(req){if(req.body&&typeof req.body==='object'&&!Buffer.isBuffer(req.body))return req.body;if(Buffer.isBuffer(req.body))return JSON.parse(req.body.toString('utf8'));if(typeof req.body==='string')return JSON.parse(req.body);return {};}
 function allowRate(req){const now=Date.now(),ip=String(req.headers['x-forwarded-for']||req.socket.remoteAddress||'unknown').split(',')[0].trim();const bucket=rateBuckets.get(ip)||{start:now,count:0};if(now-bucket.start>600000){bucket.start=now;bucket.count=0;}bucket.count+=1;rateBuckets.set(ip,bucket);if(rateBuckets.size>5000){for(const [key,value] of rateBuckets){if(now-value.start>1200000)rateBuckets.delete(key);}}return bucket.count<=12;}
 function numberOrNull(value,min,max){if(value===null||value===undefined||value==='')return null;const n=Number(value);return Number.isFinite(n)&&n>=min&&n<=max?n:null;}
@@ -195,7 +201,7 @@ export function buildPrompt(text,current){
 }
 export function stageRequestOptions(stage){
  if(stage==='evidence')return {thinkingType:'disabled',reasoningEffort:null,maxTokens:4096,includeImage:true,timeoutMs:20000};
- return {thinkingType:'enabled',reasoningEffort:'medium',maxTokens:8192,includeImage:false,timeoutMs:22000};
+ return {thinkingType:'enabled',reasoningEffort:'low',maxTokens:8192,includeImage:false,timeoutMs:22000};
 }
 export function buildCompletionRequest({model,content,messages,jsonMode=true,system=SYSTEM_MESSAGE,thinkingType='disabled',reasoningEffort=null,maxTokens=4096}){
  const userMessages=Array.isArray(messages)?messages:[{role:'user',content}];
@@ -224,10 +230,25 @@ async function deepseekRequest(url,options,timeoutMs=18000){
   return {response,raw};
  }finally{clearTimeout(timer);}
 }
+export function normalizeImageDataUrl(image){
+ const match=typeof image==='string'?image.match(/^data:image\\/(jpeg|png|webp);base64,([A-Za-z0-9+/=\\s]+)$/i):null;
+ if(!match)throw new Error('图片格式无效，请重新选择 JPEG、PNG 或 WebP 图片。');
+ const encoded=match[2].replace(/\\s/g,'');
+ if(!encoded||encoded.length%4===1)throw new Error('图片 Base64 编码不完整，请重新选择图片。');
+ const bytes=Buffer.from(encoded,'base64');
+ const canonical=bytes.toString('base64');
+ if(!bytes.length||canonical.replace(/=+$/,'')!==encoded.replace(/=+$/,''))throw new Error('图片数据编码异常，请重新选择图片。');
+ let mime=null;
+ if(bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff)mime='image/jpeg';
+ else if(bytes.length>=8&&bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))mime='image/png';
+ else if(bytes.length>=12&&bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP')mime='image/webp';
+ if(!mime)throw new Error('图片内容与支持的 JPEG、PNG、WebP 格式不匹配，请重新选择图片。');
+ return 'data:'+mime+';base64,'+canonical;
+}
 async function parseRequest(body){
- const image=typeof body.imageData==='string'?body.imageData:'',text=typeof body.text==='string'?body.text.slice(0,5000):'';
+ let image=typeof body.imageData==='string'?body.imageData:'',text=typeof body.text==='string'?body.text.slice(0,5000):'';
  if(!image&&!text)throw new Error('请上传题目照片或输入实验条件');
- if(image&&!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image))throw new Error('图片格式无效');
+ if(image)image=normalizeImageDataUrl(image);
  if(image&&image.length>3.4*1024*1024)throw new Error('图片过大，请压缩后重新上传');
  const model=process.env.DEEPSEEK_MODEL||'deepseek-flash';
  const current=currentContext(body.current||{});
