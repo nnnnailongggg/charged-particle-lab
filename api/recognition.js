@@ -50,7 +50,7 @@ export function buildScenePrompt(text, evidence, current = {}) {
     '空间坐标约定：x 向右，y 向上，角度从 +x 轴逆时针为正。若粒子从边界上的点 a 射出且没有绝对坐标，优先将 a 设为原点 (0,0)，并在 coordinateSystem.originLabel 中写 a。不得从示意图像素推算物理长度。',
     '半平面磁场：geometry.type="halfplane"；geometry.boundary.point 是边界线上参考点；geometry.boundary.angleDeg 是沿边界切线方向角；geometry.boundary.side="positive" 表示切线左法线一侧，"negative" 表示另一侧。方向 in/out 独立记录。',
     '如果直线 PQ 两侧分别有磁场，必须逐区建立两个 field；共享边界用 relation type="shared-boundary"，相反磁场方向用 "opposite-directions"，大小相等用 "equal-magnitude"。不能合并成单个半平面。',
-    '粒子只说“带正电/带负电粒子”而未说明物种时 species="generic"，不能擅自写 proton/electron。题目只给 m、q、v、B 等符号时，对应 quantity.value 必须为 null，symbol 保留字母。',
+    '粒子只说“带正电/带负电粒子”而未说明物种时 species="generic"，不能擅自写 proton/electron。题目只给 m、q、v、B 等符号时，对应 quantity.value 必须为 null，symbol 保留字母。所有有数值的物理量统一换算成 SI 单位：长度 m、磁感应强度 T、质量 kg、电荷量 C、速度 m/s；quantity.unit 必须填写换算后的 SI 单位，不能把 cm、mT、g、μC 等原始数值直接冒充 SI 数值。',
     '图中速度箭头水平向右时 direction.angleDeg=0；斜向上/下按坐标约定填写。粒子位置在某边界点时，必须在 position.pointLabel 保留点名。若粒子从圆周标记点 P、Q、M、N 等射入，position.boundaryMarker 填对应点名，boundaryFieldId 填圆形磁场 id；坐标可留 null，由程序按圆周标记角度自动定位。',
     '保留不能直接转换为单一参数的条件，例如“从 P 点向各个方向射入”“a、b 均在 PQ 上且 ab=d”“忽略重力”。选择题选项中的假设不能作为题干事实。',
     '每个 field 和 particle 都必须填写 sourceEvidence。若证据不足，降低 confidence 并写入 unknowns，不要虚构。',
