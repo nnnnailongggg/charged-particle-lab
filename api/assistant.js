@@ -231,9 +231,9 @@ async function deepseekRequest(url,options,timeoutMs=18000){
  }finally{clearTimeout(timer);}
 }
 export function normalizeImageDataUrl(image){
- const match=typeof image==='string'?image.match(/^data:image\\/(jpeg|png|webp);base64,([A-Za-z0-9+/=\\s]+)$/i):null;
+ const match=typeof image==='string'?image.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=\s]+)$/i):null;
  if(!match)throw new Error('图片格式无效，请重新选择 JPEG、PNG 或 WebP 图片。');
- const encoded=match[2].replace(/\\s/g,'');
+ const encoded=match[2].replace(/\s/g,'');
  if(!encoded||encoded.length%4===1)throw new Error('图片 Base64 编码不完整，请重新选择图片。');
  const bytes=Buffer.from(encoded,'base64');
  const canonical=bytes.toString('base64');
