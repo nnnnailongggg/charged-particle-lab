@@ -89,7 +89,7 @@ test('recognizes and sanitizes orbit-radius ratios as first-class AI constraints
   summary:'轨迹半径是圆形磁场半径的三倍',
   field:{action:'update',shape:'circle',r:.04,B:.05,direction:'out'},
   particle:{action:'update',preset:'proton',v:null,m:null,q:null},
-  relation:{enabled:true,type:'orbit_radius_ratio',measureKey:'radius',ratio:3,adjust:'speed'},
+  relation:{enabled:true,type:'orbit_radius_ratio',source:'stem',measureKey:'radius',ratio:3,adjust:'speed'},
   questions:[],warnings:[],assumptions:[],confidence:.94
  });
  assert.deepEqual(p.relation,{enabled:true,type:'orbit_radius_ratio',measureKey:'radius',ratio:3,adjust:'speed'});
@@ -99,7 +99,7 @@ test('rejects unsupported geometric reference keys and out-of-range ratios',()=>
  const p=sanitizeProposal({
   field:{action:'update',shape:'triangle'},
   particle:{action:'update',preset:'proton'},
-  relation:{enabled:true,type:'orbit_radius_ratio',measureKey:'inventedLength',ratio:3,adjust:'speed'},
+  relation:{enabled:true,type:'orbit_radius_ratio',source:'stem',measureKey:'inventedLength',ratio:3,adjust:'speed'},
   warnings:[],questions:[],assumptions:[]
  });
  assert.equal(p.relation,null);
@@ -240,4 +240,39 @@ test('prompt explicitly checks point identities, symbolic quantities, geometric 
  assert.match(prompt,/只有字母而无数值时仍然是有效条件/);
  assert.match(prompt,/必须转成 relation/);
  assert.match(prompt,/confidence 才可高于 0.85/);
+});
+
+test('does not apply an orbit-radius ratio whose source is a multiple-choice option',()=>{
+ const p=sanitizeProposal({
+  field:{action:'update',shape:'circle',direction:'in',x:0,y:0},
+  particle:{action:'update',preset:'custom',chargeSign:'positive',v:null},
+  relation:{enabled:true,type:'orbit_radius_ratio',source:'option',measureKey:'radius',ratio:3,adjust:'speed'},
+  facts:['选项 C、D 假设 v=3BqR/m；这不是题干已知条件。'],
+  warnings:[],questions:[],assumptions:[]
+ });
+ assert.equal(p.relation,null);
+ assert.ok(p.warnings.some(x=>x.includes('选择题选项')));
+});
+
+test('sanitizes a particle anchored to the bottom point of a circular magnetic region',()=>{
+ const p=sanitizeProposal({
+  field:{action:'update',shape:'circle',x:0,y:0,r:null,B:null,direction:'in'},
+  particle:{action:'update',preset:'custom',label:'带正电粒子',chargeSign:'positive',m:null,q:null,v:null,angle:90,anchor:{kind:'circleBoundaryPoint',positionAngle:-90}},
+  relation:{enabled:false},
+  facts:['粒子从圆周底部 P 点以相同速率沿不同方向射入。'],
+  warnings:[],questions:[],assumptions:[],confidence:.9
+ });
+ assert.equal(p.field.shape,'circle');
+ assert.deepEqual(p.particle.anchor,{kind:'circleBoundaryPoint',positionAngle:-90});
+ assert.equal(p.particle.angle,90);
+ assert.equal(p.relation,null);
+});
+
+test('prompt keeps multiple-choice option hypotheses out of experimental configuration',()=>{
+ const prompt=buildPrompt('如图，粒子从 P 点以相同速率向不同方向射入。选项 C：若 v=3BqR/m……', {});
+ assert.match(prompt,/选择题必须严格区分题干和选项/);
+ assert.match(prompt,/绝不能从任何选项提取粒子速度/);
+ assert.match(prompt,/relation.source 必须为 "stem"/);
+ assert.match(prompt,/circleBoundaryPoint/);
+ assert.match(prompt,/不能放在圆心/);
 });
