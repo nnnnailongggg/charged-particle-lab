@@ -378,3 +378,12 @@ test('circular boundary marker backfills the duplicate point label when a model 
   assert.equal(validation.canApply,true);
   assert.equal(validation.blockingIssues.length,0);
 });
+
+
+test('open stepped boundary converts symbolic lengths and locates the starting marker without inventing ef',()=>{
+ const evidence=normalizeEvidence({stemText:'ab=cd=2L，bc=de=L，质子从a点垂直ab入射',items:[{id:'e1',source:'stem',text:'ab=cd=2L，bc=de=L'},{id:'e2',source:'diagram',text:'开放折线，磁场在上方，a点向上入射'}]});
+ const scene=normalizeScene({fields:[{id:'f',name:'折线',geometry:{type:'polyline',side:'above',scale:{symbol:'L',value:null,unit:'m'},vertices:[{label:'a',x:0,y:0},{label:'b',x:2,y:0},{label:'c',x:2,y:-1},{label:'d',x:4,y:-1},{label:'e',x:4,y:0}]},direction:'out',magnitude:{symbol:'B',value:null},sourceEvidence:['e1','e2']}],particles:[{id:'p',species:'proton',label:'质子',chargeSign:'positive',initial:{position:{boundaryMarker:'a',boundaryFieldId:'f'},direction:{angleDeg:90},speed:{symbol:'v',value:null}},sourceEvidence:['e1','e2']}],constraints:[{type:'particle-on-boundary',fieldId:'f',particleId:'p',pointLabel:'a'}],confidence:{overall:.9}});
+ const check=validateScene(scene,evidence);assert.equal(check.canApply,true,check.blockingIssues.join(';'));
+ const proposal=sceneToProposal(scene,evidence,check);assert.equal(proposal.fields[0].shape,'polyline');assert.equal(proposal.fields[0].side,'above');assert.deepEqual(proposal.fields[0].points[2],{label:'c',x:.04,y:-.02});assert.equal(proposal.fields[0].demoGeometry,true);assert.equal(proposal.particle.x,0);assert.equal(proposal.particle.y,0);assert.equal(proposal.particle.angle,90);assert.equal(proposal.particle.preset,'proton');
+ scene.fields[0].geometry.vertices[3].x=1;assert.equal(validateScene(scene,evidence).canApply,false);
+});

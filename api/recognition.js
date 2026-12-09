@@ -1,4 +1,4 @@
-const SHAPES = new Set(['plane','halfplane','strip','rect','circle','triangle','polygon','arcCorner']);
+const SHAPES = new Set(['plane','halfplane','strip','rect','circle','triangle','polygon','arcCorner','polyline']);
 const DIRECTIONS = new Set(['in','out']);
 const ORBIT_MEASURE_KEYS = new Set(['radius','arcRadius','width','height','diagonal','stripWidth',...Array.from({length:26},(_,i)=>'side'+String.fromCharCode(65+i)+String.fromCharCode(65+(i+1)%26))]);
 const ORBIT_ADJUST_MODES = new Set(['speed','field','none']);
@@ -33,7 +33,7 @@ export function buildPerceptionPrompt(text) {
   return [
     '你正在执行高中物理题目的第一阶段：视觉与文字证据提取。你不是解题者，不要建立运动方程，不要生成实验参数。',
     '请逐字提取题干、公式、单位、图中标签和选择题选项。题干已知条件、图示观察、选项假设必须分开。',
-    '图示观察必须描述可见事实：磁场符号是点（⊙）还是叉（⊗），位于哪条边界的哪一侧；边界是直线、线段、圆弧还是闭合曲线；点、速度箭头和角度标注的位置及方向。',
+    '图示观察必须描述可见事实：磁场符号是点（⊙）还是叉（⊗），位于哪条边界的哪一侧；边界是直线、线段、圆弧、开放折线还是闭合曲线；开放折线必须记录顶点先后顺序、水平/竖直方向、题干给出的各段长度比例及磁场在哪一侧；区分图示画幅边缘和真实边界；点、速度箭头和角度标注的位置及方向。',
     '不要把图示按比例测量；不要从像素猜测长度、速度、磁感应强度或角度。只有图中明确标注的角度/数值才记录为数值。',
     '对于看不清、可能有歧义的符号，写入 ambiguities，不得猜测。',
     '为每条证据分配唯一 id（e1、e2……）。source 只能是 stem、diagram、option、user_text；kind 可用 given、region、boundary、point、vector、label、formula、other。',
@@ -58,7 +58,8 @@ export function buildScenePrompt(text, evidence, current = {}) {
     '每个 field 和 particle 都必须填写 sourceEvidence。若证据不足，降低 confidence 并写入 unknowns，不要虚构。',
     '只返回 JSON。结构：',
     '{"schemaVersion":"1.0","problemType":"magnetic-particle-motion","coordinateSystem":{"xAxis":"right","yAxis":"up","originLabel":"a","originReason":"将起射点作为局部原点"},"fields":[{"id":"field-1","name":"区域名称","geometry":{"type":"halfplane","boundary":{"point":{"x":0,"y":0},"angleDeg":-45,"side":"positive"}},"direction":"out","magnitude":{"symbol":"B","value":null,"unit":"T"},"sourceEvidence":["e1"]}],"particles":[{"id":"particle-1","label":"正电粒子","species":"generic","chargeSign":"positive","mass":{"symbol":"m","value":null,"unit":"kg"},"charge":{"symbol":"q","value":null,"unit":"C"},"initial":{"position":{"x":0,"y":0,"pointLabel":"a"},"speed":{"symbol":"v","value":null,"unit":"m/s"},"direction":{"angleDeg":0,"description":"水平向右"}},"sourceEvidence":["e2"]}],"relations":[{"type":"shared-boundary","fieldIds":["field-1","field-2"]},{"type":"opposite-directions","fieldIds":["field-1","field-2"]},{"type":"equal-magnitude","fieldIds":["field-1","field-2"]}],"constraints":[{"type":"particle-on-boundary","particleId":"particle-1","fieldId":"field-1","pointLabel":"a"}],"facts":["a、b 均在 PQ 上，ab=d"],"unknowns":["B 的具体数值未给出"],"assumptions":[],"confidence":{"overall":0.9,"geometry":0.9,"directions":0.9,"particle":0.9}}',
-    'geometry.type 支持 plane、halfplane、strip、rect、circle、triangle、polygon、arcCorner。rect 使用 geometry.bounds={x,y,width,height}；circle 使用 geometry.center={x,y}、geometry.radius={symbol,value,unit} 和可选 geometry.markers=[{label,positionAngleDeg}]；strip 使用 geometry.boundary 与 geometry.width；triangle/polygon 使用 geometry.vertices=[{x,y},...]；arcCorner 使用 geometry.center、geometry.radius、geometry.quadrant。',
+    '开放的阶梯/折线边界禁止用封闭 polygon 或 arcCorner 冒充。若边界从左到右单调（可含竖直段），两端水平延伸，使用 geometry.type="polyline"，geometry.side="above" 或 "below"，geometry.vertices=[{label:"a",x:0,y:0},{label:"b",x:2,y:0},{label:"c",x:2,y:-1},{label:"d",x:4,y:-1},{label:"e",x:4,y:0}]（这里只是格式示例，不是通用题目答案）。坐标是相对于 geometry.scale={symbol:"L",value:null,unit:"m"} 的无量纲倍数，必须根据题干长度关系和图示方向推导，绝不能按像素估算。没有具体 L 时程序统一使用 0.02m 的演示尺度；若尺度已知则填写其 SI 数值。未知的水平尾段长度不必猜测，用最后一个已知顶点表示水平延伸，并在 assumptions 说明延伸假设。若不能确认水平延伸或边界不适合该模型，不要强行使用。粒子从折线顶点发射时 position.boundaryFieldId 为区域 id，position.boundaryMarker 和 pointLabel 为顶点名称，x/y 留 null 由程序计算；添加 particle-on-boundary 约束。明确质子/电子才采用相应物种，未明确时 generic。',
+    'geometry.type 支持 plane、halfplane、strip、rect、circle、triangle、polygon、arcCorner、polyline。rect 使用 geometry.bounds={x,y,width,height}；circle 使用 geometry.center={x,y}、geometry.radius={symbol,value,unit} 和可选 geometry.markers=[{label,positionAngleDeg}]；strip 使用 geometry.boundary 与 geometry.width；triangle/polygon 使用 geometry.vertices=[{x,y},...]；arcCorner 使用 geometry.center、geometry.radius、geometry.quadrant。',
     '原始题目补充文字：' + (text || '无'),
     '第一阶段证据 JSON：' + JSON.stringify(evidence),
     '当前实验已有对象（仅供决定更新/新增，不是题目证据）：' + JSON.stringify(current)
@@ -127,6 +128,9 @@ function normalizeGeometry(raw) {
     const markers=(Array.isArray(geometry.markers)?geometry.markers:[]).slice(0,12).map(marker=>({label:cleanText(marker?.label,8),positionAngleDeg:numberOrNull(marker?.positionAngleDeg)})).filter(marker=>marker.label&&marker.positionAngleDeg!==null);
     return {type,center:point(geometry.center),radius:quantity(geometry.radius,'m'),markers};
   }
+  if (type === 'polyline') {
+    return {type,side:cleanText(geometry.side,12),scale:quantity(geometry.scale,'m'),vertices:(Array.isArray(geometry.vertices)?geometry.vertices:[]).slice(0,90).map(v=>({...point(v),label:cleanText(v?.label,8)}))};
+  }
   if (type === 'triangle' || type === 'polygon') {
     const vertices = Array.isArray(geometry.vertices) ? geometry.vertices.slice(0,90).map(point) : [];
     return {type,vertices};
@@ -138,6 +142,17 @@ function normalizeGeometry(raw) {
   return {type:type || null};
 }
 
+const polylineScale = g => g.scale.value ?? .02;
+function validPolyline(g) {
+  const v=g.vertices;
+  return ['above','below'].includes(g.side)&&!g.scale.unitUnsupported&&(g.scale.value===null||g.scale.value>0)&&v.length>=2&&v.every(p=>finite(p.x)&&finite(p.y))&&v[0].x<v.at(-1).x&&v.every((p,i)=>!i||(p.x>=v[i-1].x&&(p.x!==v[i-1].x||p.y!==v[i-1].y)))&&v.every((p,i)=>i<2||p.x!==v[i-1].x||v[i-1].x!==v[i-2].x)&&new Set(v.filter(p=>p.label).map(p=>p.label)).size===v.filter(p=>p.label).length;
+}
+function polylineMarker(position,field) {
+  if(field?.geometry.type!=='polyline'||!position.boundaryMarker||!validPolyline(field.geometry))return null;
+  const v=field.geometry.vertices.find(p=>p.label===position.boundaryMarker);
+  const scale=polylineScale(field.geometry);
+  return v?{x:v.x*scale,y:v.y*scale}:null;
+}
 function normalizeParticle(raw) {
   const item = isObject(raw) ? raw : {};
   const initial = isObject(item.initial) ? item.initial : {};
@@ -278,6 +293,10 @@ export function validateScene(scene, evidence) {
         labels.add(marker.label);
       }
     }
+    if (geometry.type === 'polyline') {
+      if(!validPolyline(geometry))errors.push(field.name+'的开放折线必须从左至右排列、顶点完整、尺度有效且磁场侧明确。');
+      else warnings.push(field.name+'按开放折线及两端水平延伸演示；'+(geometry.scale.value===null?'长度单位 '+(geometry.scale.symbol||'L')+' 使用 0.02 m 演示尺度。':'请核对边界延伸假设。'));
+    }
     if (geometry.type === 'triangle' || geometry.type === 'polygon') {
       if (geometry.vertices.length < 3 || geometry.vertices.some(p=>!finite(p.x)||!finite(p.y))) errors.push(field.name + '的顶点坐标不完整。');
     }
@@ -294,7 +313,8 @@ export function validateScene(scene, evidence) {
     if (!CHARGE_SIGNS.has(particle.chargeSign)) errors.push((particle.label || particle.id) + '的电性不明确。');
     const position=particle.initial.position;
     const anchoredCircle=position.boundaryMarker&&fieldById.get(position.boundaryFieldId)?.geometry.type==='circle'&&fieldById.get(position.boundaryFieldId)?.geometry.markers.some(marker=>marker.label===position.boundaryMarker);
-    if (![position.x,position.y].every(finite)&&!anchoredCircle) errors.push((particle.label || particle.id) + '的初始位置不明确。');
+    const anchoredPolyline=polylineMarker(position,fieldById.get(position.boundaryFieldId));
+    if (![position.x,position.y].every(finite)&&!anchoredCircle&&!anchoredPolyline) errors.push((particle.label || particle.id) + '的初始位置不明确。');
     if (particle.mass.unitUnsupported) errors.push((particle.label || particle.id) + '的质量单位无法换算为 kg。');
     if (particle.charge.unitUnsupported) errors.push((particle.label || particle.id) + '的电荷量单位无法换算为 C。');
     if (particle.initial.speed.unitUnsupported) errors.push((particle.label || particle.id) + '的速度单位无法换算为 m/s。');
@@ -344,6 +364,10 @@ export function validateScene(scene, evidence) {
         const line=field.geometry.boundary,p=particle.initial.position,rad=line.angleDeg*Math.PI/180;
         const distance=Math.abs((p.x-line.point.x)*(-Math.sin(rad))+(p.y-line.point.y)*Math.cos(rad));
         if (distance>1e-6) errors.push('粒子初始位置与题目指定的分界线不重合。');
+      } else if (field.geometry.type === 'polyline') {
+        const position=particle.initial.position, marker=polylineMarker(position,field);
+        if(!marker||position.boundaryFieldId!==field.id||position.pointLabel!==constraint.pointLabel||position.boundaryMarker!==constraint.pointLabel)errors.push('开放折线入射点引用无效。');
+        else if(finite(position.x)&&finite(position.y)&&Math.hypot(position.x-marker.x,position.y-marker.y)>1e-7)errors.push('粒子坐标与折线标记点不一致。');
       } else if (field.geometry.type === 'circle') {
         const position=particle.initial.position;
         const markerLabel=constraint.pointLabel;
@@ -387,6 +411,9 @@ function fieldToLegacy(field,index) {
     patch.x=geometry.bounds.x;patch.y=geometry.bounds.y;patch.w=geometry.bounds.width.value;patch.h=geometry.bounds.height.value;
   } else if (geometry.type==='circle') {
     patch.x=geometry.center.x;patch.y=geometry.center.y;patch.r=geometry.radius.value;patch.markers=geometry.markers.map(marker=>({label:marker.label,positionAngle:marker.positionAngleDeg}));
+  } else if (geometry.type==='polyline') {
+    const scale=polylineScale(geometry);
+    patch.points=geometry.vertices.map(v=>({x:v.x*scale,y:v.y*scale,label:v.label}));patch.side=geometry.side;patch.demoGeometry=geometry.scale.value===null;patch.x=patch.points[0]?.x;patch.y=patch.points[0]?.y;
   } else if (geometry.type==='triangle' || geometry.type==='polygon') {
     patch.points=geometry.vertices;
   } else if (geometry.type==='arcCorner') {
@@ -402,7 +429,8 @@ function particleToLegacy(particle,index,scene) {
   const generic=preset==='custom';
   const position=initial.position;
   const circleField=position.boundaryFieldId?scene.fields.find(field=>field.id===position.boundaryFieldId):scene.fields.find(field=>field.geometry.type==='circle');
-  const marker=circleField?.geometry.markers.find(item=>item.label===position.boundaryMarker);
+  const marker=circleField?.geometry.markers?.find(item=>item.label===position.boundaryMarker);
+  const polyPoint=polylineMarker(position,scene.fields.find(field=>field.id===position.boundaryFieldId));
   const anchor=marker?{kind:'circleBoundaryPoint',fieldId:circleField.id,positionAngle:marker.positionAngleDeg}:null;
   return {
     action:index===0?'update':'add',
@@ -411,8 +439,8 @@ function particleToLegacy(particle,index,scene) {
     chargeSign:particle.chargeSign,
     m:particle.mass.value,
     q:particle.charge.value,
-    x:initial.position.x,
-    y:initial.position.y,
+    x:polyPoint?.x??initial.position.x,
+    y:polyPoint?.y??initial.position.y,
     v:initial.speed.value,
     angle:initial.direction.angleDeg,
     anchor,

@@ -260,3 +260,10 @@ test('AI scene particle anchors resolve to the generated runtime field rather th
   assert.equal(resolveSceneFieldId('missing-scene-field',sceneFieldToRuntimeId,existingRuntimeIds),null);
   assert.equal(resolveSceneFieldId(null,sceneFieldToRuntimeId,existingRuntimeIds),null);
 });
+
+
+test('open stepped magnetic field includes its notch and has no artificial closing edges',()=>{
+ const f=makeField('polyline',{B:1,direction:'out',side:'above',points:[{x:0,y:0},{x:2,y:0},{x:2,y:-1},{x:4,y:-1},{x:4,y:0}]});
+ assert.equal(fieldAt({x:3,y:-.5},[f]),1);assert.equal(fieldAt({x:1,y:-.5},[f]),0);assert.equal(fieldAt({x:5,y:2},[f]),1);assert.equal(fieldAt({x:-20,y:10},[f]),1);assert.equal(fieldAt({x:3,y:-2},[f]),0);
+ const tr=simulateParticle({x:3,y:-2,vx:0,vy:1,m:1,q:1},[f],1.2);assert.equal(tr.segments[0].B,0);close(tr.segments[0].duration,1);assert.equal(tr.segments[1].B,1);
+});

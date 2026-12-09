@@ -1,6 +1,6 @@
 const API_URL=window.PHYSICS_LAB_AI_API||(location.hostname.endsWith('.github.io')?'https://charged-particle-lab.vercel.app/api/assistant':'/api/assistant');
 const $=id=>document.getElementById(id);
-const shapeNames={plane:'无限大匀强磁场',halfplane:'单边界磁场',strip:'平行双边界磁场',rect:'矩形磁场',circle:'圆形磁场',triangle:'三角形磁场',polygon:'复合边界 / 圆弧区域',arcCorner:'直角边界 + 四分之一圆弧外侧区域'};
+const shapeNames={plane:'无限大匀强磁场',halfplane:'单边界磁场',strip:'平行双边界磁场',rect:'矩形磁场',circle:'圆形磁场',triangle:'三角形磁场',polygon:'封闭多边形区域',polyline:'开放折线边界磁场',arcCorner:'直角边界 + 四分之一圆弧外侧区域'};
 const fmt=(v,d=4)=>Number.isFinite(Number(v))?String(Number(Number(v).toFixed(d))):'未提供';
 function setStatus(message,type=''){const el=$('aiStatus');el.textContent=message;el.className='ai-status'+(type?' '+type:'');}
 async function compressImage(file){
@@ -112,6 +112,7 @@ function renderProposal(proposal){
     if(field.h!==null&&field.h!==undefined)lines.push('高度：'+fmt(field.h)+' m');
     if(field.r!==null&&field.r!==undefined)lines.push('半径：'+fmt(field.r)+' m');
     if(field.width!==null&&field.width!==undefined)lines.push('条带宽度：'+fmt(field.width)+' m');
+    if(field.shape==='polyline'){lines.push('磁场位于折线'+(field.side==='below'?'下方':'上方')+'，两端水平延伸（需核对）');lines.push('折线顶点：'+(field.points||[]).map(p=>(p.label||'')+'('+fmt(p.x)+', '+fmt(p.y)+')').join(' → ')+' m');}
     if(field.demoGeometry)lines.push('几何尺寸未给出数值：应用时采用可修改的演示尺度。');
     addCard((field.action==='add'?'新增':'更新')+'磁场区域 '+(index+1),lines);count++;
   });
@@ -178,7 +179,7 @@ function renderProposal(proposal){
   $('aiApplyButton').textContent='应用到当前实验';
   $('aiApplyRunButton').textContent='应用并开始演示';
   $('aiResultPanel').hidden=false;
-  if(!validation.canApply)setStatus('物理场景校验未通过，当前结果不能应用。请补充条件或重新上传清晰图片。','error');
+  if(!validation.canApply)setStatus('已读取题目，但当前场景无法安全应用：'+(validation.blockingIssues||[]).slice(0,2).join('；')+'。请查看具体校验原因；若是几何类型不支持，重新上传同一图片不会解决。','error');
   else setStatus('分阶段识别完成。请核对识别依据和物理场景，并勾选确认后再应用。','success');
 }
 export function initAIAssistant({getCurrentConfig,onApply}={}){
