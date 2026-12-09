@@ -138,7 +138,7 @@ function renderProposal(proposal){
   if(relation&&relation.enabled){
     const measureNames={radius:'圆形磁场半径 R',arcRadius:'圆弧半径 R',width:'矩形宽度',height:'矩形高度',diagonal:'矩形对角线',stripWidth:'条带宽度',sideAB:'边 AB',sideBC:'边 BC',sideCD:'边 CD',sideDE:'边 DE',sideEF:'边 EF',sideFG:'边 FG',sideGH:'边 GH',sideHI:'边 HI',sideIJ:'边 IJ',sideJK:'边 JK',sideKL:'边 KL',sideLM:'边 LM',sideMN:'边 MN',sideNO:'边 NO',sideOP:'边 OP',sidePQ:'边 PQ',sideQR:'边 QR',sideRS:'边 RS',sideST:'边 ST',sideTU:'边 TU',sideUV:'边 UV',sideVW:'边 VW',sideWX:'边 WX',sideXY:'边 XY',sideYZ:'边 YZ',sideZA:'边 ZA'};
     const adjustNames={speed:'自动调整粒子速度 v',field:'自动调整磁感应强度 B',none:'保持题目给定的 v、B，只检查比例'};
-    addCard('几何比例关系',[`轨迹半径 r = ${fmt(relation.ratio,4)} × ${measureNames[relation.measureKey]||'所选几何长度'}`,relation.source==='stem'?'来源：题干明确给定':'来源待核对',adjustNames[relation.adjust]||adjustNames.speed,'应用后会自动锁定关系，后续修改几何尺寸时同步重新计算']);
+    addCard('几何比例关系',[`轨迹半径 r = ${fmt(relation.ratio,4)} × ${measureNames[relation.measureKey]||'所选几何长度'}`,'来源：题干明确给定',adjustNames[relation.adjust]||adjustNames.speed,'应用后会自动锁定关系，后续修改几何尺寸时同步重新计算']);
     count++;
   }
   if(Array.isArray(proposal.facts)&&proposal.facts.length){addCard('题目条件（保留）',proposal.facts);count++;}
