@@ -91,6 +91,7 @@ function renderProposal(proposal){
   if(f&&f.action!=='none'){
     const lines=[];
     if(f.shape)lines.push('区域：'+(shapeNames[f.shape]||f.shape));
+    if(f.shape==='circle'&&Array.isArray(f.markers)&&f.markers.length)lines.push('圆周标注点：'+f.markers.map(marker=>marker.label).join('、')+'（随半径 R 自动定位）');
     if(f.shape==='arcCorner'){
       const quadrants={NE:'第一象限',NW:'第二象限',SW:'第三象限',SE:'第四象限'};
       lines.push('边界结构：两条互相垂直的直线边界 + 四分之一圆弧 bc');
