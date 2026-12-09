@@ -37,7 +37,7 @@ const escHtml=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':
 const state={
   magnetMode:'plane',fields:[makeField('rect',{id:'field-1',name:'矩形匀强磁场',x:-0.045,y:-0.035,w:0.09,h:0.07,B:0.05,direction:'out'})],
   particles:[{id:'p-1',label:'质子',preset:'proton',m:CONSTANTS.mp,q:CONSTANTS.e,x:-0.075,y:0,v:2e5,angle:0,vx:2e5,vy:0,color:PARTICLE_PRESETS.proton.color}],
-  selectedField:'field-1',selectedParticle:'p-1',relation:{enabled:false,fieldId:'field-1',particleId:'p-1',measureKey:'width',ratio:3,adjust:'speed'},trajectories:[],history:[],simTime:0,duration:0,playing:false,playback:1,addMode:false,
+  selectedField:'field-1',selectedParticle:'p-1',relation:{enabled:false,fieldId:'field-1',particleId:'p-1',measureKey:'width',ratio:null,adjust:'speed'},trajectories:[],history:[],simTime:0,duration:0,playing:false,playback:1,addMode:false,
   showGrid:true,showVectors:true,showCircle:new URLSearchParams(location.search).get('circle')==='1',showCenters:false,showEntry:false,showForce:true,showLabels:false,overlay:false,
   beamParticles:[],beamTrajectories:[],beamFields:[],beamTime:0,beamDuration:0,beamRunning:false,beamMode:null,beamSource:null,beamFocusPoint:null,beamReferencePeriod:0,beamFocusValid:false,beamOrbitRadius:0,beamFieldRadius:0,
 };
@@ -265,12 +265,12 @@ function renderRelationControls(){
   if(measures.some(item=>item.key===rel.measureKey))measureSelect.value=rel.measureKey;
   else if(!rel.enabled&&measures.length){rel.measureKey=measures[0].key;measureSelect.value=rel.measureKey;}
   else measureSelect.value='';
-  $('relationRatioInput').value=String(rel.ratio??3);
+  $('relationRatioInput').value=rel.ratio===null||rel.ratio===undefined?'':String(rel.ratio);
   $('relationAdjustSelect').value=rel.adjust||'speed';
   $('relationMeasureLabel').textContent=relationMeasureLabel(field,measureSelect.value);
   $('relationStateLabel').textContent=rel.enabled?'已锁定':'未启用';
   $('relationRelease').disabled=!rel.enabled;
-  $('relationApply').disabled=!field||!particle||!measures.length;
+  $('relationApply').disabled=!field||!particle||!measures.length||!Number.isFinite(Number(rel.ratio))||Number(rel.ratio)<=0;
   $('relationMeasureSelect').disabled=!measures.length;
   if(rel.enabled){
     const measure=getFieldReferenceMeasures(field).find(item=>item.key===rel.measureKey);
@@ -780,7 +780,7 @@ function applyConfig(data){
   state.selectedField=fields.some(f=>f.id===data.selectedField)?data.selectedField:(fields[0]?.id||null);
   state.selectedParticle=particles.some(p=>p.id===data.selectedParticle)?data.selectedParticle:(particles[0]?.id||null);
   const savedRelation=data.relation&&typeof data.relation==='object'?data.relation:{};
-  state.relation={enabled:savedRelation.enabled===true,fieldId:fields.some(f=>f.id===savedRelation.fieldId)?savedRelation.fieldId:state.selectedField,particleId:particles.some(p=>p.id===savedRelation.particleId)?savedRelation.particleId:state.selectedParticle,measureKey:typeof savedRelation.measureKey==='string'?savedRelation.measureKey:'',ratio:Number.isFinite(Number(savedRelation.ratio))&&Number(savedRelation.ratio)>0?Number(savedRelation.ratio):3,adjust:['speed','field','none'].includes(savedRelation.adjust)?savedRelation.adjust:'speed'};
+  state.relation={enabled:savedRelation.enabled===true,fieldId:fields.some(f=>f.id===savedRelation.fieldId)?savedRelation.fieldId:state.selectedField,particleId:particles.some(p=>p.id===savedRelation.particleId)?savedRelation.particleId:state.selectedParticle,measureKey:typeof savedRelation.measureKey==='string'?savedRelation.measureKey:'',ratio:savedRelation.enabled===true&&Number.isFinite(Number(savedRelation.ratio))&&Number(savedRelation.ratio)>0?Number(savedRelation.ratio):null,adjust:['speed','field','none'].includes(savedRelation.adjust)?savedRelation.adjust:'speed'};
   if(state.relation.enabled){try{applyRelationConstraint();}catch(error){state.relation.enabled=false;console.warn('已保存的比例约束无法恢复',error);}}
   for(const k of ['showGrid','showVectors','showCircle','showCenters','showEntry','showForce','showLabels'])if(typeof data[k]==='boolean')state[k]=data[k];
   $('gridToggle').classList.toggle('active',state.showGrid);$('vectorToggle').classList.toggle('active',state.showVectors);$('circleToggle').classList.toggle('active',state.showCircle);$('circleToggle').setAttribute('aria-pressed',String(state.showCircle));
