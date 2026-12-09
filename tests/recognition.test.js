@@ -196,7 +196,7 @@ test('2025 circular-field question preserves named points and all-direction entr
   assert.ok(proposal.evidence.options.length===2);
   assert.equal(proposal.relation,null);
   assert.deepEqual(proposal.fields[0].markers,[{label:'P',positionAngle:-90},{label:'Q',positionAngle:90},{label:'M',positionAngle:180},{label:'N',positionAngle:0}]);
-  assert.deepEqual(proposal.particle.anchor,{kind:'circleBoundaryPoint',positionAngle:-90});
+  assert.deepEqual(proposal.particle.anchor,{kind:'circleBoundaryPoint',fieldId:'circle',positionAngle:-90});
 });
 
 test('normalizes rectangle, circle and polygon geometry without estimating physical lengths',()=>{
