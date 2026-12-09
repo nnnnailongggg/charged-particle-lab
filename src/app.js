@@ -1,8 +1,8 @@
 import {
-  CONSTANTS, PARTICLE_PRESETS, makeField, makeArcSectorPoints, fieldBz, fieldAt, containsPoint,
+  CONSTANTS, PARTICLE_PRESETS, makeField, makeArcSectorPoints, resolveSceneFieldId, fieldBz, fieldAt, containsPoint,
   simulateParticle, stateAt, trajectoryCircle, orbitMetrics, helixMetrics,
   orbitStudySeries, circularMagneticFocus, circularMagneticDivergence, helixStateAt,
-} from './physics.js?v=1.7.4';
+} from './physics.js?v=1.7.5';
 import { getFieldReferenceMeasures, solveOrbitRadiusRatio } from './constraints.js?v=1.0.0';
 import { bindV12 } from './v12.js?v=1.2.5';
 import { initAIAssistant } from './ai-assistant.js?v=1.9.7';
@@ -864,9 +864,9 @@ function applyAssistantProposal(proposal,{start=false}={}){
     const patch=clean(particlePatch,particleKeys);
     if(patch.anchor?.fieldId){
       const sourceFieldId=patch.anchor.fieldId;
-      const mappedFieldId=sceneFieldToRuntimeId.get(sourceFieldId);
-      if(mappedFieldId)patch.anchor={...patch.anchor,fieldId:mappedFieldId};
-      else if(!config.fields.some(field=>field.id===sourceFieldId))patch.anchor={...patch.anchor,fieldId:config.selectedField};
+      const runtimeFieldId=resolveSceneFieldId(sourceFieldId,sceneFieldToRuntimeId,new Set(config.fields.map(field=>field.id)));
+      if(!runtimeFieldId)throw new Error('粒子初始位置关联的磁场区域无法映射，已停止应用，避免粒子被放置到错误区域。');
+      patch.anchor={...patch.anchor,fieldId:runtimeFieldId};
     }
     const chargeSign=patch.chargeSign;delete patch.chargeSign;
     if(patch.preset==='custom'){
