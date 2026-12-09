@@ -354,6 +354,46 @@ function commitRelationFromControls(){
     state.relation=previous;renderRelationControls();setRelationStatus(error.message,'error');
   }
 }
+function bindRelationMathKeypad(){
+  const keypad=$('relationMathKeypad'),input=$('relationRatioInput');
+  if(!keypad||!input)return;
+  // Keep focus and the insertion point in the expression field while tapping virtual keys.
+  keypad.addEventListener('pointerdown',event=>{
+    if(event.target.closest('button[data-ratio-key],button[data-ratio-action]'))event.preventDefault();
+  });
+  keypad.addEventListener('click',event=>{
+    const button=event.target.closest('button[data-ratio-key],button[data-ratio-action]');
+    if(!button)return;
+    const action=button.dataset.ratioAction||'insert';
+    const wasFocused=document.activeElement===input;
+    let start=wasFocused&&Number.isInteger(input.selectionStart)?input.selectionStart:input.value.length;
+    let end=wasFocused&&Number.isInteger(input.selectionEnd)?input.selectionEnd:start;
+    input.focus({preventScroll:true});
+
+    if(action==='clear'){
+      input.value='';
+      input.setSelectionRange(0,0);
+    }else if(action==='left'||action==='right'){
+      const position=start!==end
+        ?(action==='left'?start:end)
+        :Math.max(0,Math.min(input.value.length,start+(action==='left'?-1:1)));
+      input.setSelectionRange(position,position);
+      return;
+    }else if(action==='backspace'){
+      if(start===end&&start>0)start-=1;
+      input.setRangeText('',start,end,'end');
+    }else if(action==='sqrt'){
+      input.setRangeText('√()',start,end,'end');
+      const position=start+2;
+      input.setSelectionRange(position,position);
+    }else{
+      const token=button.dataset.ratioKey==='fraction'?'/':button.dataset.ratioKey;
+      input.setRangeText(token,start,end,'end');
+    }
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+}
+
 function bindRelationControls(){
   $('relationApply').addEventListener('click',commitRelationFromControls);
   $('relationRelease').addEventListener('click',()=>{
@@ -393,6 +433,7 @@ function bindRelationControls(){
     if(state.relation.enabled){try{applyRelationConstraint();rebuildTrajectories(true);renderFieldList();renderParticleList();}catch(error){setRelationStatus(error.message,'error');}}
     renderRelationControls();
   });
+  bindRelationMathKeypad();
 }
 function renderFieldEditor(){
   const f=getSelectedField(),box=$('fieldEditor');if(!f){box.innerHTML='';return;}
