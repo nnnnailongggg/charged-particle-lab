@@ -150,6 +150,8 @@ function normalizeParticle(raw) {
 
 export function normalizeScene(raw) {
   if (!isObject(raw)) throw new Error('第二阶段没有返回有效的物理场景对象');
+  if (Array.isArray(raw.fields) && raw.fields.length > 8) throw new Error('识别到的磁场区域超过当前最多 8 个的支持范围，未应用任何配置。');
+  if (Array.isArray(raw.particles) && raw.particles.length > 8) throw new Error('识别到的粒子超过当前最多 8 个的支持范围，未应用任何配置。');
   const coordinate = isObject(raw.coordinateSystem) ? raw.coordinateSystem : {};
   const confidence = isObject(raw.confidence) ? raw.confidence : {};
   return {
@@ -211,12 +213,16 @@ function lineMatches(a,b) {
 
 export function validateScene(scene, evidence) {
   const errors = [], warnings = [];
-  const evidenceIds = new Set((evidence?.items || []).map(item=>item.id));
+  const evidenceById = new Map((evidence?.items || []).map(item=>[item.id,item]));
   const fieldById = new Map((scene?.fields || []).map(field=>[field.id,field]));
   const particleById = new Map((scene?.particles || []).map(particle=>[particle.id,particle]));
   const refCheck = (refs,label) => {
     if (!refs.length) warnings.push(label + '没有关联识别依据，需要人工核对。');
-    for (const ref of refs) if (!evidenceIds.has(ref)) errors.push(label + '引用了不存在的证据 ' + ref + '。');
+    for (const ref of refs) {
+      const item=evidenceById.get(ref);
+      if (!item) errors.push(label + '引用了不存在的证据 ' + ref + '。');
+      else if (item.source==='option') errors.push(label + '错误引用了选择题选项作为物理依据：' + ref + '。');
+    }
   };
   if (scene?.schemaVersion !== '1.0') errors.push('物理场景版本不受支持。');
   if (!scene?.fields?.length && !scene?.particles?.length) errors.push('没有识别到可配置的磁场或粒子。');
@@ -270,6 +276,8 @@ export function validateScene(scene, evidence) {
     const position=particle.initial.position;
     const anchoredCircle=position.boundaryMarker&&fieldById.get(position.boundaryFieldId)?.geometry.type==='circle'&&fieldById.get(position.boundaryFieldId)?.geometry.markers.some(marker=>marker.label===position.boundaryMarker);
     if (![position.x,position.y].every(finite)&&!anchoredCircle) errors.push((particle.label || particle.id) + '的初始位置不明确。');
+    if (particle.mass.value !== null && particle.mass.value <= 0) errors.push((particle.label || particle.id) + '的质量必须大于零。');
+    if (particle.charge.value !== null && ((particle.chargeSign==='positive'&&particle.charge.value<=0)||(particle.chargeSign==='negative'&&particle.charge.value>=0)||(particle.chargeSign==='neutral'&&particle.charge.value!==0))) errors.push((particle.label || particle.id) + '的电荷数值与电性标注不一致。');
     if (particle.initial.speed.value !== null && particle.initial.speed.value < 0) errors.push((particle.label || particle.id) + '的速度大小不能为负数。');
     if (particle.initial.direction.angleDeg !== null && !finite(particle.initial.direction.angleDeg)) errors.push((particle.label || particle.id) + '的初速度方向无效。');
     if (particle.mass.value === null && particle.species === 'generic') warnings.push((particle.label || particle.id) + '的质量只有符号量或未给出，将使用标注的演示值。');
@@ -373,7 +381,7 @@ function particleToLegacy(particle,index,scene) {
 export function sceneToProposal(scene,evidence,validation) {
   const fields=scene.fields.map(fieldToLegacy);
   const particles=scene.particles.map((particle,index)=>particleToLegacy(particle,index,scene));
-  const ratio=scene.relations.find(item=>item.type==='orbit-radius-ratio'&&item.source==='stem');
+  const ratio=scene.relations.find(item=>item.type==='orbit-radius-ratio'&&item.source==='stem'&&item.measureKey&&finite(item.ratio)&&item.ratio>0);
   const relation=ratio?{enabled:true,type:'orbit_radius_ratio',source:'stem',measureKey:ratio.measureKey,ratio:ratio.ratio,adjust:ratio.adjust||'speed'}:null;
   const firstParticle=particles[0]||{action:'none'};
   return {
@@ -393,4 +401,12 @@ export function sceneToProposal(scene,evidence,validation) {
     validation,
     pipeline:{version:'scene-ir-1.0',stages:['visual-evidence','physics-scene','deterministic-validation']}
   };
+}
+
+
+export function buildProposalFromResponses(evidenceRaw,sceneRaw) {
+  const evidence=normalizeEvidence(evidenceRaw);
+  const scene=normalizeScene(sceneRaw);
+  const validation=validateScene(scene,evidence);
+  return sceneToProposal(scene,evidence,validation);
 }
