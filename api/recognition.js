@@ -178,7 +178,7 @@ export function normalizeScene(raw) {
       magnitude:quantity(field?.magnitude,'T'),
       sourceEvidence:uniqueStrings(field?.sourceEvidence)
     })),
-    particles:(Array.isArray(raw.particles)?raw.particles:[]).slice(0,8).map(normalizeParticle),
+    particles:(Array.isArray(raw.particles)?raw.particles:[]).slice(0,8).map((particle,index)=>{const normalized=normalizeParticle(particle);normalized.id=normalized.id||('particle-'+(index+1));return normalized;}),
     relations:(Array.isArray(raw.relations)?raw.relations:[]).slice(0,24).map(relation=>({
       type:cleanText(relation?.type,32),
       fieldIds:uniqueStrings(relation?.fieldIds),
@@ -234,6 +234,8 @@ export function validateScene(scene, evidence) {
   if (scene?.schemaVersion !== '1.0') errors.push('物理场景版本不受支持。');
   if (!scene?.fields?.length && !scene?.particles?.length) errors.push('没有识别到可配置的磁场或粒子。');
   if ((scene?.fields?.length || 0) > 8) errors.push('磁场区域数量超过当前支持上限。');
+  if (new Set((scene?.fields||[]).map(item=>item.id)).size !== (scene?.fields||[]).length) errors.push('磁场区域标识重复，无法安全建立区域关系。');
+  if (new Set((scene?.particles||[]).map(item=>item.id)).size !== (scene?.particles||[]).length) errors.push('粒子标识重复，无法安全建立初始条件关系。');
 
   for (const field of scene?.fields || []) {
     const geometry = field.geometry || {};
@@ -319,6 +321,7 @@ export function validateScene(scene, evidence) {
         const a=pair[0].magnitude,b=pair[1].magnitude;
         if (a.value!==null&&b.value!==null&&Math.abs(a.value-b.value)>1e-9*Math.max(1,a.value,b.value)) errors.push('两个磁场被声明为大小相等，但数值不同。');
         if (a.value===null&&b.value===null&&a.symbol&&b.symbol&&a.symbol!==b.symbol) errors.push('两个磁场被声明为大小相等，但符号量不同。');
+        if ((a.value===null)!==(b.value===null)) warnings.push('两个磁场被声明为大小相等，但只有一侧给出了数值，等大小关系尚不能数值验证。');
       }
     }
     if (relation.type === 'orbit-radius-ratio' && (relation.source !== 'stem' || !relation.measureKey || !finite(relation.ratio) || relation.ratio <= 0)) warnings.push('轨迹半径比例缺少题干来源或有效比例，未转换为自动约束。');
@@ -336,7 +339,8 @@ export function validateScene(scene, evidence) {
     }
   }
 
-  if (scene?.confidence?.overall !== null && scene?.confidence?.overall < 0.8) warnings.push('整体识别置信度低于 0.80，需要人工重点核对。');
+  if (scene?.confidence?.overall === null) warnings.push('模型没有提供整体置信度，需要人工重点核对。');
+  else if (scene?.confidence?.overall < 0.8) warnings.push('整体识别置信度低于 0.80，需要人工重点核对。');
   if (scene?.unknowns?.length) warnings.push('仍有未确定条件：' + scene.unknowns.join('；'));
   if (scene?.assumptions?.length) warnings.push('模型使用了假设：' + scene.assumptions.join('；'));
 
