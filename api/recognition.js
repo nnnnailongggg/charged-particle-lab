@@ -112,7 +112,8 @@ function normalizeGeometry(raw) {
     return {type,bounds:{x:numberOrNull(bounds.x),y:numberOrNull(bounds.y),width:quantity(bounds.width,'m'),height:quantity(bounds.height,'m')}};
   }
   if (type === 'circle') {
-    return {type,center:point(geometry.center),radius:quantity(geometry.radius,'m')};
+    const markers=(Array.isArray(geometry.markers)?geometry.markers:[]).slice(0,12).map(marker=>({label:cleanText(marker?.label,8),positionAngleDeg:numberOrNull(marker?.positionAngleDeg)})).filter(marker=>marker.label&&marker.positionAngleDeg!==null);
+    return {type,center:point(geometry.center),radius:quantity(geometry.radius,'m'),markers};
   }
   if (type === 'triangle' || type === 'polygon') {
     const vertices = Array.isArray(geometry.vertices) ? geometry.vertices.slice(0,90).map(point) : [];
@@ -139,7 +140,7 @@ function normalizeParticle(raw) {
     mass:quantity(item.mass,'kg'),
     charge:quantity(item.charge,'C'),
     initial:{
-      position:{...point(position),pointLabel:cleanText(position.pointLabel,16)},
+      position:{...point(position),pointLabel:cleanText(position.pointLabel,16),boundaryMarker:cleanText(position.boundaryMarker,16),boundaryFieldId:cleanText(position.boundaryFieldId,48),positionAngleDeg:numberOrNull(position.positionAngleDeg)},
       speed:quantity(speedRaw,'m/s'),
       direction:{angleDeg:numberOrNull(directionRaw.angleDeg),description:cleanText(directionRaw.description,80)}
     },
@@ -247,6 +248,11 @@ export function validateScene(scene, evidence) {
       if (![geometry.center?.x,geometry.center?.y].every(finite)) errors.push(field.name + '缺少有效圆心坐标。');
       if (geometry.radius.value !== null && geometry.radius.value <= 0) errors.push(field.name + '的半径必须大于零。');
       if (geometry.radius.value === null) warnings.push(field.name + '的半径未给出具体数值，应用时使用可修改的演示尺度。');
+      const labels=new Set();
+      for (const marker of geometry.markers) {
+        if (labels.has(marker.label)) errors.push(field.name + '的圆周标注点名称重复：' + marker.label + '。');
+        labels.add(marker.label);
+      }
     }
     if (geometry.type === 'triangle' || geometry.type === 'polygon') {
       if (geometry.vertices.length < 3 || geometry.vertices.some(p=>!finite(p.x)||!finite(p.y))) errors.push(field.name + '的顶点坐标不完整。');
@@ -261,7 +267,9 @@ export function validateScene(scene, evidence) {
 
   for (const particle of scene?.particles || []) {
     if (!CHARGE_SIGNS.has(particle.chargeSign)) errors.push((particle.label || particle.id) + '的电性不明确。');
-    if (![particle.initial.position.x,particle.initial.position.y].every(finite)) errors.push((particle.label || particle.id) + '的初始位置不明确。');
+    const position=particle.initial.position;
+    const anchoredCircle=position.boundaryMarker&&fieldById.get(position.boundaryFieldId)?.geometry.type==='circle'&&fieldById.get(position.boundaryFieldId)?.geometry.markers.some(marker=>marker.label===position.boundaryMarker);
+    if (![position.x,position.y].every(finite)&&!anchoredCircle) errors.push((particle.label || particle.id) + '的初始位置不明确。');
     if (particle.initial.speed.value !== null && particle.initial.speed.value < 0) errors.push((particle.label || particle.id) + '的速度大小不能为负数。');
     if (particle.initial.direction.angleDeg !== null && !finite(particle.initial.direction.angleDeg)) errors.push((particle.label || particle.id) + '的初速度方向无效。');
     if (particle.mass.value === null && particle.species === 'generic') warnings.push((particle.label || particle.id) + '的质量只有符号量或未给出，将使用标注的演示值。');
@@ -328,7 +336,7 @@ function fieldToLegacy(field,index) {
   } else if (geometry.type==='rect') {
     patch.x=geometry.bounds.x;patch.y=geometry.bounds.y;patch.w=geometry.bounds.width.value;patch.h=geometry.bounds.height.value;
   } else if (geometry.type==='circle') {
-    patch.x=geometry.center.x;patch.y=geometry.center.y;patch.r=geometry.radius.value;
+    patch.x=geometry.center.x;patch.y=geometry.center.y;patch.r=geometry.radius.value;patch.markers=geometry.markers.map(marker=>({label:marker.label,positionAngle:marker.positionAngleDeg}));
   } else if (geometry.type==='triangle' || geometry.type==='polygon') {
     patch.points=geometry.vertices;
   } else if (geometry.type==='arcCorner') {
@@ -337,11 +345,15 @@ function fieldToLegacy(field,index) {
   return patch;
 }
 
-function particleToLegacy(particle,index) {
+function particleToLegacy(particle,index,scene) {
   const species=particle.species;
   const preset=['proton','electron','alpha','neutron'].includes(species)?species:'custom';
   const initial=particle.initial;
   const generic=preset==='custom';
+  const position=initial.position;
+  const circleField=position.boundaryFieldId?scene.fields.find(field=>field.id===position.boundaryFieldId):scene.fields.find(field=>field.geometry.type==='circle');
+  const marker=circleField?.geometry.markers.find(item=>item.label===position.boundaryMarker);
+  const anchor=marker?{kind:'circleBoundaryPoint',positionAngle:marker.positionAngleDeg}:null;
   return {
     action:index===0?'update':'add',
     preset,
@@ -353,13 +365,14 @@ function particleToLegacy(particle,index) {
     y:initial.position.y,
     v:initial.speed.value,
     angle:initial.direction.angleDeg,
+    anchor,
     demoValues:particle.mass.value===null || particle.charge.value===null || initial.speed.value===null
   };
 }
 
 export function sceneToProposal(scene,evidence,validation) {
   const fields=scene.fields.map(fieldToLegacy);
-  const particles=scene.particles.map(particleToLegacy);
+  const particles=scene.particles.map((particle,index)=>particleToLegacy(particle,index,scene));
   const ratio=scene.relations.find(item=>item.type==='orbit-radius-ratio'&&item.source==='stem');
   const relation=ratio?{enabled:true,type:'orbit_radius_ratio',source:'stem',measureKey:ratio.measureKey,ratio:ratio.ratio,adjust:ratio.adjust||'speed'}:null;
   const firstParticle=particles[0]||{action:'none'};
