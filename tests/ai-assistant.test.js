@@ -238,7 +238,7 @@ test('prompt explicitly checks point identities, symbolic quantities, geometric 
  const prompt=buildPrompt('磁场半径 R，轨迹半径为 3R，粒子从 O 点射入',{});
  assert.match(prompt,/不要把 O 点、圆心 P、圆弧端点和粒子初始位置混为一谈/);
  assert.match(prompt,/只有字母而无数值时仍然是有效条件/);
- assert.match(prompt,/必须转成 relation/);
+ assert.match(prompt,/只有题干已知条件明确给出轨迹半径/);
  assert.match(prompt,/confidence 才可高于 0.85/);
 });
 
