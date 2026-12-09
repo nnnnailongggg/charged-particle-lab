@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   CONSTANTS, makeField, fieldAt, simulateParticle, stateAt, orbitMetrics,
-  helixMetrics, helixStateAt, orbitStudySeries, circularMagneticFocus, circularMagneticDivergence,
+  helixMetrics, helixStateAt, orbitStudySeries, circularMagneticFocus, circularMagneticDivergence, resolveSceneFieldId,
 } from '../src/physics.js';
 
 const close=(a,b,rel=1e-6)=>{const tol=Math.abs(b)<1e-20?1e-12:Math.max(Math.abs(a),Math.abs(b),1e-30)*rel;assert.ok(Math.abs(a-b)<=tol,`${a} not close to ${b}`);};
@@ -249,4 +249,14 @@ test('opposite magnetic fields on both sides of a 45-degree boundary are modeled
   assert.ok(tr.segments.length>=2,'particle should cross from the first magnetic region into the opposite one');
   assert.ok(tr.segments.some(segment=>segment.B>0));
   assert.ok(tr.segments.some(segment=>segment.B<0));
+});
+
+
+test('AI scene particle anchors resolve to the generated runtime field rather than the selected field',()=>{
+  const sceneFieldToRuntimeId=new Map([['circle-scene-id','ai-field-generated-2']]);
+  const existingRuntimeIds=new Set(['field-existing','ai-field-generated-2']);
+  assert.equal(resolveSceneFieldId('circle-scene-id',sceneFieldToRuntimeId,existingRuntimeIds),'ai-field-generated-2');
+  assert.equal(resolveSceneFieldId('field-existing',new Map(),existingRuntimeIds),'field-existing');
+  assert.equal(resolveSceneFieldId('missing-scene-field',sceneFieldToRuntimeId,existingRuntimeIds),null);
+  assert.equal(resolveSceneFieldId(null,sceneFieldToRuntimeId,existingRuntimeIds),null);
 });
