@@ -44,12 +44,12 @@ export function buildScenePrompt(text, evidence, current = {}) {
     '半平面磁场：geometry.type="halfplane"；geometry.boundary.point 是边界线上参考点；geometry.boundary.angleDeg 是沿边界切线方向角；geometry.boundary.side="positive" 表示切线左法线一侧，"negative" 表示另一侧。方向 in/out 独立记录。',
     '如果直线 PQ 两侧分别有磁场，必须逐区建立两个 field；共享边界用 relation type="shared-boundary"，相反磁场方向用 "opposite-directions"，大小相等用 "equal-magnitude"。不能合并成单个半平面。',
     '粒子只说“带正电/带负电粒子”而未说明物种时 species="generic"，不能擅自写 proton/electron。题目只给 m、q、v、B 等符号时，对应 quantity.value 必须为 null，symbol 保留字母。',
-    '图中速度箭头水平向右时 direction.angleDeg=0；斜向上/下按坐标约定填写。粒子位置在某边界点时，必须在 position.pointLabel 保留点名。',
+    '图中速度箭头水平向右时 direction.angleDeg=0；斜向上/下按坐标约定填写。粒子位置在某边界点时，必须在 position.pointLabel 保留点名。若粒子从圆周标记点 P、Q、M、N 等射入，position.boundaryMarker 填对应点名，boundaryFieldId 填圆形磁场 id；坐标可留 null，由程序按圆周标记角度自动定位。',
     '保留不能直接转换为单一参数的条件，例如“从 P 点向各个方向射入”“a、b 均在 PQ 上且 ab=d”“忽略重力”。选择题选项中的假设不能作为题干事实。',
     '每个 field 和 particle 都必须填写 sourceEvidence。若证据不足，降低 confidence 并写入 unknowns，不要虚构。',
     '只返回 JSON。结构：',
     '{"schemaVersion":"1.0","problemType":"magnetic-particle-motion","coordinateSystem":{"xAxis":"right","yAxis":"up","originLabel":"a","originReason":"将起射点作为局部原点"},"fields":[{"id":"field-1","name":"区域名称","geometry":{"type":"halfplane","boundary":{"point":{"x":0,"y":0},"angleDeg":-45,"side":"positive"}},"direction":"out","magnitude":{"symbol":"B","value":null,"unit":"T"},"sourceEvidence":["e1"]}],"particles":[{"id":"particle-1","label":"正电粒子","species":"generic","chargeSign":"positive","mass":{"symbol":"m","value":null,"unit":"kg"},"charge":{"symbol":"q","value":null,"unit":"C"},"initial":{"position":{"x":0,"y":0,"pointLabel":"a"},"speed":{"symbol":"v","value":null,"unit":"m/s"},"direction":{"angleDeg":0,"description":"水平向右"}},"sourceEvidence":["e2"]}],"relations":[{"type":"shared-boundary","fieldIds":["field-1","field-2"]},{"type":"opposite-directions","fieldIds":["field-1","field-2"]},{"type":"equal-magnitude","fieldIds":["field-1","field-2"]}],"constraints":[{"type":"particle-on-boundary","particleId":"particle-1","fieldId":"field-1","pointLabel":"a"}],"facts":["a、b 均在 PQ 上，ab=d"],"unknowns":["B 的具体数值未给出"],"assumptions":[],"confidence":{"overall":0.9,"geometry":0.9,"directions":0.9,"particle":0.9}}',
-    'geometry.type 支持 plane、halfplane、strip、rect、circle、triangle、polygon、arcCorner。rect 使用 geometry.bounds={x,y,width,height}；circle 使用 geometry.center={x,y} 和 geometry.radius={symbol,value,unit}；strip 使用 geometry.boundary 与 geometry.width；triangle/polygon 使用 geometry.vertices=[{x,y},...]；arcCorner 使用 geometry.center、geometry.radius、geometry.quadrant。',
+    'geometry.type 支持 plane、halfplane、strip、rect、circle、triangle、polygon、arcCorner。rect 使用 geometry.bounds={x,y,width,height}；circle 使用 geometry.center={x,y}、geometry.radius={symbol,value,unit} 和可选 geometry.markers=[{label,positionAngleDeg}]；strip 使用 geometry.boundary 与 geometry.width；triangle/polygon 使用 geometry.vertices=[{x,y},...]；arcCorner 使用 geometry.center、geometry.radius、geometry.quadrant。',
     '原始题目补充文字：' + (text || '无'),
     '第一阶段证据 JSON：' + JSON.stringify(evidence),
     '当前实验已有对象（仅供决定更新/新增，不是题目证据）：' + JSON.stringify(current)
@@ -353,7 +353,7 @@ function particleToLegacy(particle,index,scene) {
   const position=initial.position;
   const circleField=position.boundaryFieldId?scene.fields.find(field=>field.id===position.boundaryFieldId):scene.fields.find(field=>field.geometry.type==='circle');
   const marker=circleField?.geometry.markers.find(item=>item.label===position.boundaryMarker);
-  const anchor=marker?{kind:'circleBoundaryPoint',positionAngle:marker.positionAngleDeg}:null;
+  const anchor=marker?{kind:'circleBoundaryPoint',fieldId:circleField.id,positionAngle:marker.positionAngleDeg}:null;
   return {
     action:index===0?'update':'add',
     preset,
