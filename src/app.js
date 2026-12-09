@@ -335,6 +335,14 @@ function bindRelationControls(){
     if(state.relation.enabled){try{applyRelationConstraint();rebuildTrajectories(true);renderFieldList();renderParticleList();}catch(error){setRelationStatus(error.message,'error');}}
     renderRelationControls();
   });
+  $('relationRatioInput').addEventListener('input',()=>{
+    const raw=$('relationRatioInput').value.trim();
+    const ratio=raw===''?null:Number(raw);state.relation.ratio=ratio;
+    const field=state.fields.find(item=>item.id===$('relationFieldSelect').value);
+    const particle=state.particles.find(item=>item.id===$('relationParticleSelect').value);
+    const measures=field?getFieldReferenceMeasures(field):[];
+    $('relationApply').disabled=!field||!particle||!measures.length||!Number.isFinite(ratio)||ratio<=0;
+  });
   $('relationRatioInput').addEventListener('change',()=>{
     state.relation.ratio=Number($('relationRatioInput').value);
     if(state.relation.enabled){try{applyRelationConstraint();rebuildTrajectories(true);renderFieldList();renderParticleList();}catch(error){setRelationStatus(error.message,'error');}}
