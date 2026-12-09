@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseJson,sanitizeProposal,buildPrompt,buildCompletionRequest,extractCompletion} from '../api/assistant.js';
+import {parseJson,sanitizeProposal,buildPrompt,buildCompletionRequest,extractCompletion,isAllowedOrigin,isAllowedRequestOrigin,normalizeImageDataUrl,stageRequestOptions,parseStageCompletion} from '../api/assistant.js';
 
 test('parses a fenced JSON response from the model',()=>{
  const fence=String.fromCharCode(96).repeat(3);
@@ -155,16 +155,20 @@ test('AI prompt explicitly retains conditions not directly representable by a si
 });
 
 
-test('uses DeepSeek visual reasoning mode with enough output budget for structured recognition',()=>{
- const request=buildCompletionRequest({model:'deepseek-flash',content:[{type:'text',text:'识别物理题'}]});
- assert.deepEqual(request.thinking,{type:'enabled'});
- assert.equal(request.reasoning_effort,'high');
- assert.equal(request.max_tokens,8192);
- assert.deepEqual(request.response_format,{type:'json_object'});
- assert.equal(request.temperature,undefined);
- const retry=buildCompletionRequest({model:'deepseek-flash',content:[],jsonMode:false});
- assert.equal(retry.response_format,undefined);
- assert.deepEqual(retry.thinking,{type:'enabled'});
+test('uses a fast evidence pass and a bounded low-reasoning scene pass',()=>{
+ const evidence=stageRequestOptions('evidence'),scene=stageRequestOptions('scene');
+ assert.deepEqual(evidence,{thinkingType:'disabled',reasoningEffort:null,maxTokens:4096,includeImage:true,timeoutMs:20000});
+ assert.deepEqual(scene,{thinkingType:'enabled',reasoningEffort:'low',maxTokens:8192,includeImage:false,timeoutMs:22000});
+ const evidenceRequest=buildCompletionRequest({model:'deepseek-flash',content:'识别题图',...evidence});
+ assert.deepEqual(evidenceRequest.thinking,{type:'disabled'});
+ assert.equal(evidenceRequest.reasoning_effort,undefined);
+ assert.equal(evidenceRequest.max_tokens,4096);
+ assert.deepEqual(evidenceRequest.response_format,{type:'json_object'});
+ const sceneRequest=buildCompletionRequest({model:'deepseek-flash',content:'根据证据建立物理场景',...scene});
+ assert.deepEqual(sceneRequest.thinking,{type:'enabled'});
+ assert.equal(sceneRequest.reasoning_effort,'low');
+ assert.equal(sceneRequest.max_tokens,8192);
+ assert.equal(sceneRequest.response_format.type,'json_object');
 });
 
 test('infers update action when the user submits a question with usable field or particle data',()=>{
@@ -332,4 +336,43 @@ test('prompt requires both half-planes for opposite fields on a line',()=>{
  assert.match(prompt,/angle=135°/);
  assert.match(prompt,/particle\.angle=0°/);
  assert.match(prompt,/demoValues=true/);
+});
+
+
+test('CORS allows only the official site and this Vercel team deployment hosts',()=>{
+ assert.equal(isAllowedOrigin('https://nnnnailongggg.github.io'),true);
+ assert.equal(isAllowedOrigin('https://charged-particle-lab.vercel.app'),true);
+ assert.equal(isAllowedOrigin('https://charged-particle-3jtqntzn9-3385084461-5353.vercel.app'),true);
+ assert.equal(isAllowedOrigin('https://charged-particle-lab-git-ai-recognition-rebuild-2026-12-09-3385084461-5353.vercel.app'),true);
+ assert.equal(isAllowedOrigin('https://evil-charged-particle-3jtqntzn9-3385084461-5353.vercel.app'),false);
+ assert.equal(isAllowedOrigin('https://charged-particle-3jtqntzn9-evil.vercel.app'),false);
+ assert.equal(isAllowedOrigin('http://charged-particle-3jtqntzn9-3385084461-5353.vercel.app'),false);
+ assert.equal(isAllowedOrigin('https://charged-particle-3jtqntzn9-3385084461-5353.vercel.app:444'),false);
+});
+
+
+test('does not retry truncated stage output, preventing a second long model call and Vercel 504',()=>{
+ assert.throws(()=>parseStageCompletion({text:'{"fields":[',finishReason:'length'},'scene'),/输出达到长度上限/);
+ assert.throws(()=>parseStageCompletion({text:'',finishReason:'stop'},'evidence'),/没有返回有效内容/);
+ assert.deepEqual(parseStageCompletion({text:'{"ok":true}',finishReason:'stop'},'scene'),{ok:true});
+});
+
+
+test('uses low rather than medium reasoning effort for the scene stage because DeepSeek maps medium to high',()=>{
+ const request=buildCompletionRequest({model:'deepseek-flash',content:'场景',...stageRequestOptions('scene')});
+ assert.equal(request.reasoning_effort,'low');
+});
+
+test('same-origin health GET may omit Origin but POST still requires an allowed origin',()=>{
+ assert.equal(isAllowedRequestOrigin(undefined,'GET'),true);
+ assert.equal(isAllowedRequestOrigin(undefined,'POST'),false);
+ assert.equal(isAllowedRequestOrigin('https://charged-particle-abc-3385084461-5353.vercel.app','POST'),true);
+ assert.equal(isAllowedRequestOrigin('https://evil.example','GET'),false);
+});
+
+test('normalizes base64 image data and detects the real image MIME from file bytes',()=>{
+ const png='iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGklEQVR42mP8//8/AymAiYFEMKphVMPQ0QAAVW0DHfeH1GIAAAAASUVORK5CYII=';
+ assert.equal(normalizeImageDataUrl('data:image/png;base64,'+png),'data:image/png;base64,'+png);
+ assert.equal(normalizeImageDataUrl('data:image/jpeg;base64,'+png),'data:image/png;base64,'+png);
+ assert.throws(()=>normalizeImageDataUrl('data:image/png;base64,%%%'),/格式无效/);
 });

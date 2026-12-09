@@ -59,15 +59,19 @@ test('beam controls are simplified without duplicate action buttons',()=>{
   assert.doesNotMatch(app,/beamDivergePreset|applyBeamPreset/);
 });
 
-test('AI assistant allows incomplete symbolic values and offers apply or apply-and-play',()=>{
+test('AI assistant requires a validated scene and explicit human confirmation before apply',()=>{
   const assistant = readFileSync(new URL('../src/ai-assistant.js', import.meta.url), 'utf8');
   assert.match(html,/id="aiApplyButton"[^>]*>应用到当前实验/);
   assert.match(html,/id="aiApplyRunButton"[^>]*>应用并开始演示/);
   assert.match(html,/id="aiAssumptions"/);
-  assert.match(assistant,/\$\('aiApplyButton'\)\.disabled=!count/);
-  assert.match(assistant,/\$\('aiApplyRunButton'\)\.disabled=!count/);
-  assert.doesNotMatch(assistant,/const unresolved=/);
-  assert.match(app,/function applyAssistantProposal\(proposal,\{start=false\}=\{\}\)/);
+  assert.match(html,/id="aiEvidence"/);
+  assert.match(html,/id="aiValidation"/);
+  assert.match(html,/id="aiReviewConfirmed"/);
+  assert.match(assistant,/function syncReviewButtons\(\)/);
+  assert.match(assistant,/proposal\?\.validation\?\.canApply===true/);
+  assert.match(assistant,/if\(!\$\('aiReviewConfirmed'\)\.checked\)/);
+  assert.match(app,/proposal\.validation\?\.canApply!==true/);
+  assert.match(app,/proposal\.validation\?\.userConfirmed!==true/);
   assert.match(app,/makeArcSectorPoints/);
 });
 
@@ -145,4 +149,18 @@ test('geometric ratio control has no prefilled hypothesis before a user enables 
 test('ratio apply button enables only after a valid multiplier is entered',()=>{
   assert.match(app,/relationRatioInput'\)\.addEventListener\('input'/);
   assert.match(app,/!Number\.isFinite\(ratio\)\|\|ratio<=0/);
+});
+
+
+test('AI assistant uses production API only on GitHub Pages and same-origin API on Vercel previews',()=>{
+  const assistant=readFileSync(new URL('../src/ai-assistant.js',import.meta.url),'utf8');
+  assert.match(assistant,/location\.hostname\.endsWith\('\.github\.io'\)\?'https:\/\/charged-particle-lab\.vercel\.app\/api\/assistant':'\/api\/assistant'/);
+});
+
+
+test('AI API requests have a bounded client wait and distinguish Vercel 504 responses',()=>{
+ const assistant=readFileSync(new URL('../src/ai-assistant.js',import.meta.url),'utf8');
+ assert.match(assistant,/setTimeout\(\(\)=>controller\.abort\(\),55000\)/);
+ assert.match(assistant,/response\.status===504/);
+ assert.match(assistant,/实验参数尚未应用/);
 });

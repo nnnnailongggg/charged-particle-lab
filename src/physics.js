@@ -46,6 +46,13 @@ export function makeArcSectorPoints(arc = {}, radiusFallback = 0.045) {
   return points;
 }
 
+export function resolveSceneFieldId(sceneFieldId, sceneFieldToRuntimeId, existingRuntimeIds = new Set()) {
+  if (!sceneFieldId) return null;
+  const mapped = sceneFieldToRuntimeId?.get(sceneFieldId);
+  if (mapped) return mapped;
+  return existingRuntimeIds.has(sceneFieldId) ? sceneFieldId : null;
+}
+
 export function makeField(shape = 'rect', values = {}) {
   const base = {
     id: values.id ?? `f-${Math.random().toString(36).slice(2, 8)}`,
@@ -58,10 +65,12 @@ export function makeField(shape = 'rect', values = {}) {
     angle: values.angle ?? 0,
     width: values.width ?? 0.06,
     points: values.points ?? null,
+    side: values.side === 'below' ? 'below' : 'above',
     arc: values.arc && typeof values.arc === 'object' ? { ...values.arc } : null,
     quadrant: ['NE','NW','SW','SE'].includes(values.quadrant) ? values.quadrant : 'NE',
     markers: Array.isArray(values.markers) ? values.markers.slice(0,12).map(marker=>({label:String(marker?.label??'').slice(0,8),positionAngle:Number(marker?.positionAngle)})).filter(marker=>marker.label&&Number.isFinite(marker.positionAngle)) : [],
     demoB: values.demoB === true,
+    demoGeometry: values.demoGeometry === true,
     enabled: values.enabled ?? true,
   };
   if (shape === 'triangle' && !base.points) {
@@ -112,6 +121,15 @@ export function containsPoint(field, p) {
       const d=dot({x:p.x-origin.x,y:p.y-origin.y},normal);
       return d >= -1e-12 && d <= Number(field.width)+1e-12;
     }
+    case 'polyline': {
+      const pts=field.points||[];if(pts.length<2)return false;
+      const thresholds=[];
+      if(p.x<=pts[0].x+1e-12)thresholds.push(pts[0].y);
+      if(p.x>=pts.at(-1).x-1e-12)thresholds.push(pts.at(-1).y);
+      for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i];if(p.x<a.x-1e-12||p.x>b.x+1e-12)continue;if(a.x===b.x)thresholds.push(a.y,b.y);else thresholds.push(a.y+(b.y-a.y)*(p.x-a.x)/(b.x-a.x));}
+      if(!thresholds.length)return false;
+      return field.side==='below'?p.y<=Math.max(...thresholds)+1e-12:p.y>=Math.min(...thresholds)-1e-12;
+    }
     case 'circle': return (p.x-field.x)**2+(p.y-field.y)**2 <= field.r**2 + 1e-18;
     case 'arcCorner': {
       const sx=field.quadrant==='NW'||field.quadrant==='SW'?-1:1;
@@ -144,6 +162,11 @@ function getBoundaries(fields) {
       out.push({kind:'ray',p:{x:f.x+sx*f.r,y:f.y},d:{x:sx,y:0},field:f});
       out.push({kind:'ray',p:{x:f.x,y:f.y+sy*f.r},d:{x:0,y:sy},field:f});
       out.push({kind:'arc',c:{x:f.x,y:f.y},r:f.r,sx,sy,field:f});
+    } else if (f.shape === 'polyline') {
+      const pts=f.points||[];if(pts.length<2)continue;
+      out.push({kind:'ray',p:pts[0],d:{x:-1,y:0},field:f});
+      for(let i=1;i<pts.length;i++)out.push({kind:'segment',p:pts[i-1],q:pts[i],field:f});
+      out.push({kind:'ray',p:pts.at(-1),d:{x:1,y:0},field:f});
     } else if (f.shape === 'halfplane' || f.shape === 'strip') {
       const {tangent,normal,origin}=lineFrame(f);
       out.push({kind:'line',p:origin,d:tangent,field:f});

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   CONSTANTS, makeField, fieldAt, simulateParticle, stateAt, orbitMetrics,
-  helixMetrics, helixStateAt, orbitStudySeries, circularMagneticFocus, circularMagneticDivergence,
+  helixMetrics, helixStateAt, orbitStudySeries, circularMagneticFocus, circularMagneticDivergence, resolveSceneFieldId,
 } from '../src/physics.js';
 
 const close=(a,b,rel=1e-6)=>{const tol=Math.abs(b)<1e-20?1e-12:Math.max(Math.abs(a),Math.abs(b),1e-30)*rel;assert.ok(Math.abs(a-b)<=tol,`${a} not close to ${b}`);};
@@ -249,4 +249,21 @@ test('opposite magnetic fields on both sides of a 45-degree boundary are modeled
   assert.ok(tr.segments.length>=2,'particle should cross from the first magnetic region into the opposite one');
   assert.ok(tr.segments.some(segment=>segment.B>0));
   assert.ok(tr.segments.some(segment=>segment.B<0));
+});
+
+
+test('AI scene particle anchors resolve to the generated runtime field rather than the selected field',()=>{
+  const sceneFieldToRuntimeId=new Map([['circle-scene-id','ai-field-generated-2']]);
+  const existingRuntimeIds=new Set(['field-existing','ai-field-generated-2']);
+  assert.equal(resolveSceneFieldId('circle-scene-id',sceneFieldToRuntimeId,existingRuntimeIds),'ai-field-generated-2');
+  assert.equal(resolveSceneFieldId('field-existing',new Map(),existingRuntimeIds),'field-existing');
+  assert.equal(resolveSceneFieldId('missing-scene-field',sceneFieldToRuntimeId,existingRuntimeIds),null);
+  assert.equal(resolveSceneFieldId(null,sceneFieldToRuntimeId,existingRuntimeIds),null);
+});
+
+
+test('open stepped magnetic field includes its notch and has no artificial closing edges',()=>{
+ const f=makeField('polyline',{B:1,direction:'out',side:'above',points:[{x:0,y:0},{x:2,y:0},{x:2,y:-1},{x:4,y:-1},{x:4,y:0}]});
+ assert.equal(fieldAt({x:3,y:-.5},[f]),1);assert.equal(fieldAt({x:1,y:-.5},[f]),0);assert.equal(fieldAt({x:5,y:2},[f]),1);assert.equal(fieldAt({x:-20,y:10},[f]),1);assert.equal(fieldAt({x:3,y:-2},[f]),0);
+ const tr=simulateParticle({x:3,y:-2,vx:0,vy:1,m:1,q:1},[f],1.2);assert.equal(tr.segments[0].B,0);close(tr.segments[0].duration,1);assert.equal(tr.segments[1].B,1);
 });
