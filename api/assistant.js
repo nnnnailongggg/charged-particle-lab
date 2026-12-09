@@ -1,4 +1,5 @@
-export const config = { maxDuration: 30 };
+import {buildPerceptionPrompt,buildScenePrompt,normalizeEvidence,normalizeScene,validateScene,sceneToProposal} from './recognition.js';
+export const config = { maxDuration: 60 };
 const ALLOWED_ORIGINS = new Set(['https://nnnnailongggg.github.io','https://charged-particle-lab.vercel.app','http://localhost:4173','http://127.0.0.1:4173']);
 const rateBuckets = new Map();
 const SHAPES = new Set(['plane','halfplane','strip','rect','circle','triangle','polygon','arcCorner']);
@@ -183,8 +184,9 @@ export function buildPrompt(text,current){
  '用户补充或口述内容：'+(text||'无，请从图片识别。')
  ].join('\n');
 }
-export function buildCompletionRequest({model,content,jsonMode=true}){
- const requestBody={model,thinking:{type:'enabled'},reasoning_effort:'high',max_tokens:8192,messages:[SYSTEM_MESSAGE,{role:'user',content}]};
+export function buildCompletionRequest({model,content,messages,jsonMode=true,system=SYSTEM_MESSAGE}){
+ const userMessages=Array.isArray(messages)?messages:[{role:'user',content}];
+ const requestBody={model,thinking:{type:'enabled'},reasoning_effort:'high',max_tokens:8192,messages:[system,...userMessages]};
  if(jsonMode)requestBody.response_format={type:'json_object'};
  return requestBody;
 }
@@ -200,42 +202,48 @@ async function parseRequest(body){
  if(!image&&!text)throw new Error('请上传题目照片或输入实验条件');
  if(image&&!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image))throw new Error('图片格式无效');
  if(image&&image.length>3.4*1024*1024)throw new Error('图片过大，请压缩后重新上传');
- const prompt=buildPrompt(text,body.current||{}),content=[{type:'text',text:prompt}];
- if(image)content.push({type:'image_url',image_url:{url:image,detail:'original'}});
  const model=process.env.DEEPSEEK_MODEL||'deepseek-flash';
- async function requestCompletion(jsonMode){
-  const requestBody=buildCompletionRequest({model,content,jsonMode});
+ const current=currentContext(body.current||{});
+ const systemFor={evidence:{role:'system',content:'你只负责从高中物理题目中提取可核对的文字与图示证据。不要直接生成实验配置，不要解题，不要把选择题选项当作已知条件。输出符合 JSON 结构的证据清单。'},scene:{role:'system',content:'你是高中物理场景建模器。根据原题和证据清单生成 Physics Scene IR。必须保留证据来源、未知量和区域关系；不得编造题目条件。输出符合 JSON 结构的场景对象。'}};
+ async function requestCompletion(stagePrompt,stage,jsonMode){
+  const userContent=[{type:'text',text:stagePrompt}];
+  if(image)userContent.push({type:'image_url',image_url:{url:image,detail:'original'}});
+  const requestBody=buildCompletionRequest({model,messages:[{role:'user',content:userContent}],system:systemFor[stage],jsonMode});
   const response=await deepseekFetch('https://api.deepseek.com/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(requestBody)});
   const raw=await response.text();
-  if(!response.ok){if(response.status===401)throw new Error('DeepSeek API Key 无效或未授权，请检查 Vercel 中的 DEEPSEEK_API_KEY。');if(response.status===402)throw new Error('DeepSeek API 余额不足，请前往 DeepSeek 开放平台充值。');if(response.status===429)throw new Error('AI 服务请求较多，请稍后重试。');throw new Error('题目识别服务暂时不可用（'+response.status+'）');}
+  if(!response.ok){
+   if(response.status===401)throw new Error('DeepSeek API Key 无效或未授权，请检查 Vercel 中的 DEEPSEEK_API_KEY。');
+   if(response.status===402)throw new Error('DeepSeek API 余额不足，请前往 DeepSeek 开放平台充值。');
+   if(response.status===429)throw new Error('AI 服务请求较多，请稍后重试。');
+   throw new Error(stage==='evidence'?'题目证据提取服务暂时不可用（'+response.status+'）':'物理场景建模服务暂时不可用（'+response.status+'）');
+  }
   let payload;try{payload=JSON.parse(raw);}catch{throw new Error('AI 服务返回格式异常');}
   return extractCompletion(payload);
  }
- let completion=await requestCompletion(true),parsed=null;
- if(completion.text.trim())try{parsed=parseJson(completion.text);}catch{}
- if(!parsed){
-  console.warn('[AI assistant] JSON-mode response was empty or invalid; retrying without JSON mode',{model,finishReason:completion.finishReason,hasImage:!!image,refusal:!!completion.refusal});
-  completion=await requestCompletion(false);
-  if(!completion.text.trim())throw new Error(completion.refusal||'AI 没有生成参数内容，请稍后重试，或换一张更清晰、完整的题目照片。');
-  try{parsed=parseJson(completion.text);}catch(error){if(completion.finishReason==='length')throw new Error('AI 输出达到长度上限，参数内容不完整。请缩短补充说明后重试。');throw new Error('AI 已返回内容，但格式仍无法解析。请重试，或补充更清晰的题目照片。');}
+ async function runStage(stagePrompt,stage){
+  let completion=await requestCompletion(stagePrompt,stage,true),parsed=null;
+  if(completion.text.trim())try{parsed=parseJson(completion.text);}catch{}
+  if(!parsed){
+   console.warn('[AI assistant] structured stage retry',{stage,model,finishReason:completion.finishReason,hasImage:!!image,refusal:!!completion.refusal});
+   completion=await requestCompletion(stagePrompt,stage,false);
+   if(!completion.text.trim())throw new Error(completion.refusal||'AI 未能完成'+(stage==='evidence'?'题目证据提取':'物理场景建模')+'，请更换清晰完整的题目照片后重试。');
+   try{parsed=parseJson(completion.text);}catch(error){
+    if(completion.finishReason==='length')throw new Error('AI 输出达到长度上限，'+(stage==='evidence'?'证据提取':'物理场景')+'内容不完整。');
+    throw new Error('AI 已返回内容，但'+(stage==='evidence'?'证据清单':'物理场景')+'格式无法解析，请重试。');
+   }
+  }
+  if(completion.finishReason==='length')throw new Error('AI 输出达到长度上限，'+(stage==='evidence'?'证据清单':'物理场景')+'内容可能不完整。');
+  return parsed;
  }
- if(completion.finishReason==='length')throw new Error('AI 输出达到长度上限，参数内容可能不完整。请重试。');
- const proposal=sanitizeProposal(parsed);
- const context=currentContext(body.current||{}),currentField=context.selectedField,currentParticle=context.selectedParticle;
- const f=proposal.field,p=proposal.particle;
- const addWarning=message=>{if(!proposal.warnings.includes(message))proposal.warnings.push(message);};
- if(f.action!=='none'){
-  if(f.B===null&&!(proposal.relation?.enabled&&proposal.relation.adjust==='field'))addWarning(currentField?'磁感应强度 B 未给出具体数值，应用时沿用当前磁场强度。':'磁感应强度 B 未给出具体数值，应用时使用 0.05 T 演示初值，可自行调整。');
-  if(f.shape==='arcCorner'&&f.r===null)addWarning('圆弧半径 R 未给出具体数值；应用时暂用 0.045 m 作为可修改的演示尺度，O 点仍按 PO=2R 自动定位，不代表题目给定数值。');
-  else if(f.arc&&f.r===null)addWarning('圆弧半径 R 未给出具体数值，应用时先使用 0.045 m 演示初值；可在磁场编辑器中修改 R。');
-  else if(f.shape==='circle'&&f.r===null)addWarning('圆形区域半径未给出具体数值，应用时沿用当前半径或使用演示初值。');
- }
- if(p.action!=='none'){
-  if((p.m===null||p.q===null)&&p.preset==='custom')addWarning('题目未给出粒子的质量 m 或电荷量 q；应用时沿用当前粒子参数，或使用质子量级的可修改演示初值。');
-  if(p.v===null&&!(proposal.relation?.enabled&&proposal.relation.adjust==='speed'))addWarning(currentParticle?'题目未给出速度大小，应用时沿用当前粒子速度；可在粒子编辑器中调整。':'题目未给出速度大小，应用时使用 2×10⁵ m/s 演示初值；可自行调整。');
- }
- if(proposal.questions.length)addWarning('以下问题仅供核对，不会阻止应用；可以先应用配置，再在实验编辑器中修改。');
- return proposal;}
+
+ const evidenceRaw=await runStage(buildPerceptionPrompt(text),'evidence');
+ const evidence=normalizeEvidence(evidenceRaw);
+ if(!evidence.items.length&&!evidence.stemText&&!text)throw new Error('未能从图片中提取到可核对的题干或图示证据。');
+ const sceneRaw=await runStage(buildScenePrompt(text,evidence,current),'scene');
+ const scene=normalizeScene(sceneRaw);
+ const validation=validateScene(scene,evidence);
+ return sceneToProposal(scene,evidence,validation);
+}
 async function transcribeRequest(body){
  const audio=typeof body.audioBase64==='string'?body.audioBase64:'';
  const mediaType=typeof body.mediaType==='string'?body.mediaType:'';
@@ -262,7 +270,7 @@ async function transcribeRequest(body){
 export default async function handler(req,res){
  if(!cors(req,res)){json(res,403,{message:'请求来源不被允许'});return;}
  if(req.method==='OPTIONS'){res.statusCode=204;res.end();return;}
- if(req.method==='GET'){json(res,200,{ok:true,enabled:process.env.AI_ASSISTANT_ENABLED==='true'&&!!process.env.DEEPSEEK_API_KEY,features:['photo-question','voice-description']});return;}
+ if(req.method==='GET'){json(res,200,{ok:true,enabled:process.env.AI_ASSISTANT_ENABLED==='true'&&!!process.env.DEEPSEEK_API_KEY,features:['photo-question','voice-description','staged-evidence-extraction','physics-scene-ir','deterministic-validation']});return;}
  if(req.method!=='POST'){json(res,405,{message:'只支持 POST 请求'});return;}
  if(process.env.AI_ASSISTANT_ENABLED!=='true'||!process.env.DEEPSEEK_API_KEY){json(res,503,{code:'AI_DISABLED',message:!process.env.DEEPSEEK_API_KEY?'尚未配置 DeepSeek API Key。':'AI 识别服务尚未启用。'});return;}
  const length=Number(req.headers['content-length']||0);
