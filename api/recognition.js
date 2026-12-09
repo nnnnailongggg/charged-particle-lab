@@ -355,7 +355,7 @@ export function validateScene(scene, evidence) {
 }
 
 function fieldToLegacy(field,index) {
-  const geometry=field.geometry||{},patch={action:index===0?'update':'add',shape:geometry.type,B:field.magnitude.value,direction:field.direction,name:field.name,demoGeometry:(geometry.type==='strip'&&geometry.width.value===null)||(geometry.type==='rect'&&(geometry.bounds.width.value===null||geometry.bounds.height.value===null))||(geometry.type==='circle'&&geometry.radius.value===null)||(geometry.type==='arcCorner'&&geometry.radius.value===null)};
+  const geometry=field.geometry||{},patch={sceneId:field.id,action:index===0?'update':'add',shape:geometry.type,B:field.magnitude.value,direction:field.direction,name:field.name,demoGeometry:(geometry.type==='strip'&&geometry.width.value===null)||(geometry.type==='rect'&&(geometry.bounds.width.value===null||geometry.bounds.height.value===null))||(geometry.type==='circle'&&geometry.radius.value===null)||(geometry.type==='arcCorner'&&geometry.radius.value===null)};
   if (geometry.type==='halfplane' || geometry.type==='strip') {
     const boundary=geometry.boundary,sideOffset=boundary.side==='negative'?180:0;
     patch.x=boundary.point.x;patch.y=boundary.point.y;patch.angle=boundary.angleDeg+sideOffset;
