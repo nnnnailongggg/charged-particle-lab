@@ -374,5 +374,5 @@ test('normalizes base64 image data and detects the real image MIME from file byt
  const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jpWQAAAAASUVORK5CYII=';
  assert.equal(normalizeImageDataUrl('data:image/png;base64,'+png),'data:image/png;base64,'+png);
  assert.throws(()=>normalizeImageDataUrl('data:image/jpeg;base64,'+png),/PNG/);
- assert.throws(()=>normalizeImageDataUrl('data:image/png;base64,%%%'),/Base64|编码/);
+ assert.throws(()=>normalizeImageDataUrl('data:image/png;base64,%%%'),/格式无效/);
 });
