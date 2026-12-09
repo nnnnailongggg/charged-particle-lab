@@ -812,7 +812,7 @@ function applyAssistantProposal(proposal,{start=false}={}){
     ?proposal.fields
     :(proposal.field&&typeof proposal.field==='object'?[proposal.field]:[]);
   const particlePatch=proposal.particle&&typeof proposal.particle==='object'?proposal.particle:null;
-  const fieldKeys=['shape','B','direction','x','y','w','h','r','angle','width','points','arc','markers','quadrant','name','demoGeometry'];
+  const fieldKeys=['sceneId','shape','B','direction','x','y','w','h','r','angle','width','points','arc','markers','quadrant','name','demoGeometry'];
   const particleKeys=['preset','label','m','q','x','y','v','angle','chargeSign','anchor','demoValues'];
   const clean=(source,keys)=>{
     const out={};
@@ -821,6 +821,7 @@ function applyAssistantProposal(proposal,{start=false}={}){
     return out;
   };
   let changed=false;
+  const sceneFieldToRuntimeId=new Map();
   const selectedFieldBefore=config.fields.find(f=>f.id===config.selectedField);
   const firstPatchB=fieldPatches[0]?.B;
   const sharedDemoB=firstPatchB!==null&&firstPatchB!==undefined&&Number.isFinite(Number(firstPatchB))
@@ -841,6 +842,7 @@ function applyAssistantProposal(proposal,{start=false}={}){
         merged.points=makeArcSectorPoints({...merged.arc,radius:merged.r},merged.r);
       }
       config.fields[index]=makeField(shape,merged);config.selectedField=old.id;
+      if(fieldPatch.sceneId)sceneFieldToRuntimeId.set(fieldPatch.sceneId,old.id);
     }else{
       const id='ai-field-'+Date.now()+'-'+config.fields.length,shape=patch.shape||(patch.arc?'polygon':'rect');
       const merged={...patch,id,name:patch.name||'AI 设置磁场',B:patch.B??sharedDemoB,demoB:patch.B===undefined};
@@ -850,6 +852,7 @@ function applyAssistantProposal(proposal,{start=false}={}){
         merged.points=makeArcSectorPoints({...merged.arc,radius:merged.r},merged.r);
       }
       config.fields.push(makeField(shape,merged));config.selectedField=id;
+      if(fieldPatch.sceneId)sceneFieldToRuntimeId.set(fieldPatch.sceneId,id);
     }
     changed=true;
   }
@@ -859,6 +862,12 @@ function applyAssistantProposal(proposal,{start=false}={}){
   for(const particlePatch of particlePatches){
     if(!particlePatch||!['update','add'].includes(particlePatch.action))continue;
     const patch=clean(particlePatch,particleKeys);
+    if(patch.anchor?.fieldId){
+      const sourceFieldId=patch.anchor.fieldId;
+      const mappedFieldId=sceneFieldToRuntimeId.get(sourceFieldId);
+      if(mappedFieldId)patch.anchor={...patch.anchor,fieldId:mappedFieldId};
+      else if(!config.fields.some(field=>field.id===sourceFieldId))patch.anchor={...patch.anchor,fieldId:config.selectedField};
+    }
     const chargeSign=patch.chargeSign;delete patch.chargeSign;
     if(patch.preset==='custom'){
       const currentIndex=particlePatch.action==='update'?config.particles.findIndex(p=>p.id===config.selectedParticle):-1;
