@@ -298,3 +298,72 @@ test('malformed relation objects produce a blocked validation result instead of 
   assert.equal(result.canApply,false);
   assert.ok(result.blockingIssues.some(item=>item.includes('参照长度、调整方式')));
 });
+
+
+function scene2025() {
+  const evidence=normalizeEvidence({
+    schemaVersion:'1.0',
+    stemText:'半径为 R 的圆形磁场区域，P、Q 为竖直直径端点，M、N 为水平直径端点，正电粒子从 P 点向圆面内各个方向射入。',
+    items:[
+      {id:'c1',source:'stem',kind:'given',text:'圆形磁场区域半径为 R，磁场垂直圆面向里。',confidence:.99},
+      {id:'c2',source:'diagram',kind:'point',text:'P、Q、M、N 分别为圆周下、上、左、右四个标记点。',confidence:.99}
+    ],
+    options:[],ambiguities:[],confidence:.96
+  });
+  const scene=normalizeScene({
+    schemaVersion:'1.0',
+    problemType:'magnetic-particle-motion',
+    coordinateSystem:{xAxis:'right',yAxis:'up',originLabel:'圆心',originReason:'以圆心为局部原点'},
+    fields:[{
+      id:'circle',name:'圆形匀强磁场区域',
+      geometry:{type:'circle',center:{x:0,y:0},radius:{symbol:'R',value:null,unit:'m'},markers:[
+        {label:'Q',positionAngleDeg:90},{label:'M',positionAngleDeg:180},
+        {label:'P',positionAngleDeg:270},{label:'N',positionAngleDeg:0}
+      ]},
+      direction:'in',magnitude:{symbol:'B',value:null,unit:'T'},sourceEvidence:['c1','c2']
+    }],
+    particles:[{
+      id:'p1',label:'正电粒子',species:'generic',chargeSign:'positive',
+      mass:{symbol:'m',value:null,unit:'kg'},charge:{symbol:'q',value:null,unit:'C'},
+      initial:{
+        position:{x:null,y:null,pointLabel:'P',boundaryMarker:'P',boundaryFieldId:'circle'},
+        speed:{symbol:'v',value:null,unit:'m/s'},
+        direction:{angleDeg:null,description:'从 P 点向圆面内各个方向射入'}
+      },
+      sourceEvidence:['c1','c2']
+    }],
+    relations:[],
+    constraints:[{type:'particle-on-boundary',particleId:'p1',fieldId:'circle',pointLabel:'P'}],
+    facts:['大量正电粒子从圆周下端点 P 向圆面内各个方向射入。'],
+    unknowns:['B、R、m、q 和速率的具体数值未给出。'],
+    assumptions:[],
+    confidence:{overall:.94,geometry:.98,directions:.98,particle:.95}
+  });
+  return {evidence,scene};
+}
+
+test('circular field boundary-marker constraint accepts a particle anchored at P',()=>{
+  const {evidence,scene}=scene2025();
+  const validation=validateScene(scene,evidence);
+  assert.equal(validation.canApply,true);
+  assert.equal(validation.blockingIssues.length,0);
+  const proposal=sceneToProposal(scene,evidence,validation);
+  assert.deepEqual(proposal.particle.anchor,{kind:'circleBoundaryPoint',fieldId:'circle',positionAngle:270});
+  assert.equal(proposal.particle.angle,null);
+});
+test('circular field boundary-marker constraint rejects a mismatched marker or field reference',()=>{
+  const {evidence,scene}=scene2025();
+  scene.particles[0].initial.position.boundaryMarker='N';
+  const validation=validateScene(scene,evidence);
+  assert.equal(validation.canApply,false);
+  assert.ok(validation.blockingIssues.some(item=>item.includes('圆周标记点的约束引用无效')));
+});
+test('circular field boundary-marker constraint rejects a point not on a numeric circle radius',()=>{
+  const {evidence,scene}=scene2025();
+  scene.fields[0].geometry.radius.value=2;
+  scene.particles[0].initial.position.x=0;
+  scene.particles[0].initial.position.y=0;
+  const validation=validateScene(scene,evidence);
+  assert.equal(validation.canApply,false);
+  assert.ok(validation.blockingIssues.some(item=>item.includes('不在指定圆形磁场的圆周上')));
+});
