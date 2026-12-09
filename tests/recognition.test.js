@@ -181,8 +181,8 @@ test('2025 circular-field question preserves named points and all-direction entr
   const scene=normalizeScene({
     schemaVersion:'1.0',
     coordinateSystem:{xAxis:'right',yAxis:'up',originLabel:'O'},
-    fields:[{id:'circle',name:'圆形磁场区域',geometry:{type:'circle',center:{x:0,y:0},radius:{symbol:'R',value:null,unit:'m'}},direction:'in',magnitude:{symbol:'B',value:null,unit:'T'},sourceEvidence:['c1','c2','c3']}],
-    particles:[{id:'p',label:'正电粒子',species:'generic',chargeSign:'positive',mass:{symbol:'m',value:null,unit:'kg'},charge:{symbol:'q',value:null,unit:'C'},initial:{position:{x:0,y:-1,pointLabel:'P'},speed:{symbol:'v',value:null,unit:'m/s'},direction:{angleDeg:null,description:'从 P 点向圆面内各个方向'}},sourceEvidence:['c4','c3']}],
+    fields:[{id:'circle',name:'圆形磁场区域',geometry:{type:'circle',center:{x:0,y:0},radius:{symbol:'R',value:null,unit:'m'},markers:[{label:'P',positionAngleDeg:-90},{label:'Q',positionAngleDeg:90},{label:'M',positionAngleDeg:180},{label:'N',positionAngleDeg:0}]},direction:'in',magnitude:{symbol:'B',value:null,unit:'T'},sourceEvidence:['c1','c2','c3']}],
+    particles:[{id:'p',label:'正电粒子',species:'generic',chargeSign:'positive',mass:{symbol:'m',value:null,unit:'kg'},charge:{symbol:'q',value:null,unit:'C'},initial:{position:{x:null,y:null,pointLabel:'P',boundaryMarker:'P',boundaryFieldId:'circle'},speed:{symbol:'v',value:null,unit:'m/s'},direction:{angleDeg:null,description:'从 P 点向圆面内各个方向'}},sourceEvidence:['c4','c3']}],
     relations:[],constraints:[],
     facts:['P、Q、M、N 为圆周上的指定点。','粒子以相同速率从 P 点向圆面内各个方向射入。'],
     unknowns:['R、B、m、q、v 的具体数值未给出。'],
@@ -195,7 +195,8 @@ test('2025 circular-field question preserves named points and all-direction entr
   assert.ok(proposal.facts.some(item=>item.includes('各个方向')));
   assert.ok(proposal.evidence.options.length===2);
   assert.equal(proposal.relation,null);
-  assert.deepEqual(proposal.fields[0].markers,undefined);
+  assert.deepEqual(proposal.fields[0].markers,[{label:'P',positionAngle:-90},{label:'Q',positionAngle:90},{label:'M',positionAngle:180},{label:'N',positionAngle:0}]);
+  assert.deepEqual(proposal.particle.anchor,{kind:'circleBoundaryPoint',positionAngle:-90});
 });
 
 test('normalizes rectangle, circle and polygon geometry without estimating physical lengths',()=>{
@@ -208,5 +209,6 @@ test('normalizes rectangle, circle and polygon geometry without estimating physi
     ],
     particles:[],relations:[],constraints:[],confidence:{overall:.9}
   });
-  assert.equal(scene.fields[0].geometry.bounds.width.value,undefined);
+  assert.equal(scene.fields[0].geometry.bounds.width.value,2);
+  assert.equal(scene.fields[0].geometry.bounds.height.value,1);
 });
