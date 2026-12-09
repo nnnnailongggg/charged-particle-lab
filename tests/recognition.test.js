@@ -72,6 +72,8 @@ test('2024 two-region question becomes two opposite half-planes sharing one boun
   assert.equal(validation.blockingIssues.length,0);
   const proposal=sceneToProposal(scene,evidence,validation);
   assert.equal(proposal.fields.length,2);
+  assert.equal(proposal.fields[0].sceneId,'right');
+  assert.equal(proposal.fields[1].sceneId,'left');
   assert.equal(proposal.fields[0].shape,'halfplane');
   assert.equal(proposal.fields[0].angle,-45);
   assert.equal(proposal.fields[0].direction,'out');
@@ -197,6 +199,7 @@ test('2025 circular-field question preserves named points and all-direction entr
   assert.equal(proposal.relation,null);
   assert.deepEqual(proposal.fields[0].markers,[{label:'P',positionAngle:-90},{label:'Q',positionAngle:90},{label:'M',positionAngle:180},{label:'N',positionAngle:0}]);
   assert.deepEqual(proposal.particle.anchor,{kind:'circleBoundaryPoint',fieldId:'circle',positionAngle:-90});
+  assert.equal(proposal.fields[0].sceneId,'circle');
 });
 
 test('normalizes rectangle, circle and polygon geometry without estimating physical lengths',()=>{
