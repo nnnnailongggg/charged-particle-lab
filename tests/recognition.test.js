@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildPerceptionPrompt, buildScenePrompt, normalizeEvidence, normalizeScene,
-  validateScene, sceneToProposal
+  validateScene, sceneToProposal, buildProposalFromResponses
 } from '../api/recognition.js';
 
 function evidence2024() {
@@ -211,4 +211,29 @@ test('normalizes rectangle, circle and polygon geometry without estimating physi
   });
   assert.equal(scene.fields[0].geometry.bounds.width.value,2);
   assert.equal(scene.fields[0].geometry.bounds.height.value,1);
+});
+
+
+test('the integrated response builder normalizes evidence, validates scene and creates a gated proposal',()=>{
+  const {evidence,scene}=scene2024();
+  const proposal=buildProposalFromResponses(evidence,scene);
+  assert.equal(proposal.validation.canApply,true);
+  assert.equal(proposal.validation.requiresConfirmation,true);
+  assert.equal(proposal.pipeline.version,'scene-ir-1.0');
+  assert.equal(proposal.fields.length,2);
+  assert.equal(proposal.fields[1].angle,135);
+});
+
+test('a scene cannot cite a multiple-choice option as the source of a field',()=>{
+  const {evidence,scene}=scene2024();
+  const optionId=evidence.items.find(item=>item.source==='option').id;
+  scene.fields[0].sourceEvidence=[optionId];
+  const result=validateScene(scene,evidence);
+  assert.equal(result.canApply,false);
+  assert.ok(result.blockingIssues.some(item=>item.includes('选择题选项')));
+});
+
+test('the scene normalizer refuses to silently truncate too many field regions',()=>{
+  const raw={fields:Array.from({length:9},(_,i)=>({id:'f'+i,geometry:{type:'plane'},direction:'in',magnitude:{symbol:'B',value:null},sourceEvidence:[]})),particles:[]};
+  assert.throws(()=>normalizeScene(raw),/超过当前最多 8 个/);
 });
