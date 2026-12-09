@@ -150,3 +150,9 @@ test('ratio apply button enables only after a valid multiplier is entered',()=>{
   assert.match(app,/relationRatioInput'\)\.addEventListener\('input'/);
   assert.match(app,/!Number\.isFinite\(ratio\)\|\|ratio<=0/);
 });
+
+
+test('AI assistant uses production API only on GitHub Pages and same-origin API on Vercel previews',()=>{
+  const assistant=readFileSync(new URL('../src/ai-assistant.js',import.meta.url),'utf8');
+  assert.match(assistant,/location\.hostname\.endsWith\('\.github\.io'\)\?'https:\/\/charged-particle-lab\.vercel\.app\/api\/assistant':'\/api\/assistant'/);
+});
