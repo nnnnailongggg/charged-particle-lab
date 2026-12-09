@@ -61,6 +61,7 @@ export function makeField(shape = 'rect', values = {}) {
     arc: values.arc && typeof values.arc === 'object' ? { ...values.arc } : null,
     quadrant: ['NE','NW','SW','SE'].includes(values.quadrant) ? values.quadrant : 'NE',
     markers: Array.isArray(values.markers) ? values.markers.slice(0,12).map(marker=>({label:String(marker?.label??'').slice(0,8),positionAngle:Number(marker?.positionAngle)})).filter(marker=>marker.label&&Number.isFinite(marker.positionAngle)) : [],
+    demoB: values.demoB === true,
     enabled: values.enabled ?? true,
   };
   if (shape === 'triangle' && !base.points) {
