@@ -238,3 +238,15 @@ test('arc-corner boundary intersections respect ray direction and quadrant',()=>
   assert.equal(fieldAt({x:-.2,y:.2},[field]),0);
   assert.equal(fieldAt({x:2,y:.1},[field]),0);
 });
+
+test('opposite magnetic fields on both sides of a 45-degree boundary are modeled independently',()=>{
+  const upperRight=makeField('halfplane',{x:0,y:0,angle:-45,B:1,direction:'out'});
+  const lowerLeft=makeField('halfplane',{x:0,y:0,angle:135,B:1,direction:'in'});
+  const fields=[upperRight,lowerLeft];
+  assert.equal(fieldAt({x:1,y:0},fields),1);
+  assert.equal(fieldAt({x:-1,y:0},fields),-1);
+  const tr=simulateParticle({x:0,y:0,vx:1,vy:0,m:1,q:1},fields,4);
+  assert.ok(tr.segments.length>=2,'particle should cross from the first magnetic region into the opposite one');
+  assert.ok(tr.segments.some(segment=>segment.B>0));
+  assert.ok(tr.segments.some(segment=>segment.B<0));
+});
