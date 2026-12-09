@@ -310,7 +310,7 @@ export function validateScene(scene, evidence) {
   }
 
   for (const relation of scene?.relations || []) {
-    const pair = relation.fieldIds.map(id=>fieldById.get(id));
+    const pair = (Array.isArray(relation.fieldIds)?relation.fieldIds:[]).map(id=>fieldById.get(id));
     if (relation.type === 'shared-boundary') {
       if (pair.length !== 2 || pair.some(item=>!item)) errors.push('共享边界关系引用的磁场区域无效。');
       else if (!lineMatches(pair[0].geometry.boundary,pair[1].geometry.boundary)) errors.push('两个磁场被声明为共用分界线，但其直线位置或方向不一致。');
