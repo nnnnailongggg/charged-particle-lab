@@ -1,5 +1,7 @@
 const SHAPES = new Set(['plane','halfplane','strip','rect','circle','triangle','polygon','arcCorner']);
 const DIRECTIONS = new Set(['in','out']);
+const ORBIT_MEASURE_KEYS = new Set(['radius','arcRadius','width','height','diagonal','stripWidth',...Array.from({length:26},(_,i)=>'side'+String.fromCharCode(65+i)+String.fromCharCode(65+(i+1)%26))]);
+const ORBIT_ADJUST_MODES = new Set(['speed','field','none']);
 const CHARGE_SIGNS = new Set(['positive','negative','neutral']);
 const QUADRANTS = new Set(['NE','NW','SW','SE']);
 const isObject = value => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -68,8 +70,9 @@ export function normalizeEvidence(raw) {
   const used = new Set();
   const items = (Array.isArray(raw.items) ? raw.items : []).slice(0,80).map((item,index) => {
     const source = ['stem','diagram','option','user_text'].includes(item?.source) ? item.source : 'other';
-    let id = cleanText(item?.id,24) || ('e' + (index + 1));
-    if (used.has(id)) id = 'e' + (index + 1);
+    const baseId = cleanText(item?.id,24) || ('e' + (index + 1));
+    let id = baseId, suffix = 2;
+    while (used.has(id)) id = baseId + '-' + suffix++; 
     used.add(id);
     return {
       id,
@@ -84,7 +87,9 @@ export function normalizeEvidence(raw) {
   for (const option of options) {
     const found = items.some(item => item.source === 'option' && item.text === option);
     if (!found) {
-      const id = 'option-' + (items.length + 1);
+      let optionIndex=1;
+      while(used.has('option-'+optionIndex))optionIndex++;
+      const id = 'option-' + optionIndex;
       items.push({id,source:'option',kind:'other',text:option,confidence:null});
       used.add(id);
     }
@@ -324,7 +329,10 @@ export function validateScene(scene, evidence) {
         if ((a.value===null)!==(b.value===null)) warnings.push('两个磁场被声明为大小相等，但只有一侧给出了数值，等大小关系尚不能数值验证。');
       }
     }
-    if (relation.type === 'orbit-radius-ratio' && (relation.source !== 'stem' || !relation.measureKey || !finite(relation.ratio) || relation.ratio <= 0)) warnings.push('轨迹半径比例缺少题干来源或有效比例，未转换为自动约束。');
+    if (relation.type === 'orbit-radius-ratio') {
+      if (relation.source !== 'stem') warnings.push('轨迹半径比例缺少题干来源证明，未转换为自动约束。');
+      else if (!ORBIT_MEASURE_KEYS.has(relation.measureKey) || !ORBIT_ADJUST_MODES.has(relation.adjust || 'speed') || !finite(relation.ratio) || relation.ratio <= 0) errors.push('题干中的轨迹半径比例关系缺少有效的参照长度、调整方式或正比例系数，不能安全应用。');
+    }
   }
 
   for (const constraint of scene?.constraints || []) {
@@ -400,7 +408,7 @@ function particleToLegacy(particle,index,scene) {
 export function sceneToProposal(scene,evidence,validation) {
   const fields=scene.fields.map(fieldToLegacy);
   const particles=scene.particles.map((particle,index)=>particleToLegacy(particle,index,scene));
-  const ratio=scene.relations.find(item=>item.type==='orbit-radius-ratio'&&item.source==='stem'&&item.measureKey&&finite(item.ratio)&&item.ratio>0);
+  const ratio=scene.relations.find(item=>item.type==='orbit-radius-ratio'&&item.source==='stem'&&ORBIT_MEASURE_KEYS.has(item.measureKey)&&ORBIT_ADJUST_MODES.has(item.adjust||'speed')&&finite(item.ratio)&&item.ratio>0);
   const relation=ratio?{enabled:true,type:'orbit_radius_ratio',source:'stem',measureKey:ratio.measureKey,ratio:ratio.ratio,adjust:ratio.adjust||'speed'}:null;
   const firstParticle=particles[0]||{action:'none'};
   return {
