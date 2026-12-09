@@ -141,3 +141,8 @@ test('geometric ratio control has no prefilled hypothesis before a user enables 
   assert.match(app,/relation:\{enabled:false,fieldId:'field-1',particleId:'p-1',measureKey:'width',ratio:null/);
   assert.match(app,/ratio:savedRelation\.enabled===true[^,]+\?Number\(savedRelation\.ratio\):null/);
 });
+
+test('ratio apply button enables only after a valid multiplier is entered',()=>{
+  assert.match(app,/relationRatioInput'\)\.addEventListener\('input'/);
+  assert.match(app,/!Number\.isFinite\(ratio\)\|\|ratio<=0/);
+});
