@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseJson,sanitizeProposal,buildPrompt,buildCompletionRequest,extractCompletion} from '../api/assistant.js';
+import {parseJson,sanitizeProposal,buildPrompt,buildCompletionRequest,extractCompletion,isAllowedOrigin} from '../api/assistant.js';
 
 test('parses a fenced JSON response from the model',()=>{
  const fence=String.fromCharCode(96).repeat(3);
@@ -332,4 +332,16 @@ test('prompt requires both half-planes for opposite fields on a line',()=>{
  assert.match(prompt,/angle=135°/);
  assert.match(prompt,/particle\.angle=0°/);
  assert.match(prompt,/demoValues=true/);
+});
+
+
+test('CORS allows only the official site and this Vercel team deployment hosts',()=>{
+ assert.equal(isAllowedOrigin('https://nnnnailongggg.github.io'),true);
+ assert.equal(isAllowedOrigin('https://charged-particle-lab.vercel.app'),true);
+ assert.equal(isAllowedOrigin('https://charged-particle-3jtqntzn9-3385084461-5353.vercel.app'),true);
+ assert.equal(isAllowedOrigin('https://charged-particle-lab-git-ai-recognition-rebuild-2026-12-09-3385084461-5353.vercel.app'),true);
+ assert.equal(isAllowedOrigin('https://evil-charged-particle-3jtqntzn9-3385084461-5353.vercel.app'),false);
+ assert.equal(isAllowedOrigin('https://charged-particle-3jtqntzn9-evil.vercel.app'),false);
+ assert.equal(isAllowedOrigin('http://charged-particle-3jtqntzn9-3385084461-5353.vercel.app'),false);
+ assert.equal(isAllowedOrigin('https://charged-particle-3jtqntzn9-3385084461-5353.vercel.app:444'),false);
 });
