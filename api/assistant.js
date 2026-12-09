@@ -221,6 +221,7 @@ async function parseRequest(body){
   const response=await deepseekFetch('https://api.deepseek.com/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(requestBody)});
   const raw=await response.text();
   if(!response.ok){
+   console.error('[AI assistant] DeepSeek upstream request failed',{stage,model,status:response.status,hasImage:!!image,imageLength:image.length,body:raw.slice(0,1600)});
    if(response.status===401)throw new Error('DeepSeek API Key 无效或未授权，请检查 Vercel 中的 DEEPSEEK_API_KEY。');
    if(response.status===402)throw new Error('DeepSeek API 余额不足，请前往 DeepSeek 开放平台充值。');
    if(response.status===429)throw new Error('AI 服务请求较多，请稍后重试。');
