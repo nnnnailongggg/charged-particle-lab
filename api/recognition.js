@@ -152,7 +152,7 @@ function normalizeParticle(raw) {
     mass:quantity(item.mass,'kg'),
     charge:quantity(item.charge,'C'),
     initial:{
-      position:{...point(position),pointLabel:cleanText(position.pointLabel,16),boundaryMarker:cleanText(position.boundaryMarker,16),boundaryFieldId:cleanText(position.boundaryFieldId,48),positionAngleDeg:numberOrNull(position.positionAngleDeg)},
+      position:{...point(position),pointLabel:cleanText(position.pointLabel,16)||cleanText(position.boundaryMarker,16),boundaryMarker:cleanText(position.boundaryMarker,16),boundaryFieldId:cleanText(position.boundaryFieldId,48),positionAngleDeg:numberOrNull(position.positionAngleDeg)},
       speed:quantity(speedRaw,'m/s'),
       direction:{angleDeg:numberOrNull(directionRaw.angleDeg),description:cleanText(directionRaw.description,80)}
     },
