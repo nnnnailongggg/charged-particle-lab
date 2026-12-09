@@ -265,3 +265,27 @@ test('unsupported units block application rather than silently treating values a
   assert.equal(result.canApply,false);
   assert.ok(result.blockingIssues.some(item=>item.includes('单位无法换算为 T')));
 });
+
+
+test('duplicate evidence identifiers are repaired without collisions, including option IDs',()=>{
+  const evidence=normalizeEvidence({
+    options:['A','B'],
+    items:[
+      {id:'e2',source:'stem',text:'已知条件一'},
+      {id:'e2',source:'diagram',text:'图示条件二'},
+      {id:'option-1',source:'stem',text:'已知条件三'}
+    ]
+  });
+  const ids=evidence.items.map(item=>item.id);
+  assert.equal(new Set(ids).size,ids.length);
+  assert.ok(evidence.items.some(item=>item.id==='e2-2'));
+  assert.ok(evidence.items.some(item=>item.id==='option-2'&&item.source==='option'));
+});
+
+test('invalid orbit-radius reference keys and adjustment modes block unsafe auto-constraints',()=>{
+  const {evidence,scene}=scene2024();
+  scene.relations.push({type:'orbit-radius-ratio',measureKey:'not-a-real-length',ratio:2,source:'stem',adjust:'mystery'});
+  const result=validateScene(scene,evidence);
+  assert.equal(result.canApply,false);
+  assert.ok(result.blockingIssues.some(item=>item.includes('参照长度、调整方式')));
+});
