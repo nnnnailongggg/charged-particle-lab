@@ -38,6 +38,7 @@ jobs:
         run: |
           mkdir -p site
           cp index.html dynamic.html styles.css desktop.css site/
+          test -f site/desktop.css
           cp -R src site/
           touch site/.nojekyll
           test -f site/dynamic.html
