@@ -54,6 +54,60 @@ try {
   const startupError = (await runtimeError.allTextContents()).join(' | ');
   assert.equal(await runtimeError.count(), 0, 'startup should not show runtime error. Message: ' + startupError + ' Console: ' + errors.join(' | '));
   await assertCanvasPainted('#planeCanvas','2D');
+
+  const desktop = await page.evaluate(() => {
+    const rect = selector => {
+      const el=document.querySelector(selector),r=el?.getBoundingClientRect();
+      return r?{width:r.width,height:r.height}:null;
+    };
+    return {
+      width:innerWidth,
+      scrollWidth:document.documentElement.scrollWidth,
+      intro:rect('.intro-row'),
+      workspaceHead:rect('.workspace-head'),
+      subnav:rect('.subnav'),
+      control:rect('#magnet-plane .control-panel'),
+      canvas:rect('#planeCanvasWrap'),
+      keypad:rect('#relationMathKeypad'),
+      keypadDisplay:getComputedStyle(document.querySelector('#relationMathKeypad')).display,
+      keypadColumns:getComputedStyle(document.querySelector('.ratio-keypad-grid')).gridTemplateColumns,
+      controlPosition:getComputedStyle(document.querySelector('#magnet-plane .control-panel')).position,
+      topbarPosition:getComputedStyle(document.querySelector('.topbar')).position
+    };
+  });
+  assert.ok(desktop.scrollWidth<=desktop.width+1,'desktop page has horizontal overflow: '+JSON.stringify(desktop));
+  assert.ok(desktop.intro?.height>50,'desktop intro should be visible: '+JSON.stringify(desktop));
+  assert.ok(desktop.workspaceHead?.height>45,'desktop workspace title and actions should be visible: '+JSON.stringify(desktop));
+  assert.ok(desktop.subnav?.height>35,'desktop experiment tabs should be visible: '+JSON.stringify(desktop));
+  assert.ok(desktop.control?.width>=330,'desktop parameter rail is too narrow: '+JSON.stringify(desktop));
+  assert.ok(desktop.canvas?.width>=650&&desktop.canvas?.height>=450,'desktop experiment canvas is too small: '+JSON.stringify(desktop));
+  assert.equal(desktop.keypadDisplay,'grid','desktop math keypad should be visible');
+  assert.equal(desktop.controlPosition,'sticky','desktop parameter rail should remain accessible while scrolling');
+  assert.equal(desktop.topbarPosition,'sticky','desktop top navigation should remain accessible while scrolling');
+  assert.equal(await page.locator('.section-heading').first().isVisible(),true,'desktop control section headings should be visible');
+  await page.locator('#relationMathKeypad [data-ratio-action="sqrt"]').click();
+  assert.equal(await page.locator('#relationRatioInput').inputValue(),'√()','desktop symbol toolbar should insert a root template');
+  await page.locator('#relationMathKeypad [data-ratio-action="clear"]').click();
+
+  await page.setViewportSize({width:1280,height:800});
+  await page.waitForTimeout(120);
+  const laptop=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,canvas:document.querySelector('#planeCanvasWrap').getBoundingClientRect().width,control:document.querySelector('#magnet-plane .control-panel').getBoundingClientRect().width}));
+  assert.ok(laptop.scrollWidth<=laptop.width+1,'1280px laptop layout has horizontal overflow: '+JSON.stringify(laptop));
+  assert.ok(laptop.canvas>=600&&laptop.control>=320,'1280px laptop layout is cramped: '+JSON.stringify(laptop));
+  await page.setViewportSize({width:1440,height:1000});
+  await page.waitForTimeout(120);
+
+  // Experiment navigation must reveal both alternate desktop workspaces.
+  await page.locator('[data-magnet-mode="helix"]').click();
+  await assertCanvasPainted('#helixCanvas','desktop 3D helix');
+  assert.equal(await page.locator('#magnet-helix').isVisible(),true,'desktop 3D workspace should be visible');
+  await page.locator('[data-magnet-mode="beam"]').click();
+  await assertCanvasPainted('#beamCanvas','desktop particle beam');
+  assert.equal(await page.locator('#magnet-beam').isVisible(),true,'desktop particle beam workspace should be visible');
+  await page.locator('[data-magnet-mode="plane"]').click();
+  await assertCanvasPainted('#planeCanvas','desktop 2D workspace restored');
+
+
   const aiOpen=page.locator('#aiAssistantOpen');
   assert.equal(await aiOpen.count(),1,'AI assistant entry should be visible');
   await aiOpen.click();
