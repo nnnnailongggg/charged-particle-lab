@@ -1,0 +1,720 @@
+/* V1.10.0 — desktop physics workspace
+   Loaded after the legacy classroom overrides. All rules are desktop-only;
+   the V1.9.5 touch layout remains unchanged below the desktop breakpoint. */
+@media (min-width: 1151px) {
+  body.minimal-lab {
+    background:
+      radial-gradient(ellipse at 82% -12%, rgba(79, 145, 111, .10), transparent 36%),
+      #f4f6f3;
+    color: #26372e;
+  }
+
+  body.minimal-lab .app-shell {
+    width: min(100%, 1920px);
+    max-width: 1920px;
+    padding: 0 clamp(28px, 3vw, 54px) 40px;
+  }
+
+  body.minimal-lab .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    height: 76px;
+    margin: 0 calc(-1 * clamp(28px, 3vw, 54px));
+    padding: 0 clamp(28px, 3vw, 54px);
+    background: rgba(247, 248, 245, .94);
+    border-bottom: 1px solid #e3e9e3;
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+  }
+
+  body.minimal-lab .brand strong {
+    color: #253a30;
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: -.035em;
+  }
+  body.minimal-lab .brand small {
+    color: #87958b;
+    font-size: 9px;
+    letter-spacing: .16em;
+  }
+  body.minimal-lab .brand-mark {
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    background: #e5efe7;
+    color: #286c55;
+  }
+  body.minimal-lab .top-meta {
+    display: flex;
+    gap: 12px;
+    color: #748279;
+    font-size: 12px;
+  }
+  body.minimal-lab .top-actions { gap: 9px; }
+  body.minimal-lab .icon-btn {
+    width: 42px;
+    height: 42px;
+    border: 1px solid #e0e8e1;
+    border-radius: 12px;
+    background: #fff;
+    color: #53695c;
+    font-size: 20px;
+    transition: background .18s ease, border-color .18s ease, transform .18s ease;
+  }
+  body.minimal-lab .icon-btn:hover {
+    background: #edf4ee;
+    border-color: #c7d9ca;
+    color: #286c55;
+    transform: translateY(-1px);
+  }
+
+  /* Restore the context and experiment navigation intentionally hidden by V1.4. */
+  body.minimal-lab .intro-row {
+    display: flex !important;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 36px;
+    padding: 30px 0 27px;
+  }
+  body.minimal-lab .intro-row .eyebrow,
+  body.minimal-lab .workspace-head .eyebrow {
+    color: #398366;
+    font-size: 10px;
+    letter-spacing: .17em;
+  }
+  body.minimal-lab .intro-row h1 {
+    margin: 9px 0 10px;
+    color: #273b30;
+    font-size: clamp(31px, 2.6vw, 42px);
+    font-weight: 760;
+    letter-spacing: -.045em;
+    line-height: 1.16;
+  }
+  body.minimal-lab .intro-row h1 span { color: #438a6c; }
+  body.minimal-lab .intro-row p {
+    max-width: 760px;
+    color: #68796e;
+    font-size: 14px;
+    line-height: 1.7;
+  }
+  body.minimal-lab .intro-stats { gap: 22px; padding-bottom: 5px; }
+  body.minimal-lab .intro-stats b {
+    color: #34795d;
+    font-size: 23px;
+    font-weight: 650;
+  }
+  body.minimal-lab .intro-stats span { color: #849188; font-size: 11px; }
+
+  body.minimal-lab .workspace-head {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    margin: 0 0 17px;
+    padding: 18px 0 0;
+    border-top: 1px solid #e5ebe5;
+  }
+  body.minimal-lab .workspace-head h2 {
+    margin: 5px 0 5px;
+    color: #2b4034;
+    font-size: 23px;
+    font-weight: 720;
+    letter-spacing: -.035em;
+  }
+  body.minimal-lab .workspace-head p {
+    color: #78867d;
+    font-size: 12px;
+    line-height: 1.6;
+  }
+  body.minimal-lab .workspace-head-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  body.minimal-lab .workspace-head-actions .btn {
+    min-height: 39px;
+    padding: 9px 13px;
+    border: 1px solid #dce6de;
+    border-radius: 10px;
+    background: #fff;
+    color: #52675a;
+    font-size: 12px;
+    font-weight: 620;
+  }
+  body.minimal-lab .workspace-head-actions .btn:hover {
+    border-color: #b7d0bd;
+    background: #f1f7f2;
+    color: #286c55;
+  }
+
+  body.minimal-lab .subnav {
+    display: flex !important;
+    width: fit-content;
+    max-width: 100%;
+    gap: 5px;
+    margin: 0 0 20px;
+    padding: 5px;
+    border: 1px solid #e0e8e1;
+    border-radius: 14px;
+    background: #eaf0ea;
+  }
+  body.minimal-lab .subtab {
+    min-height: 42px;
+    margin: 0;
+    padding: 10px 18px;
+    border: 0;
+    border-radius: 10px;
+    color: #68796e;
+    font-size: 13px;
+    font-weight: 620;
+    transition: background .18s ease, color .18s ease, box-shadow .18s ease;
+  }
+  body.minimal-lab .subtab:hover {
+    background: rgba(255,255,255,.58);
+    color: #2e6c51;
+  }
+  body.minimal-lab .subtab.active {
+    border: 0;
+    background: #fff;
+    color: #286c55;
+    box-shadow: 0 2px 8px rgba(39, 75, 49, .09);
+  }
+
+  body.minimal-lab #magnet-helix.magnet-mode.active,
+  body.minimal-lab #magnet-beam.magnet-mode.active {
+    display: block !important;
+  }
+
+  /* Main 2D workspace: persistent parameter rail + generous simulation canvas. */
+  body.minimal-lab .lab-grid {
+    display: grid;
+    grid-template-columns: minmax(340px, 380px) minmax(0, 1fr);
+    gap: 22px;
+    align-items: start;
+  }
+  body.minimal-lab .lab-grid.controls-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body.minimal-lab #magnet-plane .control-panel {
+    position: sticky;
+    top: 18px;
+    max-height: calc(100dvh - 112px);
+    overflow: auto;
+    padding: 21px;
+    border: 1px solid #e0e8e1;
+    border-radius: 20px;
+    background: #fff;
+    box-shadow: 0 8px 28px rgba(43, 70, 49, .055);
+    scrollbar-color: #cbd8cd transparent;
+  }
+  body.minimal-lab #magnet-plane .visual-panel,
+  body.minimal-lab .helix-layout > .visual-panel,
+  body.minimal-lab .beam-layout > .visual-panel {
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid #e0e8e1;
+    border-radius: 20px;
+    background: #fff;
+    box-shadow: 0 8px 28px rgba(43, 70, 49, .055);
+  }
+  body.minimal-lab .control-panel > .panel-title {
+    display: flex !important;
+    align-items: center;
+    padding: 0 0 14px;
+    border-bottom: 1px solid #e9eee9;
+    color: #30483a;
+    font-size: 14px;
+  }
+  body.minimal-lab .panel-step {
+    color: #8a998e;
+    font-size: 10px;
+    letter-spacing: .12em;
+  }
+  body.minimal-lab .settings-tabs {
+    position: static;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+    margin: 0 0 18px;
+    padding: 5px;
+    border: 1px solid #e4ebe4;
+    border-radius: 12px;
+    background: #f1f5f1;
+  }
+  body.minimal-lab .settings-tabs label {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 42px;
+    padding: 9px 10px;
+    border-radius: 9px;
+    color: #68786d;
+    font-size: 14px;
+    font-weight: 620;
+    transition: background .18s ease, color .18s ease;
+  }
+  body.minimal-lab #settingsField:checked ~ .settings-tabs label[for="settingsField"],
+  body.minimal-lab #settingsParticle:checked ~ .settings-tabs label[for="settingsParticle"] {
+    background: #fff;
+    color: #286c55;
+    box-shadow: 0 1px 5px rgba(35, 56, 42, .10);
+  }
+  body.minimal-lab .section-heading {
+    display: flex !important;
+    align-items: center;
+    gap: 9px;
+    margin: 0 0 11px;
+    color: #354b3d;
+  }
+  body.minimal-lab .section-heading b { font-size: 14px; font-weight: 700; }
+  body.minimal-lab .section-icon {
+    display: grid !important;
+    width: 27px;
+    height: 27px;
+    border-radius: 8px;
+    font-size: 16px;
+  }
+  body.minimal-lab .section-count {
+    display: inline-flex !important;
+    margin-left: auto;
+    color: #849188;
+    font-size: 12px;
+  }
+  body.minimal-lab .field-list,
+  body.minimal-lab .particle-list { gap: 7px; margin-bottom: 14px; }
+  body.minimal-lab .field-row,
+  body.minimal-lab .particle-row {
+    min-height: 46px;
+    padding: 11px 12px;
+    border: 1px solid #e8eee8;
+    border-radius: 11px;
+    background: #f8faf8;
+    color: #53655a;
+    font-size: 13px;
+    transition: border-color .18s ease, background .18s ease, transform .18s ease;
+  }
+  body.minimal-lab .field-row:hover,
+  body.minimal-lab .particle-row:hover {
+    border-color: #cbdccc;
+    background: #f1f7f2;
+    transform: translateY(-1px);
+  }
+  body.minimal-lab .field-row.active,
+  body.minimal-lab .particle-row.active {
+    border-color: #bcd5c2;
+    background: #eaf3eb;
+    color: #286448;
+  }
+  body.minimal-lab .field-row small,
+  body.minimal-lab .particle-row small {
+    color: #849188 !important;
+    font-size: 11px !important;
+  }
+  body.minimal-lab .add-row { gap: 8px; margin-bottom: 17px; }
+  body.minimal-lab .add-row select,
+  body.minimal-lab .editor-field input,
+  body.minimal-lab .editor-field select,
+  body.minimal-lab .field-control select,
+  body.minimal-lab .field-control input[type="number"] {
+    min-height: 42px;
+    border: 1px solid #dfe8e0;
+    border-radius: 10px;
+    background: #f8faf8;
+    color: #35483b;
+    font-size: 13px;
+  }
+  body.minimal-lab .add-row .btn-add {
+    min-height: 42px;
+    padding: 9px 15px;
+    border-radius: 10px;
+    background: #2d7659;
+    color: #fff;
+    font-size: 13px;
+  }
+  body.minimal-lab .editor-card {
+    gap: 12px 13px;
+    margin-top: 12px;
+    padding: 14px;
+    border: 1px solid #e6ede6;
+    border-radius: 13px;
+    background: #f8faf8;
+  }
+  body.minimal-lab .editor-field { gap: 6px; }
+  body.minimal-lab .editor-field label,
+  body.minimal-lab .field-control label {
+    color: #6a7b70;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  body.minimal-lab .editor-field input:focus,
+  body.minimal-lab .editor-field select:focus,
+  body.minimal-lab .field-control input[type="number"]:focus,
+  body.minimal-lab .field-control select:focus {
+    border-color: #8eb79a;
+    outline: none;
+    background: #fff;
+    box-shadow: 0 0 0 3px rgba(66, 133, 91, .12);
+  }
+  body.minimal-lab #deleteField,
+  body.minimal-lab #deleteParticle {
+    min-height: 42px;
+    margin-top: 10px;
+    border: 1px solid #f0dedb;
+    border-radius: 10px;
+    background: #fff6f4;
+    color: #a65350;
+  }
+
+  /* The canvas gets the visual priority; transport controls remain attached to it. */
+  body.minimal-lab .visual-toolbar {
+    min-height: 70px;
+    height: auto;
+    padding: 14px 20px;
+    border-bottom: 1px solid #e9eee9;
+    background: #fff;
+  }
+  body.minimal-lab .canvas-title { gap: 10px; }
+  body.minimal-lab .canvas-title b {
+    color: #2d4336;
+    font-size: 17px;
+    font-weight: 700;
+  }
+  body.minimal-lab .canvas-live {
+    display: inline-block !important;
+    width: 8px;
+    height: 8px;
+    background: #39866a;
+    box-shadow: 0 0 0 4px #eaf3ec;
+  }
+  body.minimal-lab .canvas-title small {
+    display: block !important;
+    color: #859188;
+    font-size: 12px;
+  }
+  body.minimal-lab .toolbar-tools { gap: 7px; }
+  body.minimal-lab .tool-btn,
+  body.minimal-lab .view-options > summary {
+    min-height: 38px;
+    padding: 9px 12px;
+    border: 1px solid #e4ebe4;
+    border-radius: 10px;
+    background: #fff;
+    color: #5b6e61;
+    font-size: 12px;
+    font-weight: 620;
+  }
+  body.minimal-lab .tool-btn:hover,
+  body.minimal-lab .tool-btn.active,
+  body.minimal-lab .view-options[open] > summary {
+    border-color: #c6dccb;
+    background: #edf5ee;
+    color: #286c55;
+  }
+  body.minimal-lab #magnet-plane .visual-panel { overflow: hidden; }
+  body.minimal-lab #planeCanvasWrap {
+    height: clamp(470px, calc(100dvh - 365px), 760px);
+    min-height: 450px;
+    margin: 0 15px;
+    border: 1px solid #e4ebe5;
+    border-radius: 14px;
+    background: #fcfdfb;
+  }
+  body.minimal-lab #planeCanvasWrap.full-screen-mode,
+  body.minimal-lab #planeCanvasWrap:fullscreen {
+    height: 100dvh !important;
+    min-height: 0;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+  body.minimal-lab .canvas-overlay.top-left {
+    display: flex !important;
+    top: 13px;
+    left: 13px;
+  }
+  body.minimal-lab #canvasReadout {
+    display: flex !important;
+    bottom: 13px;
+    left: 13px;
+    color: #64766b;
+    background: rgba(255,255,255,.88);
+    border: 1px solid #e6ece6;
+    font: 11px ui-monospace, SFMono-Regular, Consolas, monospace;
+  }
+  body.minimal-lab .bottom-right { bottom: 13px; right: 14px; }
+  body.minimal-lab .field-legend {
+    padding: 6px 9px;
+    border: 1px solid #e5ece6;
+    border-radius: 8px;
+    background: rgba(255,255,255,.9);
+    color: #637469;
+    font-size: 11px;
+  }
+  body.minimal-lab .canvas-bottom-row {
+    display: flex !important;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 10px 18px 12px;
+    border-top: 1px solid #edf1ed;
+    color: #839087;
+    font-size: 11px;
+  }
+  body.minimal-lab .transport-bar {
+    min-height: 78px;
+    gap: 16px;
+    padding: 14px 19px;
+    border-top: 1px solid #e9eee9;
+    border-radius: 0 0 20px 20px;
+    background: #fff;
+  }
+  body.minimal-lab .transport-buttons { gap: 7px; }
+  body.minimal-lab .transport-btn {
+    width: 42px;
+    height: 42px;
+    border: 1px solid #e2eae3;
+    border-radius: 11px;
+    background: #f3f6f3;
+    color: #42614d;
+    font-size: 15px;
+  }
+  body.minimal-lab .transport-btn:hover {
+    border-color: #bfd5c3;
+    background: #eaf3eb;
+  }
+  body.minimal-lab .transport-btn.primary {
+    width: 54px;
+    background: #2d7659;
+    border-color: #2d7659;
+    color: #fff;
+  }
+  body.minimal-lab .timeline { min-width: 180px; }
+  body.minimal-lab .timeline-labels {
+    justify-content: space-between;
+    color: #77867c;
+    font-size: 11px;
+  }
+  body.minimal-lab .timeline-labels > span {
+    display: inline !important;
+    color: #77867c;
+  }
+  body.minimal-lab .timeline-labels strong {
+    color: #34795d;
+    font-size: 12px;
+  }
+  body.minimal-lab .timeline input {
+    height: 6px;
+    margin: 9px 0 5px;
+    accent-color: #2d7659;
+  }
+  body.minimal-lab .timeline-foot {
+    display: flex !important;
+    color: #8b978f;
+    font-size: 10px;
+  }
+  body.minimal-lab .speed-control {
+    min-width: 96px;
+    gap: 6px;
+  }
+  body.minimal-lab .speed-control label {
+    display: block !important;
+    color: #78867c;
+    font-size: 11px;
+  }
+  body.minimal-lab .speed-control select {
+    min-height: 42px;
+    padding: 8px 11px;
+    border: 1px solid #e0e8e1;
+    border-radius: 10px;
+    background: #f6f8f5;
+    color: #42584a;
+    font-size: 12px;
+  }
+  body.minimal-lab #clearTrailsBtn { display: inline-flex !important; }
+
+  /* Desktop mathematical expression helper: keyboard input + compact click-to-insert keys. */
+  body.minimal-lab .relation-heading { margin-bottom: 13px; font-size: 15px; }
+  body.minimal-lab .relation-controls { gap: 11px; }
+  body.minimal-lab .relation-equation {
+    grid-template-columns: minmax(0,1fr) 88px auto minmax(0,1fr);
+    gap: 8px;
+    padding: 11px;
+    border: 1px solid #dce9de;
+    border-radius: 12px;
+    background: #f3f8f3;
+    color: #64766a;
+    font-size: 12px;
+  }
+  body.minimal-lab .relation-equation > input#relationRatioInput {
+    min-height: 44px;
+    font-size: 15px;
+  }
+  body.minimal-lab .relation-equation strong { color: #34795d; font-size: 12px; }
+  body.minimal-lab .relation-ratio-preview {
+    margin: -2px 0 0;
+    color: #78877d;
+    font-size: 11px;
+  }
+  body.minimal-lab .relation-math-keypad {
+    display: grid;
+    gap: 7px;
+    margin-top: 1px;
+  }
+  body.minimal-lab .ratio-keypad-hint { font-size: 11px; line-height: 1.5; }
+  body.minimal-lab .ratio-keypad-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 5px;
+  }
+  body.minimal-lab .ratio-keypad-grid button {
+    min-height: 36px;
+    padding: 6px 3px;
+    border: 1px solid #e0e9e1;
+    border-radius: 9px;
+    background: #fff;
+    color: #435b49;
+    font-size: 13px;
+    font-weight: 650;
+  }
+  body.minimal-lab .ratio-keypad-grid button:hover {
+    border-color: #bfd7c4;
+    background: #f0f6f0;
+  }
+  body.minimal-lab .ratio-keypad-grid button:active { transform: translateY(1px); }
+  body.minimal-lab .ratio-keypad-grid button[data-ratio-action="sqrt"],
+  body.minimal-lab .ratio-keypad-grid button[data-ratio-key="fraction"] {
+    border-color: #c9ddcd;
+    background: #eaf3eb;
+    color: #286c55;
+  }
+  body.minimal-lab .ratio-keypad-grid button.ratio-key-clear {
+    background: #fff4f1;
+    border-color: #f0dcd7;
+    color: #9d5148;
+  }
+  body.minimal-lab .relation-actions { gap: 8px; }
+  body.minimal-lab .relation-actions button {
+    min-height: 42px;
+    border-radius: 10px;
+    font-size: 12px;
+  }
+  body.minimal-lab .relation-status {
+    padding: 11px 12px;
+    border-radius: 10px;
+    font-size: 12px;
+    line-height: 1.6;
+  }
+
+  /* Matching visual system for the 3D helix and beam experiments. */
+  body.minimal-lab .helix-layout,
+  body.minimal-lab .beam-layout {
+    gap: 22px;
+    align-items: start;
+  }
+  body.minimal-lab .helix-layout { grid-template-columns: minmax(0,1fr) 370px; }
+  body.minimal-lab .beam-layout { grid-template-columns: minmax(0,1fr) 360px; }
+  body.minimal-lab .helix-layout > .control-panel,
+  body.minimal-lab .beam-layout > .control-panel {
+    position: sticky;
+    top: 18px;
+    max-height: calc(100dvh - 112px);
+    overflow: auto;
+    padding: 21px;
+    border: 1px solid #e0e8e1;
+    border-radius: 20px;
+    background: #fff;
+    color: #33483a;
+    box-shadow: 0 8px 28px rgba(43, 70, 49, .055);
+  }
+  body.minimal-lab .helix-layout .visual-toolbar,
+  body.minimal-lab .beam-layout .visual-toolbar { flex-wrap: wrap; }
+  body.minimal-lab .helix-layout .canvas-wrap,
+  body.minimal-lab .beam-layout .canvas-wrap {
+    height: clamp(470px, calc(100dvh - 365px), 760px);
+    min-height: 450px;
+  }
+  body.minimal-lab .helix-layout .field-control label,
+  body.minimal-lab .beam-layout .field-control label {
+    color: #65776b;
+    font-size: 12px;
+  }
+  body.minimal-lab .helix-layout .range-input input[type="number"],
+  body.minimal-lab .beam-layout .range-input input[type="number"],
+  body.minimal-lab .beam-layout .field-control input[type="number"],
+  body.minimal-lab .beam-layout .field-control select {
+    min-height: 40px;
+    border: 1px solid #dfe8e0;
+    border-radius: 9px;
+    background: #f8faf8;
+    color: #34483a;
+    font-size: 12px;
+  }
+  body.minimal-lab .helix-layout .range-input span,
+  body.minimal-lab .helix-layout .range-input output,
+  body.minimal-lab .beam-layout .range-input span,
+  body.minimal-lab .beam-layout .range-input output {
+    color: #738278;
+    font-size: 11px;
+  }
+  body.minimal-lab .helix-layout .metric-card,
+  body.minimal-lab .beam-layout .metric-card {
+    border: 1px solid #e4ebe4;
+    border-radius: 11px;
+    background: #f7faf7;
+  }
+  body.minimal-lab .helix-layout .metric-card span,
+  body.minimal-lab .beam-layout .metric-card span { color: #7b8a80; font-size: 11px; }
+  body.minimal-lab .helix-layout .metric-card strong,
+  body.minimal-lab .beam-layout .metric-card strong { color: #2f6048; font-size: 15px; }
+  body.minimal-lab .helix-layout .metric-card small,
+  body.minimal-lab .beam-layout .metric-card small { color: #849188; font-size: 10px; }
+  body.minimal-lab .helix-layout .formula-card,
+  body.minimal-lab .beam-layout .formula-card {
+    border: 1px solid #dfe9e0;
+    border-radius: 12px;
+    background: linear-gradient(145deg, #f2f7f2, #f8faf7);
+    color: #405b49;
+  }
+  body.minimal-lab .helix-layout .formula-heading,
+  body.minimal-lab .beam-layout .formula-heading { color: #34795d; font-size: 12px; }
+  body.minimal-lab .helix-layout .formula-result,
+  body.minimal-lab .beam-layout .formula-result { color: #4c6654; font-size: 12px; }
+  body.minimal-lab .helix-layout .formula-result b,
+  body.minimal-lab .beam-layout .formula-result b { color: #286c55; }
+  body.minimal-lab .helix-layout .formula-card p,
+  body.minimal-lab .beam-layout .formula-card p { color: #66796c; font-size: 11px; }
+  body.minimal-lab .beam-advanced-settings {
+    border: 1px solid #e3ebe3;
+    border-radius: 11px;
+    background: #f8faf8;
+    color: #516458;
+  }
+  body.minimal-lab .beam-advanced-settings > summary {
+    padding: 12px 13px;
+    color: #3e654c;
+    font-size: 13px;
+    font-weight: 650;
+    cursor: pointer;
+  }
+  body.minimal-lab .beam-advanced-settings[open] { padding-bottom: 12px; }
+  body.minimal-lab .beam-advanced-settings[open] > summary { border-bottom: 1px solid #e6ede6; margin-bottom: 12px; }
+  body.minimal-lab .beam-advanced-settings .field-control { padding: 0 12px; }
+  body.minimal-lab .beam-layout .beam-mode-actions { gap: 6px; }
+  body.minimal-lab .beam-layout .beam-mode-actions .tool-btn {
+    min-height: 36px;
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+  body.minimal-lab .beam-layout .beam-transport {
+    padding: 14px 16px;
+    background: #fff;
+  }
+}
+
+/* Mid-size desktop/laptop: keep both rails usable without compressing the canvas. */
+@media (min-width: 761px) and (max-width: 1150px) {
+  body.minimal-lab .app-shell { padding-left: 18px; padding-right: 18px; }
+  body.minimal-lab .lab-grid { grid-template-columns: 290px minmax(0,1fr); gap: 14px; }
+  body.minimal-lab #magnet-plane .control-panel { padding: 16px; }
+}
