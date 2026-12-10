@@ -37,7 +37,7 @@ jobs:
       - name: Prepare clean static site
         run: |
           mkdir -p site
-          cp index.html dynamic.html styles.css site/
+          cp index.html dynamic.html styles.css desktop.css site/
           cp -R src site/
           touch site/.nojekyll
           test -f site/dynamic.html
