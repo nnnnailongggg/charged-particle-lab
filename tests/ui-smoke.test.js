@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const app = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+const desktopCss = readFileSync(new URL('../desktop.css', import.meta.url), 'utf8');
 const api = readFileSync(new URL('../api/assistant.js', import.meta.url), 'utf8');
 const physics = readFileSync(new URL('../src/physics.js', import.meta.url), 'utf8');
 const assistant = readFileSync(new URL('../src/ai-assistant.js', import.meta.url), 'utf8');
@@ -148,6 +149,16 @@ test('geometric ratio control has no prefilled hypothesis before a user enables 
   assert.match(app,/parseMathExpression/);
   assert.match(app,/relation:\{enabled:false,fieldId:'field-1',particleId:'p-1',measureKey:'width',ratio:null/);
   assert.match(app,/ratio:savedRelation\.enabled===true[^,]+\?Number\(savedRelation\.ratio\):null/);
+});
+
+test('desktop workspace restores experiment context and exposes a compact math toolbar',()=>{
+  assert.match(html,/desktop\.css\?v=1\.0\.0/);
+  assert.match(deploy,/cp index\.html dynamic\.html styles\.css desktop\.css site\//);
+  assert.match(desktopCss,/grid-template-columns: minmax\(340px, 380px\) minmax\(0, 1fr\)/);
+  assert.match(desktopCss,/\.intro-row\s*\{\s*display: flex !important/);
+  assert.match(desktopCss,/\.subnav\s*\{\s*display: flex !important/);
+  assert.match(desktopCss,/\.relation-math-keypad\s*\{\s*display: grid/);
+  assert.match(desktopCss,/position: sticky/);
 });
 
 test('mobile math keypad supports cursor-aware root, fraction, delete and clear actions',()=>{
