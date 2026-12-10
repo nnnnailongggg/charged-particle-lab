@@ -6,6 +6,7 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const app = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 const desktopCss = readFileSync(new URL('../desktop.css', import.meta.url), 'utf8');
+const deploy = readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8');
 const api = readFileSync(new URL('../api/assistant.js', import.meta.url), 'utf8');
 const physics = readFileSync(new URL('../src/physics.js', import.meta.url), 'utf8');
 const assistant = readFileSync(new URL('../src/ai-assistant.js', import.meta.url), 'utf8');
