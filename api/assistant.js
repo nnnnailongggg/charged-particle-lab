@@ -1,11 +1,38 @@
-export const config = { maxDuration: 30 };
+import {isRecord, validStructure, validProposal} from '../src/ai-contract.js';
+
+// vercel.json allows 60 s. Reserve 8 s for platform overhead and sending the response.
+const REQUEST_MS = 52000;
+const ATTEMPT_MS = 46000;
+const MIN_RETRY_MS = 8000;
+class AssistantError extends Error {
+ constructor(code,message,status=502) {
+  super(message);
+  this.code=code;
+  this.status=status;
+ }
+}
+function timeoutError(){
+ return new AssistantError('UPSTREAM_TIMEOUT','AI 处理超时，请稍后重试或裁剪题图。',504);
+}
 const ALLOWED_ORIGINS = new Set(['https://nnnnailongggg.github.io','https://charged-particle-lab.vercel.app','http://localhost:4173','http://127.0.0.1:4173']);
 const rateBuckets = new Map();
 const SHAPES = new Set(['plane','halfplane','strip','rect','circle','triangle','polygon','arcCorner']);
 const PRESETS = new Set(['proton','electron','alpha','neutron','custom']);
 const SYSTEM_MESSAGE={role:'system',content:'你是严谨的高中物理实验参数提取引擎。一道题可以包含多个相邻或分区磁场，必须逐区识别，不能默认只有一个磁场区域。必须严格区分题干已知条件、示意图信息和选择题选项中的待验证假设；选项中的若/如果/当等条件绝不能当作题干已知条件。先认真分析题干和示意图，再只返回符合指定结构的 JSON；不输出推理文本，不编造缺失条件。'};
 function json(res,status,payload){res.statusCode=status;res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Cache-Control','no-store');res.end(JSON.stringify(payload));}
-function cors(req,res){const origin=req.headers.origin;if(!origin||!ALLOWED_ORIGINS.has(origin))return false;res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Vary','Origin');res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS');res.setHeader('Access-Control-Allow-Headers','Content-Type');res.setHeader('Access-Control-Max-Age','600');return true;}
+function cors(req,res){
+ const origin=req.headers.origin;
+ if(!origin)return req.method==='GET';
+ const deployment=[process.env.VERCEL_URL,process.env.VERCEL_BRANCH_URL]
+  .some(host=>host && origin==='https://'+host);
+ if(!deployment&&!ALLOWED_ORIGINS.has(origin))return false;
+ res.setHeader('Access-Control-Allow-Origin',origin);
+ res.setHeader('Vary','Origin');
+ res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS');
+ res.setHeader('Access-Control-Allow-Headers','Content-Type');
+ res.setHeader('Access-Control-Max-Age','600');
+ return true;
+}
 function readBody(req){if(req.body&&typeof req.body==='object'&&!Buffer.isBuffer(req.body))return req.body;if(Buffer.isBuffer(req.body))return JSON.parse(req.body.toString('utf8'));if(typeof req.body==='string')return JSON.parse(req.body);return {};}
 function allowRate(req){const now=Date.now(),ip=String(req.headers['x-forwarded-for']||req.socket.remoteAddress||'unknown').split(',')[0].trim();const bucket=rateBuckets.get(ip)||{start:now,count:0};if(now-bucket.start>600000){bucket.start=now;bucket.count=0;}bucket.count+=1;rateBuckets.set(ip,bucket);if(rateBuckets.size>5000){for(const [key,value] of rateBuckets){if(now-value.start>1200000)rateBuckets.delete(key);}}return bucket.count<=12;}
 function numberOrNull(value,min,max){if(value===null||value===undefined||value==='')return null;const n=Number(value);return Number.isFinite(n)&&n>=min&&n<=max?n:null;}
@@ -99,32 +126,36 @@ export function sanitizeProposal(raw){
 }
 export function parseJson(text){
  const source=String(text||'').trim();
- if(!source)throw new Error('AI 返回了空内容，模型可能没有生成可解析的 JSON。');
- for(let start=source.indexOf('{');start>=0;start=source.indexOf('{',start+1)){
-  let depth=0,inString=false,escaped=false;
-  for(let i=start;i<source.length;i++){
-   const ch=source[i];
-   if(inString){
-    if(escaped)escaped=false;
-    else if(ch==='\\')escaped=true;
-    else if(ch==='"')inString=false;
-    continue;
-   }
-   if(ch==='"'){inString=true;continue;}
-   if(ch==='{')depth++;
-   else if(ch==='}'){
-    depth--;
-    if(depth===0){
-     try{
-      const value=JSON.parse(source.slice(start,i+1));
-      if(value&&typeof value==='object'&&!Array.isArray(value))return value;
-     }catch{}
-     break;
-    }
-   }
+ if(!source)throw new AssistantError('MODEL_EMPTY_OUTPUT','AI 返回了空内容，请重试。');
+ const invalid=()=>new AssistantError('MODEL_INVALID_JSON','AI 返回内容不是有效 JSON，请重试。');
+ if(source.startsWith('<'))throw invalid();
+ // Only enter a candidate at depth zero. Never restart inside a broken parent.
+ let start=-1,depth=0,inString=false,escaped=false,result;
+ for(let i=0;i<source.length;i++){
+  const ch=source[i];
+  if(!depth){
+   if(ch==='[' || ch===']' || ch==='}')throw invalid();
+   if(ch!=='{')continue;
+   if(result)throw invalid();
+   start=i;
+  }
+  if(inString){
+   if(escaped)escaped=false;
+   else if(ch==='\\')escaped=true;
+   else if(ch==='"')inString=false;
+  }else if(ch==='"')inString=true;
+  else if(ch==='{')depth++;
+  else if(ch==='}'){
+   depth--;
+   if(depth)continue;
+   const candidate=source.slice(start,i+1);
+   // Keep compatibility with prose containing simple notes like {不是 JSON}.
+   if(!candidate.includes('"') && !/^\{\s*\}$/.test(candidate) && start>0)continue;
+   try{result=JSON.parse(candidate);}catch{throw invalid();}
   }
  }
- throw new Error('AI 返回内容不是有效 JSON');
+ if(depth || !result)throw invalid();
+ return result;
 }
 export function extractCompletion(payload){
  const choice=payload&&Array.isArray(payload.choices)?payload.choices[0]||{}:{};
@@ -188,14 +219,28 @@ export function buildCompletionRequest({model,content,jsonMode=true}){
  if(jsonMode)requestBody.response_format={type:'json_object'};
  return requestBody;
 }
-async function deepseekFetch(url,options){
- const key=process.env.DEEPSEEK_API_KEY;
- if(!key)throw new Error('尚未配置 DeepSeek API Key，请先在 Vercel 环境变量中设置 DEEPSEEK_API_KEY。');
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),26000);
- try{return await fetch(url,{...options,headers:{...(options.headers||{}),Authorization:'Bearer '+key},signal:controller.signal});}
- finally{clearTimeout(timer);}
+async function deepseekFetch(url,options,deadline,attemptMs=ATTEMPT_MS){
+ const attemptDeadline=Math.min(Date.now()+attemptMs,deadline);
+ const remaining=attemptDeadline-Date.now();
+ if(remaining<=0)throw timeoutError();
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),remaining);
+ try{
+  const response=await fetch(url,{
+   ...options,headers:{...options.headers,Authorization:'Bearer '+process.env.DEEPSEEK_API_KEY},
+   signal:controller.signal
+  });
+  const raw=await response.text();
+  if(controller.signal.aborted || Date.now()>=attemptDeadline)throw timeoutError();
+  return {response,raw};
+ }catch(error){
+  if(controller.signal.aborted || error.name==='AbortError')throw timeoutError();
+  if(error instanceof AssistantError)throw error;
+  throw new AssistantError('UPSTREAM_NETWORK','无法连接 AI 模型服务，请稍后重试。');
+ }finally{clearTimeout(timer);}
 }
-async function parseRequest(body){
+
+async function parseRequest(body,deadline){
  const image=typeof body.imageData==='string'?body.imageData:'',text=typeof body.text==='string'?body.text.slice(0,5000):'';
  if(!image&&!text)throw new Error('请上传题目照片或输入实验条件');
  if(image&&!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image))throw new Error('图片格式无效');
@@ -205,22 +250,52 @@ async function parseRequest(body){
  const model=process.env.DEEPSEEK_MODEL||'deepseek-flash';
  async function requestCompletion(jsonMode){
   const requestBody=buildCompletionRequest({model,content,jsonMode});
-  const response=await deepseekFetch('https://api.deepseek.com/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(requestBody)});
-  const raw=await response.text();
-  if(!response.ok){if(response.status===401)throw new Error('DeepSeek API Key 无效或未授权，请检查 Vercel 中的 DEEPSEEK_API_KEY。');if(response.status===402)throw new Error('DeepSeek API 余额不足，请前往 DeepSeek 开放平台充值。');if(response.status===429)throw new Error('AI 服务请求较多，请稍后重试。');throw new Error('题目识别服务暂时不可用（'+response.status+'）');}
-  let payload;try{payload=JSON.parse(raw);}catch{throw new Error('AI 服务返回格式异常');}
-  return extractCompletion(payload);
+  const {response,raw}=await deepseekFetch('https://api.deepseek.com/chat/completions',{
+   method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(requestBody)
+  },deadline);
+  if(!response.ok){
+   if(response.status===504 || response.status===408)throw timeoutError();
+   const messages={
+    401:'DeepSeek API Key 无效或未授权，请检查 Vercel 中的 DEEPSEEK_API_KEY。',
+    402:'DeepSeek API 余额不足，请前往 DeepSeek 开放平台充值。',
+    429:'AI 服务请求较多，请稍后重试。'
+   };
+   throw new AssistantError('UPSTREAM_HTTP_ERROR',messages[response.status]||'题目识别服务暂时不可用（'+response.status+'）');
+  }
+  let payload;
+  try{payload=JSON.parse(raw);}
+  catch{throw new AssistantError('UPSTREAM_INVALID_JSON','AI 模型服务返回的响应不是有效 JSON。');}
+  const choice=payload?.choices?.[0];
+  if(choice?.finish_reason==='length'){
+   throw new AssistantError('MODEL_OUTPUT_TRUNCATED','AI 输出达到长度上限，结果不完整。请裁剪题图或缩短说明。');
+  }
+  if(!Array.isArray(payload?.choices)||!isRecord(choice?.message)||choice.finish_reason!=='stop'||choice.message.refusal){
+   throw new AssistantError('MODEL_INVALID_RESPONSE','AI 未正常完成识别，请重新提交题目。');
+  }
+  const output=choice.message.content;
+  if(typeof output!=='string' && !(Array.isArray(output) && output.every(part=>
+   typeof part?.text==='string'||typeof part?.output_text==='string'))){
+   throw new AssistantError('MODEL_INVALID_RESPONSE','AI 返回的消息格式异常。');
+  }
+  return extractCompletion(payload).text;
  }
- let completion=await requestCompletion(true),parsed=null;
- if(completion.text.trim())try{parsed=parseJson(completion.text);}catch{}
- if(!parsed){
-  console.warn('[AI assistant] JSON-mode response was empty or invalid; retrying without JSON mode',{model,finishReason:completion.finishReason,hasImage:!!image,refusal:!!completion.refusal});
-  completion=await requestCompletion(false);
-  if(!completion.text.trim())throw new Error(completion.refusal||'AI 没有生成参数内容，请稍后重试，或换一张更清晰、完整的题目照片。');
-  try{parsed=parseJson(completion.text);}catch(error){if(completion.finishReason==='length')throw new Error('AI 输出达到长度上限，参数内容不完整。请缩短补充说明后重试。');throw new Error('AI 已返回内容，但格式仍无法解析。请重试，或补充更清晰的题目照片。');}
+ let parsed;
+ const first=await requestCompletion(true);
+ try{parsed=parseJson(first);}
+ catch(error){
+  // Only a format failure may retry. Keep its cause if there is no useful time left.
+  if(!['MODEL_EMPTY_OUTPUT','MODEL_INVALID_JSON'].includes(error.code) || deadline-Date.now()<MIN_RETRY_MS)throw error;
+  parsed=parseJson(await requestCompletion(false));
  }
- if(completion.finishReason==='length')throw new Error('AI 输出达到长度上限，参数内容可能不完整。请重试。');
+ if(!validStructure(parsed))throw new AssistantError('MODEL_SCHEMA_INVALID','AI 返回的参数结构无效，请重新识别。');
  const proposal=sanitizeProposal(parsed);
+ // Ignore explicit unused placeholders, but do not report a partial region list as success.
+ const regions=(parsed.fields||[]).filter(f=>f.action!=='none'||f.shape!=null);
+ const lostRegion=regions.length>proposal.fields.length;
+ const lostShape=!proposal.fields.length && parsed.field?.shape && !proposal.field.shape;
+ if(lostRegion || lostShape || !validProposal(proposal)){
+  throw new AssistantError('SCENE_INVALID','没有完整可用的物理配置，请核对磁场、粒子或几何关系。',422);
+ }
  const context=currentContext(body.current||{}),currentField=context.selectedField,currentParticle=context.selectedParticle;
  const f=proposal.field,p=proposal.particle;
  const addWarning=message=>{if(!proposal.warnings.includes(message))proposal.warnings.push(message);};
@@ -236,7 +311,7 @@ async function parseRequest(body){
  }
  if(proposal.questions.length)addWarning('以下问题仅供核对，不会阻止应用；可以先应用配置，再在实验编辑器中修改。');
  return proposal;}
-async function transcribeRequest(body){
+async function transcribeRequest(body,deadline){
  const audio=typeof body.audioBase64==='string'?body.audioBase64:'';
  const mediaType=typeof body.mediaType==='string'?body.mediaType:'';
  if(!audio||audio.length>3.8*1024*1024)throw new Error('录音为空或文件过大');
@@ -247,8 +322,7 @@ async function transcribeRequest(body){
  if(audioBuffer.readUInt16LE(20)!==1||audioBuffer.readUInt16LE(22)!==1||audioBuffer.readUInt16LE(34)!==16)throw new Error('录音必须为 16 位 PCM 单声道 WAV 格式');
  const form=new FormData();
  form.append('file',new Blob([audioBuffer],{type:'audio/wav'}),'physics-lab-voice.wav');
- const response=await deepseekFetch('https://api.deepseek.com/v1/tools/asr',{method:'POST',body:form});
- const raw=await response.text();
+ const {response,raw}=await deepseekFetch('https://api.deepseek.com/v1/tools/asr',{method:'POST',body:form},deadline,26000);
  if(!response.ok){
   if(response.status===401)throw new Error('DeepSeek API Key 无效或未授权，请检查 Vercel 环境变量。');
   if(response.status===402)throw new Error('DeepSeek API 余额不足，请前往 DeepSeek 开放平台充值。');
@@ -260,6 +334,7 @@ async function transcribeRequest(body){
  return {text:String(result.text||'').slice(0,5000),language:null,durationInSeconds:Number.isFinite(result.duration_ms)?result.duration_ms/1000:null};
 }
 export default async function handler(req,res){
+ const deadline=Date.now()+REQUEST_MS;
  if(!cors(req,res)){json(res,403,{message:'请求来源不被允许'});return;}
  if(req.method==='OPTIONS'){res.statusCode=204;res.end();return;}
  if(req.method==='GET'){json(res,200,{ok:true,enabled:process.env.AI_ASSISTANT_ENABLED==='true'&&!!process.env.DEEPSEEK_API_KEY,features:['photo-question','voice-description']});return;}
@@ -269,13 +344,19 @@ export default async function handler(req,res){
  if(length>4.2*1024*1024){json(res,413,{message:'上传内容过大，请缩小照片或缩短录音。'});return;}
  if(!allowRate(req)){json(res,429,{message:'请求过于频繁，请稍后再试。'});return;}
  let body;try{body=readBody(req);}catch{json(res,400,{message:'请求内容不是有效 JSON'});return;}
+ if(!isRecord(body)){json(res,400,{code:'INVALID_REQUEST',message:'请求必须是 JSON 对象'});return;}
  if(JSON.stringify(body).length>4.2*1024*1024){json(res,413,{message:'上传内容过大，请缩小照片或缩短录音。'});return;}
  try{
-  if(body.action==='parse'){const proposal=await parseRequest(body);json(res,200,{ok:true,proposal});return;}
-  if(body.action==='transcribe'){const result=await transcribeRequest(body);json(res,200,{ok:true,...result});return;}
+  if(body.action==='parse'){
+   const proposal=await parseRequest(body,deadline);
+   if(Date.now()>=deadline)throw timeoutError();
+   json(res,200,{ok:true,proposal});
+   return;
+  }
+  if(body.action==='transcribe'){const result=await transcribeRequest(body,deadline);json(res,200,{ok:true,...result});return;}
   json(res,400,{message:'未知的 AI 助手操作'});return;
  }catch(error){
-  const message=error&&error.name==='AbortError'?'AI 处理超时，请稍后重试。':String(error&&error.message||'AI 服务发生未知错误').slice(0,220);
-  json(res,502,{message});return;
+  if(error instanceof AssistantError){json(res,error.status,{code:error.code,message:error.message});return;}
+  json(res,502,{code:'ASSISTANT_ERROR',message:String(error?.message||'AI 服务发生未知错误').slice(0,220)});
  }
 }

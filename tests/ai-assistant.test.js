@@ -1,6 +1,8 @@
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
+import {apiRequest,assistantUrl} from '../src/ai-assistant.js';
 import assert from 'node:assert/strict';
-import {parseJson,sanitizeProposal,buildPrompt,buildCompletionRequest,extractCompletion} from '../api/assistant.js';
+import handler,{parseJson,sanitizeProposal,buildPrompt,buildCompletionRequest,extractCompletion} from '../api/assistant.js';
 
 test('parses a fenced JSON response from the model',()=>{
  const fence=String.fromCharCode(96).repeat(3);
@@ -332,4 +334,246 @@ test('prompt requires both half-planes for opposite fields on a line',()=>{
  assert.match(prompt,/angle=135°/);
  assert.match(prompt,/particle\.angle=0°/);
  assert.match(prompt,/demoValues=true/);
+});
+
+
+const origin='https://nnnnailongggg.github.io';
+const scene='{"field":{"action":"update","shape":"circle","r":0.02}}';
+function completion(content=scene,finish_reason='stop'){
+ return JSON.stringify({choices:[{finish_reason,message:{content}}]});
+}
+function replace(t,object,key,value){
+ const original=Object.getOwnPropertyDescriptor(object,key);
+ t.after(()=>original?Object.defineProperty(object,key,original):delete object[key]);
+ object[key]=value;
+}
+let nextIP=0;
+async function invoke(method='POST',requestOrigin=origin,body={action:'parse',text:'圆形磁场'}){
+ const headers={};
+ const res={setHeader(k,v){headers[k]=v;},end(data){this.data=data?JSON.parse(data):null;}};
+ await handler({method,headers:{origin:requestOrigin},socket:{remoteAddress:String(++nextIP)},body},res);
+ return {status:res.statusCode,headers,...res.data};
+}
+
+// Exercise the real handler, including JSON mode, retry, sanitization and error mapping.
+// Replace the transport only. A pending fetch/body is released solely by the abort event.
+function backend(t,steps){
+ replace(t,process,'env',{...process.env,AI_ASSISTANT_ENABLED:'true',DEEPSEEK_API_KEY:'test-only'});
+ t.mock.timers.enable({apis:['Date','setTimeout'],now:1});
+ const calls=[];
+ t.mock.method(globalThis,'fetch',async (url,{body,signal})=>{
+  const step=steps[calls.length];
+  calls.push({url,body:typeof body==='string'?JSON.parse(body):body,signal});
+  const stall=ms=>new Promise((resolve,reject)=>{
+   signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
+   t.mock.timers.tick(ms);
+  });
+  if(step.stallHeaders)return stall(step.stallHeaders);
+  if(step.network)throw new TypeError('connection lost');
+  t.mock.timers.tick(step.headersMs||0);
+  return {ok:!step.status,status:step.status||200,async text(){
+   if(step.stallBody)return stall(step.stallBody);
+   t.mock.timers.tick(step.bodyMs||0);
+   return step.raw??completion(step.content,step.finish);
+  }};
+ });
+ return calls;
+}
+
+test('Vercel function allows 60s and a stalled fetch is aborted at 46s',async t=>{
+ const config=JSON.parse(readFileSync(new URL('../vercel.json',import.meta.url)));
+ assert.equal(config.functions['api/assistant.js'].maxDuration,60);
+ const calls=backend(t,[{stallHeaders:46000}]);
+ const result=await invoke();
+ assert.equal(result.status,504);
+ assert.equal(result.code,'UPSTREAM_TIMEOUT');
+ assert.equal(calls.length,1);
+ assert.equal(calls[0].signal.aborted,true);
+});
+
+test('server abort remains armed while reading the body after successful headers',async t=>{
+ const calls=backend(t,[{headersMs:1000,stallBody:45000}]);
+ assert.equal((await invoke()).code,'UPSTREAM_TIMEOUT');
+ assert.equal(calls[0].signal.aborted,true);
+});
+
+test('retry shares the original 52s deadline including both bodies',async t=>{
+ const calls=backend(t,[{headersMs:10000,bodyMs:30000,content:''},{headersMs:3000,stallBody:9000}]);
+ const result=await invoke();
+ assert.equal(result.code,'UPSTREAM_TIMEOUT');
+ assert.equal(calls.length,2);
+ assert.equal(calls[0].signal.aborted,false);
+ assert.equal(calls[1].signal.aborted,true);
+ assert.equal(Date.now(),52001);
+});
+
+test('less than 8s remaining skips retry and preserves the original error',async t=>{
+ const calls=backend(t,[{bodyMs:44001,content:'bad'}]);
+ assert.equal((await invoke()).code,'MODEL_INVALID_JSON');
+ assert.equal(calls.length,1);
+});
+
+test('retry succeeds within budget with same model, image and no JSON mode',async t=>{
+ const calls=backend(t,[{bodyMs:44000,content:' '},{bodyMs:7999}]);
+ const imageData='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
+ const result=await invoke('POST',origin,{action:'parse',imageData});
+ assert.equal(result.status,200);
+ assert.equal(result.proposal.field.r,.02);
+ assert.equal(calls.length,2);
+ assert.equal(calls[0].body.response_format.type,'json_object');
+ assert.equal(calls[1].body.response_format,undefined);
+ for(const {body} of calls){
+  assert.equal(body.model,process.env.DEEPSEEK_MODEL||'deepseek-flash');
+  assert.equal(body.messages[1].content[1].image_url.url,imageData);
+ }
+});
+
+for(const [name,step,code,count=1,status=502] of [
+ ['empty string',{content:' '},'MODEL_EMPTY_OUTPUT',2],
+ ['truncated JSON',{content:'{"summary":"unfinished'},'MODEL_INVALID_JSON',2],
+ ['nested valid proposal inside truncated parent',{content:'{"partial":'+scene},'MODEL_INVALID_JSON',2],
+ ['nested valid proposal inside malformed parent',{content:'{"partial":'+scene+',}'},'MODEL_INVALID_JSON',2],
+ ['top-level array',{content:'['+scene+']'},'MODEL_INVALID_JSON',2],
+ ['multiple objects',{content:scene+scene},'MODEL_INVALID_JSON',2],
+ ['empty object',{content:'{}'},'SCENE_INVALID',1,422],
+ ['facts only',{content:'{"facts":["B"]}'},'SCENE_INVALID',1,422],
+ ['empty update',{content:'{"field":{"action":"update"}}'},'SCENE_INVALID',1,422],
+ ['partial list of regions',{content:'{"fields":[{"shape":"circle"},{"shape":"unknown"}]}'},'SCENE_INVALID',1,422],
+ ['invalid region type',{content:'{"fields":[null]}'},'MODEL_SCHEMA_INVALID'],
+ ['wrong number type',{content:'{"particle":{"v":true}}'},'MODEL_SCHEMA_INVALID'],
+ ['invalid action',{content:'{"field":{"action":"delete","shape":"rect"}}'},'MODEL_SCHEMA_INVALID'],
+ ['negative radius',{content:'{"field":{"shape":"circle","r":-1}}'},'MODEL_SCHEMA_INVALID'],
+ ['unknown shape with a valid B',{content:'{"field":{"shape":"unknown","B":2}}'},'SCENE_INVALID',1,422],
+ ['incomplete arc',{content:'{"field":{"shape":"rect","arc":{"cx":0}}}'},'SCENE_INVALID',1,422],
+ ['model HTML',{content:'<html>'+scene+'</html>'},'MODEL_INVALID_JSON',2],
+ ['HTTP HTML',{raw:'<html>Bad gateway</html>'},'UPSTREAM_INVALID_JSON'],
+ ['missing choices',{raw:'{}'},'MODEL_INVALID_RESPONSE'],
+ ['length despite complete object',{finish:'length'},'MODEL_OUTPUT_TRUNCATED'],
+ ['length with partial JSON',{content:'{"field":',finish:'length'},'MODEL_OUTPUT_TRUNCATED'],
+ ['content filter',{finish:'content_filter'},'MODEL_INVALID_RESPONSE'],
+ ['upstream network error',{network:true},'UPSTREAM_NETWORK'],
+ ['upstream HTTP 429',{status:429},'UPSTREAM_HTTP_ERROR']
+]){
+ test('handler rejects '+name,async t=>{
+  const calls=backend(t,[step,step]);
+  const result=await invoke();
+  assert.equal(result.status,status);
+  assert.equal(result.code,code);
+  assert.equal(result.proposal,undefined);
+  assert.equal(calls.length,count);
+ });
+}
+
+test('retry with length truncation is never applied',async t=>{
+ backend(t,[{content:'bad'},{finish:'length'}]);
+ assert.equal((await invoke()).code,'MODEL_OUTPUT_TRUNCATED');
+});
+
+test('health permits missing Origin only on GET and uses exact preview hosts',async t=>{
+ const host='charged-particle-preview.vercel.app';
+ backend(t,[{}]);
+ process.env.VERCEL_URL=host;
+ process.env.VERCEL_BRANCH_URL='charged-particle-branch.vercel.app';
+ assert.equal((await invoke('GET',null)).enabled,true);
+ assert.equal((await invoke('POST',null)).status,403);
+ assert.equal((await invoke('OPTIONS','https://'+host)).status,204);
+ assert.equal((await invoke('POST','https://'+host)).status,200);
+ assert.equal((await invoke('GET','https://'+process.env.VERCEL_BRANCH_URL)).status,200);
+ assert.equal((await invoke('POST','https://'+host+'.example.com')).status,403);
+ assert.equal((await invoke('GET','https://other.vercel.app')).status,403);
+ assert.equal((await invoke('POST',origin,null)).status,400);
+});
+
+test('shared request helper still reads audio transcription responses',async t=>{
+ const calls=backend(t,[{raw:'{"text":"test"}'}]);
+ const wav=Buffer.alloc(48);
+ wav.write('RIFF');wav.write('WAVE',8);
+ wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt16LE(16,34);
+ const result=await invoke('POST',origin,{action:'transcribe',audioBase64:wav.toString('base64'),mediaType:'audio/wav'});
+ assert.equal(result.text,'test');
+ assert.match(calls[0].url,/tools\/asr$/);
+});
+
+function browser(t,fetch){
+ replace(t,globalThis,'window',{location:{hostname:'charged-particle-preview.vercel.app'}});
+ t.mock.method(globalThis,'fetch',fetch);
+}
+for(const [name,status,body,code] of [
+ ['platform timeout',504,'Gateway Timeout','GATEWAY_TIMEOUT'],
+ ['model timeout',504,'{"code":"UPSTREAM_TIMEOUT","message":"模型超时"}','UPSTREAM_TIMEOUT'],
+ ['non-JSON success',200,'<html>error</html>','RESPONSE_INVALID_JSON'],
+ ['invalid envelope',200,'{"ok":false}','RESPONSE_INVALID'],
+ ['missing proposal',200,'{"ok":true}','SCENE_INVALID'],
+ ['empty proposal',200,'{"ok":true,"proposal":{}}','SCENE_INVALID'],
+ ['wrong proposal type',200,'{"ok":true,"proposal":{"fields":"abc"}}','SCENE_INVALID'],
+ ['option as a constraint',200,'{"ok":true,"proposal":{"relation":{"enabled":true,"type":"orbit_radius_ratio","source":"option","measureKey":"radius","ratio":3}}}','SCENE_INVALID'],
+ ['configuration error',422,'{"code":"SCENE_INVALID","message":"无效配置"}','SCENE_INVALID'],
+ ['HTTP error with invalid JSON',503,'unavailable','HTTP_ERROR']
+]){
+ test('frontend handles '+name,async t=>{
+  browser(t,async()=>new Response(body,{status}));
+  await assert.rejects(apiRequest({action:'parse'}),{code});
+ });
+}
+test('frontend identifies connection failures',async t=>{
+ browser(t,async()=>{throw new TypeError('offline');});
+ await assert.rejects(apiRequest({action:'parse'}),{code:'NETWORK_ERROR'});
+});
+test('frontend timeout covers body consumption',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ browser(t,async(url,{signal})=>({ok:true,text:()=>new Promise((resolve,reject)=>{
+  signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
+  t.mock.timers.tick(55000);
+ })}));
+ await assert.rejects(apiRequest({action:'parse'}),{code:'CLIENT_TIMEOUT'});
+});
+test('frontend routes health and recognition to preview, preserves GitHub Pages and overrides',async t=>{
+ const requests=[];
+ browser(t,async(url,opts)=>{
+  requests.push([url,opts.method]);
+  return Response.json(opts.method==='GET'?{ok:true,enabled:true}:{ok:true,proposal:sanitizeProposal(JSON.parse(scene))});
+ });
+ assert.equal((await apiRequest()).enabled,true);
+ assert.equal((await apiRequest({action:'parse'})).proposal.field.shape,'circle');
+ assert.deepEqual(requests,[['/api/assistant','GET'],['/api/assistant','POST']]);
+ assert.equal(assistantUrl('nnnnailongggg.github.io'),'https://charged-particle-lab.vercel.app/api/assistant');
+ assert.equal(assistantUrl('localhost','/custom'),'/custom');
+});
+
+test('handler preserves supported aliases, symbolic particles, arcs and multiple regions',async t=>{
+ const inputs=[
+  {field:{action:'修改',shape:'矩形',direction:'垂直纸面向里'},particle:{preset:'质子'}},
+  {field:{shape:'polygon',arc:{cx:0,cy:0,startAngle:90,endAngle:180}},particle:{preset:'custom',chargeSign:'negative',v:null,demoValues:true}},
+  {fields:[{action:'update',shape:'halfplane',angle:-45},{action:'add',shape:'halfplane',angle:135}]},
+  {relation:{enabled:true,type:'orbit_radius_ratio',measureKey:'radius',source:'stem',ratio:2}}
+ ];
+ backend(t,inputs.map(value=>({content:JSON.stringify(value)})));
+ const first=await invoke();
+ assert.equal(first.proposal.field.shape,'rect');
+ assert.equal(first.proposal.particle.preset,'proton');
+ const second=await invoke();
+ assert.equal(second.proposal.field.arc.startAngle,90);
+ assert.equal(second.proposal.particle.v,null);
+ assert.equal((await invoke()).proposal.fields.length,2);
+ assert.equal((await invoke()).proposal.relation.ratio,2);
+});
+
+test('health check aborts after 8s even before receiving headers',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ browser(t,async(url,{signal})=>new Promise((resolve,reject)=>{
+  signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
+  t.mock.timers.tick(8000);
+ }));
+ await assert.rejects(apiRequest(),{code:'CLIENT_TIMEOUT'});
+});
+
+test('health response must explicitly declare enabled as a boolean',async t=>{
+ browser(t,async()=>Response.json({ok:true,enabled:'true'}));
+ await assert.rejects(apiRequest(),{code:'RESPONSE_INVALID'});
+});
+
+test('missing finish reason does not bypass truncation safeguards',async t=>{
+ const calls=backend(t,[{raw:JSON.stringify({choices:[{message:{content:scene}}]})}]);
+ assert.equal((await invoke()).code,'MODEL_INVALID_RESPONSE');
+ assert.equal(calls.length,1);
 });

@@ -1,4 +1,9 @@
-const API_URL=window.PHYSICS_LAB_AI_API||'https://charged-particle-lab.vercel.app/api/assistant';
+import {validProposal} from './ai-contract.js';
+
+export function assistantUrl(hostname,override){
+  return override || (hostname.endsWith('.github.io')
+    ? 'https://charged-particle-lab.vercel.app/api/assistant' : '/api/assistant');
+}
 const $=id=>document.getElementById(id);
 const shapeNames={plane:'无限大匀强磁场',halfplane:'单边界磁场',strip:'平行双边界磁场',rect:'矩形磁场',circle:'圆形磁场',triangle:'三角形磁场',polygon:'复合边界 / 圆弧区域',arcCorner:'直角边界 + 四分之一圆弧外侧区域'};
 const fmt=(v,d=4)=>Number.isFinite(Number(v))?String(Number(Number(v).toFixed(d))):'未提供';
@@ -63,12 +68,50 @@ async function convertRecordingToWav(blob){
     return new Blob([buffer],{type:'audio/wav'});
   }finally{try{await context.close();}catch{}}
 }
-async function apiRequest(payload){
-  let response;
-  try{response=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});}
-  catch{throw new Error('无法连接 AI 服务，请检查网络或稍后再试。');}
-  const data=await response.json().catch(()=>({}));
-  if(!response.ok)throw new Error(data.message||('AI 服务请求失败（'+response.status+'）'));
+function requestError(code,message){
+  return Object.assign(new Error(message),{code});
+}
+
+export async function apiRequest(payload){
+  const url=assistantUrl(window.location.hostname,window.PHYSICS_LAB_AI_API);
+  const health=payload===undefined;
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),health?8000:55000);
+  let response,raw;
+  try{
+    response=await fetch(url,{
+      ...(health ? {method:'GET',headers:{Accept:'application/json'}} :
+        {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}),
+      signal:controller.signal
+    });
+    raw=await response.text();
+  }catch(error){
+    if(controller.signal.aborted || error.name==='AbortError'){
+      throw requestError('CLIENT_TIMEOUT',health?'AI 服务检查超时。':'AI 识别等待超过 55 秒，已停止等待。请裁剪题图后重试。');
+    }
+    throw requestError('NETWORK_ERROR','无法连接 AI 服务，请检查网络或稍后再试。');
+  }finally{clearTimeout(timer);}
+
+  let data;
+  try{data=JSON.parse(raw);}
+  catch{
+    if(response.ok)throw requestError('RESPONSE_INVALID_JSON','AI 服务响应不是有效 JSON，请稍后重试。');
+  }
+  if(!response.ok){
+    if(response.status===504 && data?.code!=='UPSTREAM_TIMEOUT'){
+      throw requestError('GATEWAY_TIMEOUT','服务器处理超时（504），本次没有应用任何实验参数。请稍后重试。');
+    }
+    const message=typeof data?.message==='string' && data.message;
+    throw requestError(typeof data?.code==='string'?data.code:'HTTP_ERROR',
+      message||'AI 服务请求失败（'+response.status+'）');
+  }
+  if(data?.ok!==true || (health && typeof data.enabled!=='boolean') ||
+      (payload?.action==='transcribe' && typeof data.text!=='string')){
+    throw requestError('RESPONSE_INVALID','AI 服务响应结构异常，请稍后重试。');
+  }
+  if(payload?.action==='parse' && !validProposal(data.proposal)){
+    throw requestError('SCENE_INVALID','AI 没有返回有效的物理配置，请重新识别。');
+  }
   return data;
 }
 function addCard(title,lines){
@@ -156,7 +199,7 @@ function renderProposal(proposal){
     addCard('几何比例关系',[`轨迹半径 r = ${fmt(relation.ratio,4)} × ${measureNames[relation.measureKey]||'所选几何长度'}`,'来源：题干明确给定',adjustNames[relation.adjust]||adjustNames.speed,'应用后会自动锁定关系，后续修改几何尺寸时同步重新计算']);
     count++;
   }
-  if(Array.isArray(proposal.facts)&&proposal.facts.length){addCard('题目条件（保留）',proposal.facts);count++;}
+  if(Array.isArray(proposal.facts)&&proposal.facts.length){addCard('题目条件（保留）',proposal.facts);}
   renderNotice($('aiAssumptions'),proposal.assumptions||[],'参数说明');
   renderNotice($('aiQuestions'),proposal.questions||[],'可选核对项（不会阻止应用）');
   const warnings=(proposal.warnings||[]).slice();
@@ -190,8 +233,7 @@ export function initAIAssistant({getCurrentConfig,onApply}={}){
     if(location.hostname==='127.0.0.1'||location.hostname==='localhost'){setStatus('本地界面测试模式；AI 接口将在正式网站连接。');return;}
     setStatus('正在检查 AI 服务……');
     try{
-      const response=await fetch(API_URL,{method:'GET',headers:{Accept:'application/json'}});
-      const data=await response.json();
+      const data=await apiRequest();
       if(data.enabled)setStatus('DeepSeek AI 已连接，可以开始识题或语音设置。','success');
       else setStatus('DeepSeek API 尚未配置或尚未启用。配置完成后即可识别。');
     }catch{setStatus('DeepSeek API 暂时无法连接，请稍后重试。');}

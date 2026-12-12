@@ -112,6 +112,28 @@ try {
   assert.equal(await aiOpen.count(),1,'AI assistant entry should be visible');
   await aiOpen.click();
   assert.equal(await page.locator('#aiAssistantDialog').evaluate(el=>el.open),true,'AI assistant dialog should open');
+  // Serve a failed recognition then a valid response, without sending a real photo.
+  const aiResponses=[
+    {status:200,contentType:'text/html',body:'<html>not JSON</html>'},
+    {json:{ok:true,proposal:{facts:['只有说明']}}},
+    {json:{ok:true,proposal:{field:{action:'update',shape:'circle',r:.02},facts:['圆形区域']}}}
+  ];
+  await page.route('**/api/assistant',route=>route.fulfill(aiResponses.shift()));
+  await page.locator('#aiImageInput').setInputFiles({
+    name:'fixture.png',mimeType:'image/png',
+    buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGklEQVR42mP8//8/AymAiYFEMKphVMPQ0QAAVW0DHfeH1GIAAAAASUVORK5CYII=','base64')
+  });
+  await page.waitForFunction(()=>document.querySelector('#aiStatus').textContent.includes('照片已准备好'));
+  for(const expected of ['有效 JSON','有效的物理配置','参数已生成']){
+    const request=page.waitForRequest('**/api/assistant');
+    await page.locator('#aiRunButton').click();
+    assert.match((await request).postDataJSON().imageData,/^data:image\/png;base64,/);
+    await page.waitForFunction(()=>!document.querySelector('#aiRunButton').disabled);
+    assert.ok((await page.locator('#aiStatus').textContent()).includes(expected));
+    assert.equal(await page.locator('#aiResultPanel').isVisible(),expected==='参数已生成');
+  }
+  assert.equal(await page.locator('#aiApplyButton').isEnabled(),true);
+  await page.unroute('**/api/assistant');
   await page.locator('#aiAssistantClose').click();
   assert.equal(await page.locator('#aiAssistantDialog').evaluate(el=>el.open),false,'AI assistant dialog should close');
 
