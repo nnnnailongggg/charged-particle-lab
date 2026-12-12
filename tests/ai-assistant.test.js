@@ -1,4 +1,8 @@
+import {validWav} from './audio-fixture.mjs';
 import test from 'node:test';
+import sharp from 'sharp';
+import {crc32} from 'node:zlib';
+import {clientBudget} from '../src/ai-assistant.js';
 import {readFileSync} from 'node:fs';
 import {apiRequest,assistantUrl} from '../src/ai-assistant.js';
 import assert from 'node:assert/strict';
@@ -415,7 +419,7 @@ test('less than 8s remaining skips retry and preserves the original error',async
 
 test('retry succeeds within budget with same model, image and no JSON mode',async t=>{
  const calls=backend(t,[{bodyMs:44000,content:' '},{bodyMs:7999}]);
- const imageData='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
+ const imageData='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWP4//8/AAX+Av5Y8msOAAAAAElFTkSuQmCC';
  const result=await invoke('POST',origin,{action:'parse',imageData});
  assert.equal(result.status,200);
  assert.equal(result.proposal.field.r,.02);
@@ -486,9 +490,7 @@ test('health permits missing Origin only on GET and uses exact preview hosts',as
 
 test('shared request helper still reads audio transcription responses',async t=>{
  const calls=backend(t,[{raw:'{"text":"test"}'}]);
- const wav=Buffer.alloc(48);
- wav.write('RIFF');wav.write('WAVE',8);
- wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt16LE(16,34);
+ const wav=validWav();
  const result=await invoke('POST',origin,{action:'transcribe',audioBase64:wav.toString('base64'),mediaType:'audio/wav'});
  assert.equal(result.text,'test');
  assert.match(calls[0].url,/tools\/asr$/);
@@ -523,7 +525,7 @@ test('frontend timeout covers body consumption',async t=>{
  t.mock.timers.enable({apis:['setTimeout']});
  browser(t,async(url,{signal})=>({ok:true,text:()=>new Promise((resolve,reject)=>{
   signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
-  t.mock.timers.tick(55000);
+  t.mock.timers.tick(60000);
  })}));
  await assert.rejects(apiRequest({action:'parse'}),{code:'CLIENT_TIMEOUT'});
 });
@@ -576,4 +578,229 @@ test('missing finish reason does not bypass truncation safeguards',async t=>{
  const calls=backend(t,[{raw:JSON.stringify({choices:[{message:{content:scene}}]})}]);
  assert.equal((await invoke()).code,'MODEL_INVALID_RESPONSE');
  assert.equal(calls.length,1);
+});
+
+for(const [label,output] of [
+ ['missing outer start','"outer":'+scene],
+ ['trailing partial member',scene+',"particle":'],
+ ['HTML with prose','说明 <html>'+scene+'</html>'],
+ ['duplicate field','{"field":{},"field":{"shape":"rect"}}'],
+ ['escaped duplicate inside array','{"fields":[{"shape":"rect","sh\\u0061pe":"circle"}]}'],
+ ['partial object',scene.slice(0,-1)],
+ ['trailing structural residue',scene+' : ]'],
+ ['unclosed fence','```json\n'+scene],
+ ['two documents',scene+'\n'+scene],
+ ['broken caption','识别结果如下："wrapper":'+scene]
+]){
+ test('strict model JSON rejects '+label,()=>assert.throws(()=>parseJson(output),{code:/^MODEL_(?:DUPLICATE_KEY|INVALID_JSON)$/}));
+}
+for(const [label,output] of [
+ ['markdown','```JSON\r\n'+scene+'\r\n```'],
+ ['caption','识别结果如下：\n'+scene+'\n识别完成。'],
+ ['same line caption','结果：'+scene],
+ ['escaped braces',JSON.stringify({...JSON.parse(scene),summary:'} "field": { \\ '})]
+]){
+ test('strict model JSON accepts '+label,()=>assert.equal(parseJson(output).field.shape,'circle'));
+}
+test('duplicate critical key never reaches sanitizer or retry',async t=>{
+ const calls=backend(t,[{content:'{"field":{},"field":{"shape":"plane"}}'}]);
+ assert.equal((await invoke()).code,'MODEL_DUPLICATE_KEY');
+ assert.equal(calls.length,1);
+});
+
+const fixture=async(format,width=32,height=24)=>sharp({create:{width,height,channels:3,background:'#2a78a4'}})[format]().toBuffer();
+const imageBody=(format,bytes)=>({action:'parse',imageData:'data:image/'+format+';base64,'+bytes.toString('base64')});
+async function rejectedImage(t,body){
+ const calls=backend(t,[]);
+ const response=await invoke('POST',origin,body);
+ assert.equal(response.code,'INVALID_IMAGE');
+ assert.equal(calls.length,0);
+}
+for(const format of ['png','jpeg','webp']){
+ test(format+' decodes and reaches transport intact',async t=>{
+  const body=imageBody(format,await fixture(format));
+  const calls=backend(t,[{}]);
+  assert.equal((await invoke('POST',origin,body)).status,200);
+  assert.equal(calls[0].body.messages[1].content[1].image_url.url,body.imageData);
+ });
+ test(format+' truncated before end',async t=>{
+  const file=await fixture(format);
+  await rejectedImage(t,imageBody(format,file.subarray(0,-3)));
+ });
+ test(format+' corrupt payload with intact container',async t=>{
+  const file=await fixture(format);
+  if(format==='png'){
+   const start=file.indexOf('IDAT'),end=start+4+file.readUInt32BE(start-4);
+   file[start+4]=0;
+   file.writeUInt32BE(crc32(file.subarray(start,end)),end);
+  }else if(format==='jpeg'){
+   const scan=file.indexOf(Buffer.from([255,218]));
+   assert.ok(scan>0);
+   file.fill(0,scan+2,scan+6);
+  }else file.fill(0,20);
+  await rejectedImage(t,imageBody(format,file));
+ });
+}
+test('PNG with bad IDAT CRC but decodable deflate data',async t=>{
+ const file=await fixture('png'),start=file.indexOf('IDAT');
+ file[start+4+file.readUInt32BE(start-4)]^=1;
+ await rejectedImage(t,imageBody('png',file));
+});
+test('PNG signature alone cannot be decoded',async t=>rejectedImage(t,imageBody('png',(await fixture('png')).subarray(0,8))));
+test('MIME mismatch fails even with valid image bytes',async t=>rejectedImage(t,imageBody('jpeg',await fixture('png'))));
+test('dimension limit rejects narrow oversized input',async t=>rejectedImage(t,imageBody('png',await fixture('png',2601,1))));
+test('pixel limit rejects compressed large raster',async t=>rejectedImage(t,imageBody('png',await fixture('png',3000,3000))));
+test('base64 rejects padding errors, illegal alphabet and noncanonical trailing bits',async t=>{
+ const calls=backend(t,[]);
+ const file=await fixture('jpeg');
+ for(const encoded of ['====','abcde','/9j/!!',file.toString('base64')+'==','AAAA']){
+  assert.equal((await invoke('POST',origin,{action:'parse',imageData:'data:image/jpeg;base64,'+encoded})).code,'INVALID_IMAGE');
+ }
+ assert.equal(calls.length,0);
+});
+
+const circle={action:'update',shape:'circle',r:.05};
+const symbolic={action:'update',preset:'custom',chargeSign:'negative',m:null,q:null,v:null,demoValues:true};
+for(const [name,item] of [
+ ['blank unused particle',{field:circle,particle:{action:'none',label:'   ',demoValues:false}}],
+ ['blank region placeholder',{field:circle,fields:[{}]}],
+ ['decimal and blank marker',{field:{...circle,r:'5e-2',markers:[{label:'',positionAngle:null},{label:'P',positionAngle:'-90'}]}}],
+ ['null symbolic data',{field:circle,particle:symbolic}],
+ ['symbol literals',{field:{...circle,B:'B'},particle:{...symbolic,v:'v',m:'m',q:'q'}}]
+]){
+ test('compatible scene: '+name,async t=>{
+  backend(t,[{content:JSON.stringify(item)}]);
+  const {proposal:p,status}=await invoke();
+  assert.equal(status,200);assert.equal(p.field.r,.05);
+  assert.equal(p.field.B,null);
+  if(item.field.markers)assert.deepEqual(p.field.markers,[{label:'P',positionAngle:-90}]);
+  if(item.particle?.demoValues){
+   assert.equal(p.particle.demoValues,true);
+   assert.equal(p.particle.v,null);assert.equal(p.particle.chargeSign,'negative');
+  }else assert.equal(p.particle.action,'none');
+ });
+}
+for(const [name,item] of [
+ ['direction',{field:{...circle,direction:'sideways'}}],
+ ['explicit none field',{field:{action:'none',B:2}}],
+ ['explicit none particle',{field:circle,particle:{action:'none',angle:0}}],
+ ['mixed field and fields',{field:circle,fields:[{shape:'plane'}]}],
+ ['ambiguous anchor',{fields:[circle,circle],particle:{...symbolic,anchor:{kind:'circleBoundaryPoint',positionAngle:-90}}}],
+ ['sign',{particle:{chargeSign:'other'}}],
+ ['polygon and arc',{field:{shape:'polygon',points:[{x:0,y:0},{x:1,y:0},{x:0,y:1}],arc:{cx:0,startAngle:0,endAngle:60}}}]
+]){
+ test('rejects conflicting '+name,async t=>{
+  backend(t,[{content:JSON.stringify(item)}]);
+  assert.equal((await invoke()).code,'SCENE_INVALID');
+ });
+}
+test('multi-field anchors resolve by unique type, explicit index or field ID',async t=>{
+ const anchor={kind:'circleBoundaryPoint',positionAngle:-90};
+ const entries=[
+  {fields:[circle,{shape:'plane'}],anchor},
+  {fields:[circle,circle],anchor:{...anchor,fieldIndex:0}},
+  {fields:[{...circle,id:'p'},circle],anchor:{...anchor,fieldId:'p'}}
+ ];
+ backend(t,entries.map(({fields,anchor})=>({content:JSON.stringify({fields,particle:{...symbolic,anchor}})})));
+ for(const item of entries){
+  const {proposal:p}=await invoke();
+  assert.equal(p.fields.length,2);
+  assert.deepEqual(p.particle.anchor,{...anchor,fieldIndex:0});
+ }
+});
+
+const audioBody=()=>({action:'transcribe',audioBase64:validWav().toString('base64'),mediaType:'audio/wav'});
+for(const [name,step,code] of [
+ ['object',{raw:'{"text":{}}'},'VOICE_INVALID_TEXT'],
+ ['array',{raw:'{"text":["a"]}'},'VOICE_INVALID_TEXT'],
+ ['number',{raw:'{"text":3}'},'VOICE_INVALID_TEXT'],
+ ['blank',{raw:'{"text":"  "}'},'VOICE_INVALID_TEXT'],
+ ['missing',{raw:'null'},'VOICE_INVALID_TEXT'],
+ ['bad JSON',{raw:'<html>'},'VOICE_INVALID_JSON'],
+ ['connection failure',{network:true},'VOICE_NETWORK'],
+ ['HTTP error',{status:429},'VOICE_HTTP_ERROR'],
+ ['body timeout',{headersMs:1000,stallBody:25000},'VOICE_TIMEOUT']
+]){
+ test('ASR rejects '+name,async t=>{
+  const calls=backend(t,[step]);
+  const result=await invoke('POST',origin,audioBody());
+  assert.equal(result.code,code);assert.equal(result.text,undefined);
+  if(step.stallBody)assert.ok(calls[0].signal.aborted);
+ });
+}
+test('incomplete WAV is rejected before ASR',async t=>{
+ const calls=backend(t,[]);
+ assert.equal((await invoke('POST',origin,{...audioBody(),audioBase64:validWav().subarray(0,48).toString('base64')})).code,'VOICE_INVALID_AUDIO');
+ assert.equal(calls.length,0);
+});
+test('browser rejects empty transcription',async t=>{
+ browser(t,async()=>Response.json({ok:true,text:'  '}));
+ await assert.rejects(apiRequest(audioBody()),{code:'RESPONSE_INVALID'});
+});
+test('browser budget includes upload, 52s model budget and return time',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const payload={action:'parse',imageData:'x'.repeat(3000000)};
+ assert.equal(clientBudget(payload),72000);
+ assert.equal(clientBudget({action:'parse',imageData:'x'.repeat(4000000)}),75000);
+ browser(t,async(url,{signal})=>{
+  t.mock.timers.tick(12000+52000);
+  return {ok:true,async text(){
+   t.mock.timers.tick(5000);signal.throwIfAborted();
+   return JSON.stringify({ok:true,proposal:sanitizeProposal({field:circle})});
+  }};
+ });
+ assert.equal((await apiRequest(payload)).proposal.field.shape,'circle');
+});
+test('unknown exceptions never echo input in response',async t=>{
+ backend(t,[]);
+ const body={action:'parse',text:'test',current:{fields:[null]}};
+ const result=await invoke('POST',origin,body);
+ assert.equal(result.code,'ASSISTANT_ERROR');
+ assert.equal(result.message,'AI 服务发生异常，请稍后重试。');
+});
+test('production route, cache versions and CI decoder installation',()=>{
+ assert.equal(assistantUrl('charged-particle-lab.vercel.app'),'/api/assistant');
+ const source=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
+ assert.match(source('index.html'),/src\/app\.js\?v=1\.10\.1/);
+ assert.match(source('src/app.js'),/ai-assistant\.js\?v=1\.10\.1/);
+ assert.match(source('src/ai-assistant.js'),/ai-contract\.js\?v=1\.10\.1/);
+ for(const job of ['deploy','test'])assert.match(source('.github/workflows/'+job+'.yml'),/npm ci[\s\S]+npm test/);
+});
+
+test('region index follows the original array even when a placeholder precedes it',async t=>{
+ const item={fields:[{action:'none'},circle,circle],particle:{...symbolic,anchor:{kind:'circleBoundaryPoint',positionAngle:45,fieldIndex:1}}};
+ backend(t,[{content:JSON.stringify(item)}]);
+ const result=await invoke();
+ assert.equal(result.proposal.particle.anchor.fieldIndex,0);
+ assert.deepEqual(result.proposal.fields.map(f=>f.action),['update','add']);
+});
+test('refuses contradictory charge and invalid single-region target',async t=>{
+ const inputs=[{particle:{...symbolic,q:1e-19}},{field:circle,particle:{...symbolic,anchor:{kind:'circleBoundaryPoint',positionAngle:45,fieldIndex:2}}}];
+ backend(t,inputs.map(x=>({content:JSON.stringify(x)})));
+ for(const item of inputs)assert.equal((await invoke()).code,'SCENE_INVALID');
+});
+test('empty labels and optional top-level blanks do not erase a circle',async t=>{
+ backend(t,[{content:JSON.stringify({field:{...circle,markers:[{label:' ',positionAngle:20}]},facts:'',confidence:' ',summary:''})}]);
+ const result=await invoke();
+ assert.equal(result.proposal.field.shape,'circle');
+ assert.deepEqual(result.proposal.field.markers,[]);
+});
+test('browser timeout wins even if the response ignores its abort signal',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ browser(t,async()=>({ok:true,text:async()=>{
+  t.mock.timers.tick(60000);
+  return JSON.stringify({ok:true,proposal:sanitizeProposal({field:circle})});
+ }}));
+ await assert.rejects(apiRequest({action:'parse'}),{code:'CLIENT_TIMEOUT'});
+});
+test('external cancellation clears timer before an uncooperative transport settles',async t=>{
+ const clear=t.mock.method(globalThis,'clearTimeout');
+ const request=new AbortController();
+ let release;
+ browser(t,()=>new Promise(resolve=>{release=resolve;}));
+ const promise=apiRequest({action:'parse'},request.signal);
+ request.abort();
+ assert.equal(clear.mock.callCount(),1);
+ release(Response.json({ok:true,proposal:sanitizeProposal({field:circle})}));
+ await assert.rejects(promise,{code:'CANCELLED'});
 });

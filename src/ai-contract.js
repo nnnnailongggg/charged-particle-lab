@@ -17,14 +17,87 @@ const particleNumbers = ['m','q','x','y','v','angle'];
 const shapes = ['plane','halfplane','strip','rect','circle','triangle','polygon','arcCorner'];
 const active = item => item?.action === 'add' || item?.action === 'update';
 
+// Normalize only declared numeric slots, never labels, free text or expressions.
+const symbols={B:'B',r:'R',m:'m',q:'q',v:'v'};
+const blank=v=>typeof v==='string'?v.trim()||null:v;
+const empty=v=>v==null || (Array.isArray(v)&&!v.length);
+function normalizedObject(value,keys,notes){
+  if(!isRecord(value))return blank(value);
+  const item=Object.fromEntries(Object.entries(value).map(([k,v])=>[k,blank(v)]));
+  for(const k of keys){
+    const v=item[k];
+    if(typeof v!=='string')continue;
+    if(symbols[k]===v){
+      notes.push('题目只给符号 '+v+'，未指定数值。');
+      item[k]=null;
+    }else if(/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(v)){
+      const n=Number(v);
+      if(Number.isFinite(n) && (n!==0 || !/[1-9]/.test(v.split(/e/i)[0])))item[k]=n;
+    }
+  }
+  return item;
+}
+function noData(item){
+  return isRecord(item) && Object.entries(item).every(([key,v])=>
+    key==='action'||empty(v)||(key==='demoValues'&&v===false));
+}
+export function normalizeModelOutput(raw){
+  const notes=[];
+  function field(value){
+    const f=normalizedObject(value,fieldNumbers,notes);
+    if(!isRecord(f))return f;
+    if(Array.isArray(f.markers)){
+      f.markers=f.markers.map(m=>normalizedObject(m,['positionAngle'],notes))
+        .filter(m=>m!=null && (!isRecord(m)||m.label!=null));
+    }
+    if(Array.isArray(f.points))f.points=f.points.map(p=>normalizedObject(p,['x','y'],notes));
+    if(f.arc!=null){
+      f.arc=normalizedObject(f.arc,['cx','cy','startAngle','endAngle'],notes);
+      if(noData(f.arc))f.arc=null;
+    }
+    return f;
+  }
+  const value={...raw,field:field(raw.field),particle:normalizedObject(raw.particle,particleNumbers,notes),
+    relation:normalizedObject(raw.relation,['ratio'],notes)};
+  for(const key of ['summary','confidence','fields','facts','warnings','questions','assumptions']){
+    value[key]=blank(value[key]);
+  }
+  if(isRecord(value.particle?.anchor)){
+    value.particle.anchor=normalizedObject(value.particle.anchor,['positionAngle','offsetRadius'],notes);
+    if(noData(value.particle.anchor))value.particle.anchor=null;
+  }
+  if(Array.isArray(raw.fields)){
+    const regions=raw.fields.map(field);
+    value.fields=regions.filter(f=>!(noData(f)&&(!f.action||f.action==='none')));
+    // An explicit index refers to the original list, including unused slots.
+    const anchor=value.particle?.anchor;
+    if(Number.isInteger(anchor?.fieldIndex)){
+      anchor.fieldIndex=value.fields.indexOf(regions[anchor.fieldIndex]);
+    }
+  }
+  if(notes.length && (value.assumptions==null||strings(value.assumptions))){
+    value.assumptions=[...new Set([...(value.assumptions||[]),...notes])];
+  }
+  return value;
+}
+
+export function conflictingActions(value){
+  const items=[value.field,...(value.fields||[]),value.particle];
+  return items.some(item=>item?.action?.toLowerCase()==='none' && !noData(item)) ||
+    Boolean(value.fields?.length && value.field && (!noData(value.field) ||
+      (value.field.action&&value.field.action!=='none')));
+}
+
 function validField(field) {
   return isRecord(field) && numeric(field, fieldNumbers) &&
     optional(field.action, validAction) && ['shape','direction','quadrant','name'].every(k => optional(field[k], v => typeof v === 'string')) &&
-    optional(field.points, points => Array.isArray(points) && points.every(p =>
-      isRecord(p) && Number.isFinite(p.x) && Number.isFinite(p.y))) &&
-    optional(field.markers, markers => Array.isArray(markers) && markers.every(m =>
-      isRecord(m) && typeof m.label === 'string' && Number.isFinite(m.positionAngle))) &&
+    optional(field.points, points => Array.isArray(points) && points.length<=90 && points.every(p =>
+      isRecord(p) && Number.isFinite(p.x) && Number.isFinite(p.y) && Math.abs(p.x)<=100 && Math.abs(p.y)<=100)) &&
+    optional(field.markers, markers => Array.isArray(markers) && markers.length<=12 && markers.every(m =>
+      isRecord(m) && typeof m.label === 'string' && m.label.trim() && Number.isFinite(m.positionAngle) && Math.abs(m.positionAngle)<=3600)) &&
     optional(field.arc, arc => isRecord(arc) && ['cx','cy','startAngle','endAngle'].every(k => optional(arc[k], Number.isFinite)) &&
+      optional(arc.cx,n=>Math.abs(n)<=100) && optional(arc.cy,n=>Math.abs(n)<=100) &&
+      optional(arc.startAngle,n=>Math.abs(n)<=3600) && optional(arc.endAngle,n=>Math.abs(n)<=3600) &&
       optional(arc.clockwise, v => typeof v === 'boolean') && optional(arc.closure, v => ['sector','segment'].includes(v)));
 }
 
@@ -33,7 +106,9 @@ function validParticle(p) {
     optional(p.action, validAction) && ['preset','label','chargeSign'].every(k => optional(p[k], v => typeof v === 'string')) &&
     optional(p.demoValues, v => typeof v === 'boolean') &&
     optional(p.anchor, a => isRecord(a) && ['arcCornerO','circleBoundaryPoint'].includes(a.kind) &&
-      optional(a.offsetRadius, Number.isFinite) && optional(a.positionAngle, Number.isFinite));
+      optional(a.fieldIndex, v=>Number.isInteger(v)&&v>=0) &&
+      optional(a.offsetRadius, v=>Number.isFinite(v)&&v>=1&&v<=10) &&
+      optional(a.positionAngle, v=>Number.isFinite(v)&&Math.abs(v)<=3600));
 }
 
 // Check types before sanitizing so invalid input cannot become a partial update.
@@ -51,6 +126,7 @@ export function validStructure(value) {
 
 function usableField(f) {
   if (!active(f) || !optional(f.direction, d => ['in','out'].includes(d))) return false;
+  if (f.arc && (f.shape!=='polygon'||f.points?.length||!Number.isFinite(f.arc.startAngle)||!Number.isFinite(f.arc.endAngle)))return false;
   if (f.shape == null) return f.action === 'update' && (f.direction != null || fieldNumbers.some(k => f[k] != null));
   if (!shapes.includes(f.shape)) return false;
   if (f.shape === 'triangle') return f.points?.length === 3;
@@ -59,7 +135,7 @@ function usableField(f) {
 }
 
 export function validProposal(value) {
-  if (!validStructure(value)) return false;
+  if (!validStructure(value)||conflictingActions(value)) return false;
   const {field, fields = [], particle, relation} = value;
   if (!Array.isArray(fields) || !fields.every(f => f.shape && usableField(f))) return false;
   const hasField = field != null && field.action !== 'none';
@@ -68,7 +144,16 @@ export function validProposal(value) {
   if (hasParticle && (!active(particle) ||
       !optional(particle.preset, v => ['proton','electron','alpha','neutron','custom'].includes(v)) ||
       !optional(particle.chargeSign, v => ['positive','negative','neutral'].includes(v)) ||
-      !(particle.preset || particle.chargeSign || particleNumbers.some(k => particle[k] != null)))) return false;
+      !(particle.preset || particle.chargeSign || particle.anchor || particleNumbers.some(k => particle[k] != null)))) return false;
+  if(particle?.chargeSign && particle.q!=null &&
+      Math.sign(particle.q)!==({positive:1,negative:-1,neutral:0})[particle.chargeSign])return false;
+  if(particle?.anchor){
+    const a=particle.anchor,regions=fields.length?fields:[field];
+    const target=regions[a.fieldIndex??0];
+    if(!hasParticle || (fields.length>1 && a.fieldIndex==null))return false;
+    if(a.kind==='circleBoundaryPoint' && (target?.shape!=='circle'||!Number.isFinite(a.positionAngle)))return false;
+    if(a.kind==='arcCornerO' && target?.shape!=='arcCorner')return false;
+  }
   if (relation?.enabled && relation.source != null && relation.source !== 'stem') return false;
   return Boolean(hasField || fields.length || hasParticle || relation?.enabled);
 }

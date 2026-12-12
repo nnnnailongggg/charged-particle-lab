@@ -1,4 +1,5 @@
-import {validProposal} from './ai-contract.js';
+import {matchesContainer} from './image-container.js?v=1.10.1';
+import {validProposal} from './ai-contract.js?v=1.10.1';
 
 export function assistantUrl(hostname,override){
   return override || (hostname.endsWith('.github.io')
@@ -9,11 +10,15 @@ const shapeNames={plane:'无限大匀强磁场',halfplane:'单边界磁场',stri
 const fmt=(v,d=4)=>Number.isFinite(Number(v))?String(Number(Number(v).toFixed(d))):'未提供';
 function setStatus(message,type=''){const el=$('aiStatus');el.textContent=message;el.className='ai-status'+(type?' '+type:'');}
 async function compressImage(file){
-  if(!file.type.startsWith('image/'))throw new Error('请选择图片文件。');
+  if(!['image/png','image/jpeg','image/webp'].includes(file.type))throw new Error('请选择 PNG、JPEG 或 WebP 图片。');
+  if(!file.size||file.size>20*1024*1024)throw new Error('照片为空或超过 20 MiB，请先裁剪。');
+  if(!matchesContainer(new Uint8Array(await file.arrayBuffer()),file.type))throw new Error('图片损坏或文件格式不匹配。');
   const maxBytes=2.45*1024*1024,url=URL.createObjectURL(file);
   try{
     const image=new Image();image.src=url;
     await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(new Error('图片读取失败，请换一张照片。'));});
+    if(image.naturalWidth*image.naturalHeight>50000000 || Math.max(image.naturalWidth,image.naturalHeight)>12000)
+      throw new Error('照片分辨率过高，请先裁剪。');
     const supported=['image/jpeg','image/png'];
     if(supported.includes(file.type)&&file.size<=maxBytes&&Math.max(image.naturalWidth,image.naturalHeight)<=2600){
       return await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('图片读取失败。'));reader.readAsDataURL(file);});
@@ -72,11 +77,21 @@ function requestError(code,message){
   return Object.assign(new Error(message),{code});
 }
 
-export async function apiRequest(payload){
+// Budget from the browser: 52s processing + 8s platform/return margin.
+// Allow for binary upload at 2 Mbit/s (Base64 bytes), capped at 15s.
+export function clientBudget(payload){
+  if(!payload)return 8000;
+  const size=payload.imageData?.length||payload.audioBase64?.length||0;
+  return (payload.action==='transcribe'?34000:60000)+Math.min(15000,Math.ceil(size/250000)*1000);
+}
+export async function apiRequest(payload,signal){
   const url=assistantUrl(window.location.hostname,window.PHYSICS_LAB_AI_API);
   const health=payload===undefined;
   const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(),health?8000:55000);
+  if(signal?.aborted)throw requestError('CANCELLED','请求已取消。');
+  const timer=setTimeout(()=>controller.abort(),clientBudget(payload));
+  const cancel=()=>{clearTimeout(timer);controller.abort();};
+  signal?.addEventListener('abort',cancel,{once:true});
   let response,raw;
   try{
     response=await fetch(url,{
@@ -85,12 +100,15 @@ export async function apiRequest(payload){
       signal:controller.signal
     });
     raw=await response.text();
+    if(controller.signal.aborted)throw controller.signal.reason;
   }catch(error){
+    if(signal?.aborted)throw requestError('CANCELLED','请求已取消。');
     if(controller.signal.aborted || error.name==='AbortError'){
-      throw requestError('CLIENT_TIMEOUT',health?'AI 服务检查超时。':'AI 识别等待超过 55 秒，已停止等待。请裁剪题图后重试。');
+      throw requestError('CLIENT_TIMEOUT',health?'AI 服务检查超时。':payload.action==='transcribe'?'语音转写超时，请缩短录音。':'AI 识别等待超时，请裁剪题图后重试。');
     }
     throw requestError('NETWORK_ERROR','无法连接 AI 服务，请检查网络或稍后再试。');
-  }finally{clearTimeout(timer);}
+  }finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel);}
+  if(signal?.aborted)throw requestError('CANCELLED','请求已取消。');
 
   let data;
   try{data=JSON.parse(raw);}
@@ -98,7 +116,7 @@ export async function apiRequest(payload){
     if(response.ok)throw requestError('RESPONSE_INVALID_JSON','AI 服务响应不是有效 JSON，请稍后重试。');
   }
   if(!response.ok){
-    if(response.status===504 && data?.code!=='UPSTREAM_TIMEOUT'){
+    if(response.status===504 && !['UPSTREAM_TIMEOUT','VOICE_TIMEOUT'].includes(data?.code)){
       throw requestError('GATEWAY_TIMEOUT','服务器处理超时（504），本次没有应用任何实验参数。请稍后重试。');
     }
     const message=typeof data?.message==='string' && data.message;
@@ -106,7 +124,7 @@ export async function apiRequest(payload){
       message||'AI 服务请求失败（'+response.status+'）');
   }
   if(data?.ok!==true || (health && typeof data.enabled!=='boolean') ||
-      (payload?.action==='transcribe' && typeof data.text!=='string')){
+      (payload?.action==='transcribe' && (typeof data.text!=='string'||!data.text.trim()))){
     throw requestError('RESPONSE_INVALID','AI 服务响应结构异常，请稍后重试。');
   }
   if(payload?.action==='parse' && !validProposal(data.proposal)){
@@ -140,7 +158,7 @@ function renderProposal(proposal){
       lines.push('边界结构：两条互相垂直的直线边界 + 四分之一圆弧 bc');
       lines.push('圆弧圆心：P（ab、cd 延长线的交点），不是入射点 O');
       lines.push('磁场范围：'+(quadrants[f.quadrant]||'指定象限')+'内、四分之一圆弧外侧');
-      lines.push('几何关系：Pb = R，Ob = R，因此 PO = 2R');
+      if(proposal.particle?.anchor?.kind==='arcCornerO')lines.push('几何关系：PO = '+proposal.particle.anchor.offsetRadius+'R');
       lines.push('圆弧半径 R：'+(f.r!==null&&f.r!==undefined?fmt(f.r)+' m':'题目只给符号 R；应用时使用可修改的演示尺度'));
     }
     if(f.arc){
@@ -166,7 +184,7 @@ function renderProposal(proposal){
     lines.push('区域：'+(shapeNames[field.shape]||field.shape));
     if(field.name)lines.push('名称：'+field.name);
     if(field.direction)lines.push('方向：'+(field.direction==='in'?'垂直纸面向里（⊗）':'垂直纸面向外（⊙）'));
-    if(field.shape==='halfplane')lines.push('边界方向角：'+fmt(field.angle,2)+'°（与其他区域共用分界线时需保持同一参考点和直线）');
+    if(field.shape==='halfplane'&&field.angle!=null)lines.push('边界方向角：'+fmt(field.angle,2)+'°（与其他区域共用分界线时需保持同一参考点和直线）');
     if(field.B!==null&&field.B!==undefined)lines.push('磁感应强度：'+fmt(field.B,5)+' T');
     else lines.push('磁感应强度 B：题目未给具体数值，应用时使用可编辑演示值');
     if(field.x!==null&&field.x!==undefined&&field.y!==null&&field.y!==undefined)lines.push('边界参考点：('+fmt(field.x)+', '+fmt(field.y)+') m');
@@ -180,6 +198,7 @@ function renderProposal(proposal){
     if(p.v!==null&&p.v!==undefined)lines.push('速度大小：'+fmt(p.v,5)+' m/s');
     else lines.push('速度大小：题目未给数值，沿用当前速度或使用演示初值');
     if(p.angle!==null&&p.angle!==undefined)lines.push('初速度方向：'+fmt(p.angle,2)+'°');
+    if(p.anchor?.fieldIndex!=null)lines.push('锚定磁场区域：'+(p.anchor.fieldIndex+1));
     if(p.anchor?.kind==='arcCornerO')lines.push('初始位置：O 点，PO = '+(p.anchor.offsetRadius||2)+'R（随圆弧半径自动变化）');
     if(p.anchor?.kind==='circleBoundaryPoint')lines.push('初始位置：P 点（圆形磁场圆周边界，随半径 R 自动变化）');
     if(p.x!==null&&p.x!==undefined)lines.push('初始位置 x：'+fmt(p.x)+' m');
@@ -189,7 +208,7 @@ function renderProposal(proposal){
     if(p.q!==null&&p.q!==undefined)lines.push('电荷量：'+Number(p.q).toExponential(3)+' C');
     else lines.push('电荷量 q：题目未给数值，沿用当前参数或使用演示初值');
     if(p.demoValues===true)lines.push('数值说明：题目只给符号量；应用后填入明确标记的可编辑演示值，不代表题目已知条件。');
-    const canApply=['preset','label','chargeSign','m','q','x','y','v','angle'].some(key=>p[key]!==null&&p[key]!==undefined);
+    const canApply=['preset','label','chargeSign','m','q','x','y','v','angle','anchor'].some(key=>p[key]!==null&&p[key]!==undefined);
     if(lines.length&&canApply){addCard((p.action==='add'?'新增':'更新')+'粒子',lines);count++;}
   }
   const relation=proposal.relation;
@@ -215,93 +234,175 @@ function renderProposal(proposal){
 }
 export function initAIAssistant({getCurrentConfig,onApply}={}){
   const dialog=$('aiAssistantDialog');if(!dialog)return;
-  let mode='photo',imageData='',proposal=null,recorder=null,stream=null,chunks=[],stopTimer=null,recording=false,cancelRecording=false;
-  function stopTracks(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}}
+  let mode='photo',imageData='',imageId=0,processing=false;
+  let requestId=0,controller=null,result=null,recording=null;
+  const run=$('aiRunButton'),input=$('aiTextInput'),record=$('aiRecordButton');
+  const stopTracks=stream=>stream?.getTracks().forEach(track=>track.stop());
+
+  function releaseRecording(){
+    const session=recording;
+    recording=null;
+    if(session){
+      clearTimeout(session.timer);
+      const recorder=session.recorder;
+      recorder.ondataavailable=recorder.onerror=recorder.onstop=null;
+      try{if(recorder.state!=='inactive')recorder.stop();}finally{stopTracks(session.stream);}
+    }
+    record.classList.remove('recording');
+    record.textContent='● 开始录音';
+    $('aiRecordState').textContent='';
+  }
+  function invalidate(){
+    requestId++;
+    controller?.abort();
+    controller=null;
+    result=null;
+    releaseRecording();
+    $('aiResultPanel').hidden=true;
+    $('aiApplyButton').disabled=$('aiApplyRunButton').disabled=true;
+    run.disabled=processing;
+    run.textContent='识别并生成参数';
+    setStatus('');
+  }
+  function begin(){
+    invalidate();
+    controller=new AbortController();
+    return {id:requestId,imageId,mode,text:input.value,signal:controller.signal};
+  }
+  function current(job){
+    return job.id===requestId && job.imageId===imageId && job.mode===mode &&
+      job.text===input.value && dialog.open && !job.signal.aborted;
+  }
+  function leave(){
+    if(processing){imageId++;processing=false;}
+    invalidate();
+  }
   function setMode(next){
+    leave();
     mode=next;
     document.querySelectorAll('[data-ai-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.aiMode===mode)));
     $('aiPhotoPanel').hidden=mode!=='photo';$('aiVoicePanel').hidden=mode!=='voice';
-    $('aiResultPanel').hidden=true;
   }
-  function closeDialog(){
-    cancelRecording=true;
-    if(recorder&&recorder.state==='recording')recorder.stop();
-    stopTracks();dialog.close();
-  }
+  function closeDialog(){leave();dialog.close();}
+  dialog.addEventListener('cancel',leave);
+  dialog.addEventListener('close',()=>{if(!dialog.open)leave();});
   $('aiAssistantOpen').addEventListener('click',async()=>{
     if(typeof dialog.showModal==='function')dialog.showModal();else dialog.setAttribute('open','');
-    if(location.hostname==='127.0.0.1'||location.hostname==='localhost'){setStatus('本地界面测试模式；AI 接口将在正式网站连接。');return;}
+    const job=begin();
+    if(!window.PHYSICS_LAB_AI_API && (location.hostname==='127.0.0.1'||location.hostname==='localhost')){setStatus('本地界面测试模式');return;}
     setStatus('正在检查 AI 服务……');
     try{
-      const data=await apiRequest();
+      const data=await apiRequest(undefined,job.signal);
+      if(!current(job))return;
       if(data.enabled)setStatus('DeepSeek AI 已连接，可以开始识题或语音设置。','success');
       else setStatus('DeepSeek API 尚未配置或尚未启用。配置完成后即可识别。');
-    }catch{setStatus('DeepSeek API 暂时无法连接，请稍后重试。');}
+    }catch{if(current(job))setStatus('DeepSeek API 暂时无法连接，请稍后重试。');}
   });
   $('aiAssistantClose').addEventListener('click',closeDialog);
   dialog.addEventListener('click',e=>{if(e.target===dialog)closeDialog();});
   document.querySelectorAll('[data-ai-mode]').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.aiMode)));
+  input.addEventListener('input',invalidate);
+
+  function clearImage(){
+    imageId++;imageData='';processing=false;
+    invalidate();
+    $('aiImagePreview').removeAttribute('src');
+    $('aiImagePreviewWrap').hidden=true;$('aiUploadZone').hidden=false;
+  }
+  $('aiRemoveImage').addEventListener('click',clearImage);
   $('aiImageInput').addEventListener('change',async e=>{
-    const file=e.target.files&&e.target.files[0];if(!file)return;
-    try{
-      setStatus('正在处理照片……');
-      imageData=await compressImage(file);
-      $('aiImagePreview').src=imageData;$('aiImagePreviewWrap').hidden=false;$('aiUploadZone').hidden=true;
-      $('aiResultPanel').hidden=true;setStatus('照片已准备好。可以直接识别，也可以补充文字说明。','success');
-    }catch(error){setStatus(error.message,'error');}
+    const file=e.target.files?.[0];if(!file)return;
     e.target.value='';
+    clearImage();
+    const id=imageId;
+    processing=run.disabled=true;
+    setStatus('正在处理照片……');
+    try{
+      const data=await compressImage(file);
+      if(id!==imageId)return;
+      imageData=data;
+      $('aiImagePreview').src=data;$('aiImagePreviewWrap').hidden=false;$('aiUploadZone').hidden=true;
+      setStatus('照片已准备好。可以直接识别，也可以补充文字说明。','success');
+    }catch(error){if(id===imageId)setStatus(error.message,'error');}
+    finally{if(id===imageId)processing=run.disabled=false;}
   });
-  $('aiRemoveImage').addEventListener('click',()=>{imageData='';$('aiImagePreview').removeAttribute('src');$('aiImagePreviewWrap').hidden=true;$('aiUploadZone').hidden=false;});
-  async function transcribe(blob){
+
+  async function transcribe(blob,job){
     setStatus('正在转换录音格式……');
     const wav=await convertRecordingToWav(blob);
-    if(wav.size>7.5*1024*1024)throw new Error('录音文件过大，请缩短录音。');
+    if(!current(job))return;
+    if(wav.size>2.85*1024*1024)throw new Error('录音文件过大，请缩短录音。');
     const audioBase64=await blobToBase64(wav);
-    const data=await apiRequest({action:'transcribe',audioBase64,mediaType:'audio/wav'});
-    if(!data.text)throw new Error('没有识别出语音内容，请重新录制。');
-    $('aiTextInput').value=data.text;
+    if(!current(job))return;
+    const data=await apiRequest({action:'transcribe',audioBase64,mediaType:'audio/wav'},job.signal);
+    if(!current(job))return;
+    input.value=data.text.trim();
+    $('aiRecordState').textContent='转写完成';
     setStatus('语音已转成文字。你可以修改转写内容，再点击“识别并生成参数”。','success');
   }
-  $('aiRecordButton').addEventListener('click',async()=>{
-    if(recording){recorder?.stop();return;}
-    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||typeof MediaRecorder==='undefined'){setStatus('当前浏览器不支持录音。请使用最新版 Safari/Chrome，并允许麦克风权限。','error');return;}
+  record.addEventListener('click',async()=>{
+    if(recording){
+      if(recording.recorder.state==='recording')recording.recorder.stop();
+      return;
+    }
+    if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==='undefined'){setStatus('当前浏览器不支持录音。请使用最新版 Safari/Chrome，并允许麦克风权限。','error');return;}
+    const job=begin();
+    let stream;
     try{
       stream=await navigator.mediaDevices.getUserMedia({audio:true});
-      const types=['audio/mp4','audio/webm;codecs=opus','audio/webm'];
-      const mime=types.find(t=>MediaRecorder.isTypeSupported(t));
-      recorder=new MediaRecorder(stream,mime?{mimeType:mime}:{});
-      chunks=[];cancelRecording=false;recording=true;$('aiRecordButton').classList.add('recording');$('aiRecordButton').textContent='■ 停止录音';$('aiRecordState').textContent='正在录音，最长 30 秒';
-      recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
-      recorder.onerror=()=>{recording=false;stopTracks();$('aiRecordButton').classList.remove('recording');$('aiRecordButton').textContent='● 开始录音';setStatus('录音失败，请检查麦克风权限。','error');};
-      recorder.onstop=async()=>{
-        recording=false;if(stopTimer)clearTimeout(stopTimer);stopTimer=null;stopTracks();
-        $('aiRecordButton').classList.remove('recording');$('aiRecordButton').textContent='● 开始录音';
-        if(cancelRecording){chunks=[];$('aiRecordState').textContent='录音已取消';return;}
-        $('aiRecordState').textContent='正在转写语音……';
-        try{const blob=new Blob(chunks,{type:recorder.mimeType||'audio/webm'});if(!blob.size)throw new Error('录音内容为空，请重试。');await transcribe(blob);}
-        catch(error){setStatus(error.message,'error');$('aiRecordState').textContent='转写失败，可重新录音';}
+      if(!current(job)){stopTracks(stream);return;}
+      const mime=['audio/mp4','audio/webm;codecs=opus','audio/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+      const recorder=new MediaRecorder(stream,mime?{mimeType:mime}:{});
+      const chunks=[];
+      recording={recorder,stream};
+      record.classList.add('recording');record.textContent='■ 停止录音';$('aiRecordState').textContent='正在录音，最长 30 秒';
+      recorder.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data);};
+      recorder.onerror=()=>{
+        if(recording?.recorder!==recorder)return;
+        invalidate();setStatus('录音失败，请检查麦克风权限。','error');
       };
-      recorder.start(250);stopTimer=setTimeout(()=>{if(recorder&&recorder.state==='recording')recorder.stop();},30000);
+      recorder.onstop=async()=>{
+        if(recording?.recorder!==recorder)return;
+        releaseRecording();
+        if(!current(job))return;
+        $('aiRecordState').textContent='正在转写语音……';
+        try{
+          const blob=new Blob(chunks,{type:recorder.mimeType||'audio/webm'});
+          if(!blob.size)throw new Error('录音内容为空，请重试。');
+          await transcribe(blob,job);
+        }catch(error){
+          if(current(job)){setStatus(error.message,'error');$('aiRecordState').textContent='转写失败，可重新录音';}
+        }
+      };
+      recorder.start(250);
+      recording.timer=setTimeout(()=>{if(recorder.state==='recording')recorder.stop();},30000);
       setStatus('请清楚说出粒子种类、速度、方向和磁场条件。');
-    }catch(error){stopTracks();recording=false;setStatus(error.name==='NotAllowedError'?'麦克风权限被拒绝，请在浏览器设置中允许使用麦克风。':'无法启动录音：'+error.message,'error');}
+    }catch(error){
+      if(!current(job))return;
+      if(recording)releaseRecording();else stopTracks(stream);
+      setStatus(error.name==='NotAllowedError'?'麦克风权限被拒绝，请在浏览器设置中允许使用麦克风。':'无法启动录音。','error');
+    }
   });
-  $('aiRunButton').addEventListener('click',async()=>{
-    const text=$('aiTextInput').value.trim();
-    if(!text&&!imageData){setStatus(mode==='photo'?'请先拍摄或选择一道物理题目。':'请先录音，或输入实验条件。','error');return;}
-    $('aiRunButton').disabled=true;$('aiRunButton').textContent='正在识别……';$('aiResultPanel').hidden=true;proposal=null;
+  run.addEventListener('click',async()=>{
+    if(processing)return;
+    const job=begin(),text=job.text.trim(),photo=mode==='photo'?imageData:'';
+    if(!text&&!photo){setStatus(mode==='photo'?'请先拍摄或选择一道物理题目。':'请先录音，或输入实验条件。','error');return;}
+    run.disabled=true;run.textContent='正在识别……';
     try{
-      const current=typeof getCurrentConfig==='function'?getCurrentConfig():{};
-      const data=await apiRequest({action:'parse',text,imageData:mode==='photo'?imageData:'',current});
-      proposal=data.proposal;
-      renderProposal(proposal);
-    }catch(error){setStatus(error.message,'error');}
-    finally{$('aiRunButton').disabled=false;$('aiRunButton').textContent='识别并生成参数';}
+      const data=await apiRequest({action:'parse',text,imageData:photo,current:getCurrentConfig?.()||{}},job.signal);
+      if(!current(job))return;
+      renderProposal(data.proposal);
+      result={job,proposal:data.proposal};
+    }catch(error){if(current(job))setStatus(error.message,'error');}
+    finally{
+      if(job.id===requestId){run.disabled=false;run.textContent='识别并生成参数';}
+    }
   });
   function applyProposal(startAfter){
     const button=startAfter?$('aiApplyRunButton'):$('aiApplyButton');
-    if(!proposal||button.disabled)return;
+    if(!result||!current(result.job)||button.disabled)return;
     try{
-      onApply(proposal,{start:startAfter});
+      onApply(result.proposal,{start:startAfter});
       $('aiApplyButton').disabled=true;$('aiApplyRunButton').disabled=true;
       if(startAfter){closeDialog();}
       else setStatus('参数已应用，实验配置和轨迹已更新。你可以直接开始演示，也可以在实验编辑器中调整未给定的数值。','success');
@@ -309,6 +410,6 @@ export function initAIAssistant({getCurrentConfig,onApply}={}){
   }
   $('aiApplyButton').addEventListener('click',()=>applyProposal(false));
   $('aiApplyRunButton').addEventListener('click',()=>applyProposal(true));
-  $('aiEditButton').addEventListener('click',()=>{$('aiResultPanel').hidden=true;$('aiTextInput').focus();});
+  $('aiEditButton').addEventListener('click',()=>{invalidate();input.focus();});
   setMode('photo');
 }

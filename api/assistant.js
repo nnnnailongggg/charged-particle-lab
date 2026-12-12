@@ -1,4 +1,6 @@
-import {isRecord, validStructure, validProposal} from '../src/ai-contract.js';
+import sharp from 'sharp';
+import {matchesContainer} from '../src/image-container.js';
+import {isRecord, validStructure, validProposal, normalizeModelOutput, conflictingActions} from '../src/ai-contract.js';
 
 // vercel.json allows 60 s. Reserve 8 s for platform overhead and sending the response.
 const REQUEST_MS = 52000;
@@ -39,6 +41,7 @@ function numberOrNull(value,min,max){if(value===null||value===undefined||value==
 function textList(value,max=5){return Array.isArray(value)?value.slice(0,max).map(v=>String(v).slice(0,240)):[];}
 export function sanitizeProposal(raw){
  if(!raw||typeof raw!=='object')throw new Error('模型没有返回有效的参数对象');
+ const conflict=()=>new AssistantError('SCENE_INVALID','物理参数有冲突，请核对磁场、粒子和边界。',422);
  const field=raw.field&&typeof raw.field==='object'?raw.field:{},particle=raw.particle&&typeof raw.particle==='object'?raw.particle:{};
  const action=v=>{
   const value=String(v??'').trim().toLowerCase();
@@ -75,6 +78,10 @@ export function sanitizeProposal(raw){
  const directionAliases=new Map([['into_page','in'],['inward','in'],['垂直纸面向里','in'],['向里','in'],['⊗','in'],['×','in'],['out_of_page','out'],['outward','out'],['垂直纸面向外','out'],['向外','out'],['⊙','out'],['·','out']]);
  const directionText=String(field.direction??'').trim().toLowerCase();
  const direction=['in','out'].includes(directionText)?directionText:(directionAliases.get(directionText)||null);
+ if(directionText&&!direction)throw conflict();
+ if((hasArcGeometry&&shapeText&&!requestedShape)||(arcRaw&&rawPoints?.length)||(hasArcGeometry&&requestedShape&&!['arcCorner','polygon','rect'].includes(requestedShape)))throw conflict();
+ if(requestedShape && rawPoints?.length && !['triangle','polygon'].includes(shape))throw conflict();
+ if(field.quadrant!=null&&field.quadrant!==quadrant)throw conflict();
  const fieldHasData=[cleanShape,field.B,direction,field.x,field.y,field.w,field.h,field.r,field.angle,field.width,cleanShape?points:null,arc].some(v=>v!==null&&v!==undefined);
  const presetAliases=new Map([['质子','proton'],['电子','electron'],['α','alpha'],['α粒子','alpha'],['alpha particle','alpha'],['中子','neutron'],['自定义','custom'],['带正电粒子','custom'],['带负电粒子','custom'],['正电粒子','custom'],['负电粒子','custom']]);
  const presetText=String(particle.preset??'').trim().toLowerCase();
@@ -82,9 +89,11 @@ export function sanitizeProposal(raw){
  const chargeAliases=new Map([['正电','positive'],['带正电','positive'],['正','positive'],['负电','negative'],['带负电','negative'],['负','negative'],['不带电','neutral'],['中性','neutral']]);
  const chargeText=String(particle.chargeSign??'').trim().toLowerCase();
  const chargeSign=['positive','negative','neutral'].includes(chargeText)?chargeText:(chargeAliases.get(chargeText)||null);
- const particleHasData=[preset,particle.label,chargeSign,particle.m,particle.q,particle.x,particle.y,particle.v,particle.angle,particle.demoValues].some(v=>v!==null&&v!==undefined&&v!==false);
- const fieldAction=invalidPolygon?'none':(action(field.action)==='none'&&fieldHasData?'update':action(field.action));
- const particleAction=action(particle.action)==='none'&&particleHasData?'update':action(particle.action);
+ if(chargeText&&!chargeSign)throw conflict();
+
+ const particleHasData=[preset,particle.label,chargeSign,particle.m,particle.q,particle.x,particle.y,particle.v,particle.angle,particle.demoValues,particle.anchor].some(v=>v!==null&&v!==undefined&&v!==false);
+ const fieldAction=invalidPolygon||field.action==='none'?'none':(action(field.action)==='none'&&fieldHasData?'update':action(field.action));
+ const particleAction=particle.action==='none'?'none':action(particle.action)==='none'&&particleHasData?'update':action(particle.action);
  const rawMarkers=shape==='circle'&&Array.isArray(field.markers)?field.markers.slice(0,12):[];
  const markers=rawMarkers.map(marker=>({label:typeof marker?.label==='string'?marker.label.trim().slice(0,8):'',positionAngle:numberOrNull(marker?.positionAngle,-3600,3600)})).filter(marker=>marker.label&&marker.positionAngle!==null);
  const cleanField={action:fieldAction,shape:cleanShape,B:numberOrNull(field.B,0,100),direction,x:numberOrNull(field.x,-100,100),y:numberOrNull(field.y,-100,100),w:numberOrNull(field.w,.0001,100),h:numberOrNull(field.h,.0001,100),r:numberOrNull(field.r,.0001,100),angle:numberOrNull(field.angle,-3600,3600),width:numberOrNull(field.width,.0001,100),points:cleanShape==='polygon'||cleanShape==='triangle'?points:null,arc,markers,quadrant,name:typeof field.name==='string'?field.name.slice(0,60):null};
@@ -120,42 +129,98 @@ export function sanitizeProposal(raw){
  const fields=Array.isArray(raw.fields)?raw.fields.slice(0,8).map((item,index)=>{
   const normalized=sanitizeProposal({field:item,particle:{action:'none'},relation:{enabled:false},facts:[],questions:[],warnings:[],assumptions:[],confidence:confidence??0.5});
   warnings.push(...normalized.warnings.map(message=>`第${index+1}个磁场区域：${message}`));
+  // Only the first region can address the selected object. Later regions are distinct.
+  if(index>0 && normalized.field.action==='update')normalized.field.action='add';
   return normalized.field;
  }).filter(item=>item&&item.action!=='none'&&item.shape):[];
+ if(anchorRaw&&fields.length){
+  const required=anchorRaw.kind==='circleBoundaryPoint'?'circle':'arcCorner';
+  const matches=fields.map((f,i)=>i).filter(i=>fields[i].shape===required &&
+   (anchorRaw.fieldIndex==null||anchorRaw.fieldIndex===i) &&
+   (anchorRaw.fieldId==null||anchorRaw.fieldId===raw.fields[i]?.id));
+  if(matches.length!==1)throw conflict();
+  const fieldIndex=matches[0];
+  cleanParticle.anchor=required==='circle'
+   ?{kind:'circleBoundaryPoint',positionAngle:anchorRaw.positionAngle,fieldIndex}
+   :{kind:'arcCornerO',offsetRadius:anchorRaw.offsetRadius??2,fieldIndex};
+ }
+ if(anchorRaw&&!fields.length && ((anchorRaw.fieldIndex??0)!==0||
+     (anchorRaw.fieldId!=null&&anchorRaw.fieldId!==field.id)))throw conflict();
+ if(anchorRaw&&!cleanParticle.anchor)throw conflict();
  return {summary:typeof raw.summary==='string'?raw.summary.slice(0,400):'已完成参数提取。',field:fields.length?{action:'none'}:cleanField,fields,particle:cleanParticle,relation,facts,questions,warnings,assumptions,confidence:confidence===null?0.5:confidence};
+}
+// JSON.parse validates the grammar first. Walk only its validated tokens to
+// catch duplicate keys (including escaped keys) before using the parsed value.
+function checkKeys(source){
+ const objects=[];
+ for(let i=0;i<source.length;i++){
+  const ch=source[i];
+  if(ch==='{')objects.push(new Set());
+  if(ch==='}')objects.pop();
+  if(ch!=='"')continue;
+  const start=i;
+  while(source[++i]!=='"')if(source[i]==='\\')i++;
+  let next=i+1;
+  while(next<source.length && /\s/.test(source[next]))next++;
+  if(source[next]!==':')continue;
+  const key=JSON.parse(source.slice(start,i+1)),keys=objects.at(-1);
+  if(keys.has(key))throw new AssistantError('MODEL_DUPLICATE_KEY','AI 返回了重复字段，请重新识别。');
+  keys.add(key);
+ }
+}
+
+function unwrapModelOutput(source){
+ // Only strip recognized standalone captions. Never search for a nested object.
+ let lines=source.split(/\r?\n/);
+ const intro=/^(?:识别结果如下|识别结果|以下是识别结果|解析结果|结果|JSON|Here is the JSON)[：:]$/i;
+ const caption=lines[0].trim();
+ // Captions may include a plain-language note, but never JSON keys or punctuation.
+ const note=/^(识别结果如下|识别结果|解析结果)[：:][\p{L}\p{N} ，。]{1,80}(?:\{[\p{L} ]{1,40}\}。?)?$/u;
+ if(intro.test(caption)||note.test(caption))lines.shift();
+ if(['识别完成','识别完成。','以上为识别结果。'].includes(lines.at(-1)?.trim()))lines.pop();
+ let value=lines.join('\n').trim();
+ const brace=value.indexOf('{');
+ if(brace>0 && intro.test(value.slice(0,brace).trim()))value=value.slice(brace);
+ const fence=String.fromCharCode(96).repeat(3);
+ if(value.startsWith(fence)){
+  lines=value.split('\n');
+  if(![fence,fence+'json'].includes(lines.shift().trim().toLowerCase())||lines.pop()?.trim()!==fence)return '';
+  value=lines.join('\n').trim();
+ }
+ return value;
 }
 export function parseJson(text){
  const source=String(text||'').trim();
  if(!source)throw new AssistantError('MODEL_EMPTY_OUTPUT','AI 返回了空内容，请重试。');
  const invalid=()=>new AssistantError('MODEL_INVALID_JSON','AI 返回内容不是有效 JSON，请重试。');
- if(source.startsWith('<'))throw invalid();
- // Only enter a candidate at depth zero. Never restart inside a broken parent.
- let start=-1,depth=0,inString=false,escaped=false,result;
- for(let i=0;i<source.length;i++){
-  const ch=source[i];
-  if(!depth){
-   if(ch==='[' || ch===']' || ch==='}')throw invalid();
-   if(ch!=='{')continue;
-   if(result)throw invalid();
-   start=i;
-  }
-  if(inString){
-   if(escaped)escaped=false;
-   else if(ch==='\\')escaped=true;
-   else if(ch==='"')inString=false;
-  }else if(ch==='"')inString=true;
-  else if(ch==='{')depth++;
-  else if(ch==='}'){
-   depth--;
-   if(depth)continue;
-   const candidate=source.slice(start,i+1);
-   // Keep compatibility with prose containing simple notes like {不是 JSON}.
-   if(!candidate.includes('"') && !/^\{\s*\}$/.test(candidate) && start>0)continue;
-   try{result=JSON.parse(candidate);}catch{throw invalid();}
-  }
+ let value,document=source;
+ try{value=JSON.parse(document);}
+ catch{
+  document=unwrapModelOutput(source);
+  if(!document||document===source)throw invalid();
+  try{value=JSON.parse(document);}catch{throw invalid();}
  }
- if(depth || !result)throw invalid();
- return result;
+ if(!isRecord(value))throw invalid();
+ checkKeys(document);
+ return value;
+}
+
+export async function validateImage(image){
+ const invalid=()=>new AssistantError('INVALID_IMAGE','图片损坏、格式不匹配或尺寸过大，请重新选择 PNG、JPEG 或 WebP。',400);
+ if(image.length>3.4*1024*1024)throw new AssistantError('IMAGE_TOO_LARGE','图片过大，请压缩后重新上传。',413);
+ const match=/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(image);
+ if(!match || match[2].length%4!==0)throw invalid();
+ const bytes=Buffer.from(match[2],'base64');
+ if(bytes.toString('base64')!==match[2]||!matchesContainer(bytes,match[1]))throw invalid();
+ const limit=2600;
+ try{
+  const decoder=sharp(bytes,{failOn:'warning',limitInputPixels:limit*limit});
+  const info=await decoder.metadata();
+  if(info.format!==match[1].slice(6)||!info.width||!info.height||info.width>limit||info.height>limit||
+     info.width*info.height>limit*limit||info.pages>1)throw invalid();
+  // Force a complete decode. Metadata or a thumbnail alone won't read every scanline.
+  await decoder.timeout({seconds:4}).greyscale().raw().toBuffer();
+ }catch{throw invalid();}
 }
 export function extractCompletion(payload){
  const choice=payload&&Array.isArray(payload.choices)?payload.choices[0]||{}:{};
@@ -197,6 +262,7 @@ export function buildPrompt(text,current){
  '未明确提及的参数返回 null，表示沿用当前实验值；不得编造精确数值。当前实验参数如下：'+JSON.stringify(currentContext(current)),
  '若题目明确描述改变现有实验，field.action / particle.action 用 update；明确要求添加新的区域或粒子时用 add；没有涉及则用 none。默认修改当前选中对象，不要删除其他对象。',
  '当前网页支持多个独立磁场区域和多个粒子。若题目存在多个磁场区域，必须全部配置，不得只选择其中一个。多区域配置统一放入 fields 数组，每个元素都是一个完整磁场对象；单区域旧格式 field 仍兼容。',
+ '多区域粒子锚点必须指定 anchor.fieldIndex（从 0 开始的 fields 下标）。不要同时填写有效 field 和 fields。',
  '分区磁场硬性规则：若题干说“直线 PQ 两侧存在方向相反的匀强磁场”，必须创建两个独立 halfplane 磁场，二者边界共用同一条直线、参考点和方向角，区域分别位于直线两侧，direction 一为 in、一为 out，B 大小相同。不能把它简化成一个半平面，也不能只输出一个磁场方向。第一个 fields 元素使用 action="update" 更新当前选中磁场；其余元素使用 action="add" 新增。',
  '直线方向角约定：field.angle 是沿边界线的切向方向，从 +x 轴逆时针计。直线 PQ 从左上向右下倾斜 45° 时，angle=-45°；该方向的左法线指向右上方。因此右上侧区域用 shape="halfplane",angle=-45°,direction="out"；左下侧区域用 shape="halfplane",angle=135°,direction="in"。两区域的 field.x、field.y 必须相同，表示同一条分界线经过该参考点。',
  '粒子在分界线上起射：若题目说粒子从 PQ 上的 a 点射出，优先把 a 设为坐标原点 (0,0)，两个 halfplane 的分界线都经过 a；粒子位置 x=0,y=0。水平向右表示 particle.angle=0°，不是沿 PQ 方向。若题目说经过 PQ 上的 b 点且 ab=d，保留 facts：“a、b 均在 PQ 上，ab=d”；d 是符号长度，不能从示意图像素猜测数值。',
@@ -242,9 +308,9 @@ async function deepseekFetch(url,options,deadline,attemptMs=ATTEMPT_MS){
 
 async function parseRequest(body,deadline){
  const image=typeof body.imageData==='string'?body.imageData:'',text=typeof body.text==='string'?body.text.slice(0,5000):'';
- if(!image&&!text)throw new Error('请上传题目照片或输入实验条件');
- if(image&&!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image))throw new Error('图片格式无效');
- if(image&&image.length>3.4*1024*1024)throw new Error('图片过大，请压缩后重新上传');
+ if(body.imageData!=null && typeof body.imageData!=='string')throw new AssistantError('INVALID_IMAGE','图片格式无效。',400);
+ if(!image&&!text.trim())throw new AssistantError('INVALID_REQUEST','请上传题目照片或输入实验条件。',400);
+ if(image)await validateImage(image);
  const prompt=buildPrompt(text,body.current||{}),content=[{type:'text',text:prompt}];
  if(image)content.push({type:'image_url',image_url:{url:image,detail:'original'}});
  const model=process.env.DEEPSEEK_MODEL||'deepseek-flash';
@@ -287,13 +353,15 @@ async function parseRequest(body,deadline){
   if(!['MODEL_EMPTY_OUTPUT','MODEL_INVALID_JSON'].includes(error.code) || deadline-Date.now()<MIN_RETRY_MS)throw error;
   parsed=parseJson(await requestCompletion(false));
  }
+ parsed=normalizeModelOutput(parsed);
  if(!validStructure(parsed))throw new AssistantError('MODEL_SCHEMA_INVALID','AI 返回的参数结构无效，请重新识别。');
+ if(conflictingActions(parsed))throw new AssistantError('SCENE_INVALID','同时出现互相冲突的更新动作或区域配置。',422);
  const proposal=sanitizeProposal(parsed);
  // Ignore explicit unused placeholders, but do not report a partial region list as success.
  const regions=(parsed.fields||[]).filter(f=>f.action!=='none'||f.shape!=null);
  const lostRegion=regions.length>proposal.fields.length;
  const lostShape=!proposal.fields.length && parsed.field?.shape && !proposal.field.shape;
- if(lostRegion || lostShape || !validProposal(proposal)){
+ if(lostRegion || lostShape || (parsed.particle?.preset && !proposal.particle.preset) || !validProposal(proposal)){
   throw new AssistantError('SCENE_INVALID','没有完整可用的物理配置，请核对磁场、粒子或几何关系。',422);
  }
  const context=currentContext(body.current||{}),currentField=context.selectedField,currentParticle=context.selectedParticle;
@@ -312,26 +380,46 @@ async function parseRequest(body,deadline){
  if(proposal.questions.length)addWarning('以下问题仅供核对，不会阻止应用；可以先应用配置，再在实验编辑器中修改。');
  return proposal;}
 async function transcribeRequest(body,deadline){
- const audio=typeof body.audioBase64==='string'?body.audioBase64:'';
- const mediaType=typeof body.mediaType==='string'?body.mediaType:'';
- if(!audio||audio.length>3.8*1024*1024)throw new Error('录音为空或文件过大');
- if(mediaType!=='audio/wav')throw new Error('录音格式不正确，请重新录制');
- const audioBuffer=Buffer.from(audio,'base64');
- if(audioBuffer.length>8*1024*1024)throw new Error('录音超过 DeepSeek 的 8 MiB 限制，请缩短录音');
- if(audioBuffer.length<44||audioBuffer.toString('ascii',0,4)!=='RIFF'||audioBuffer.toString('ascii',8,12)!=='WAVE')throw new Error('录音 WAV 文件结构无效，请重新录制');
- if(audioBuffer.readUInt16LE(20)!==1||audioBuffer.readUInt16LE(22)!==1||audioBuffer.readUInt16LE(34)!==16)throw new Error('录音必须为 16 位 PCM 单声道 WAV 格式');
- const form=new FormData();
- form.append('file',new Blob([audioBuffer],{type:'audio/wav'}),'physics-lab-voice.wav');
- const {response,raw}=await deepseekFetch('https://api.deepseek.com/v1/tools/asr',{method:'POST',body:form},deadline,26000);
- if(!response.ok){
-  if(response.status===401)throw new Error('DeepSeek API Key 无效或未授权，请检查 Vercel 环境变量。');
-  if(response.status===402)throw new Error('DeepSeek API 余额不足，请前往 DeepSeek 开放平台充值。');
-  if(response.status===429)throw new Error('DeepSeek 语音识别请求较多，请稍后重试。');
-  if(response.status===413)throw new Error('录音文件超过 DeepSeek 的大小限制。');
-  throw new Error('DeepSeek 语音转写暂时不可用（'+response.status+'）');
+ const audio=body.audioBase64;
+ const invalid=()=>new AssistantError('VOICE_INVALID_AUDIO','录音必须为完整的 16 位 PCM 单声道 WAV。',400);
+ if(body.mediaType!=='audio/wav'||typeof audio!=='string'||audio.length>3.8*1024*1024)throw invalid();
+ const bytes=Buffer.from(audio,'base64');
+ if(bytes.length<46||bytes.toString('base64')!==audio||bytes.toString('ascii',0,4)!=='RIFF'||
+    bytes.readUInt32LE(4)!==bytes.length-8||bytes.toString('ascii',8,12)!=='WAVE')throw invalid();
+ let fmt=false,data=false,offset=12;
+ while(offset+8<=bytes.length){
+  const name=bytes.toString('ascii',offset,offset+4),size=bytes.readUInt32LE(offset+4);
+  offset+=8;
+  if(offset+size>bytes.length)throw invalid();
+  if(name==='fmt '){
+   if(fmt||size<16||bytes.readUInt16LE(offset)!==1||bytes.readUInt16LE(offset+2)!==1||
+      !bytes.readUInt32LE(offset+4)||bytes.readUInt32LE(offset+8)!==2*bytes.readUInt32LE(offset+4)||
+      bytes.readUInt16LE(offset+12)!==2||bytes.readUInt16LE(offset+14)!==16)throw invalid();
+   fmt=true;
+  }
+  if(name==='data'){
+   if(!fmt||!size||size%2)throw invalid();
+   data=true;
+  }
+  offset+=size+(size%2);
  }
- let result;try{result=JSON.parse(raw);}catch{throw new Error('DeepSeek 语音服务返回格式异常');}
- return {text:String(result.text||'').slice(0,5000),language:null,durationInSeconds:Number.isFinite(result.duration_ms)?result.duration_ms/1000:null};
+ if(!data||offset!==bytes.length)throw invalid();
+ const form=new FormData();
+ form.append('file',new Blob([bytes],{type:'audio/wav'}),'physics-lab-voice.wav');
+ let response,raw;
+ const timeout=()=>new AssistantError('VOICE_TIMEOUT','语音转写超时，请缩短录音。',504);
+ try{
+  ({response,raw}=await deepseekFetch('https://api.deepseek.com/v1/tools/asr',{method:'POST',body:form},deadline,26000));
+ }catch(error){
+  if(error.code==='UPSTREAM_TIMEOUT')throw timeout();
+  throw new AssistantError('VOICE_NETWORK','无法连接语音转写服务。');
+ }
+ if([408,504].includes(response.status))throw timeout();
+ if(!response.ok)throw new AssistantError('VOICE_HTTP_ERROR','语音转写服务请求失败（'+response.status+'）。');
+ let result;
+ try{result=JSON.parse(raw);}catch{throw new AssistantError('VOICE_INVALID_JSON','语音转写服务返回格式异常。');}
+ if(typeof result?.text!=='string'||!result.text.trim())throw new AssistantError('VOICE_INVALID_TEXT','未获取有效语音文本，请重新录制。');
+ return {text:result.text.trim().slice(0,5000),language:null,durationInSeconds:Number.isFinite(result.duration_ms)?result.duration_ms/1000:null};
 }
 export default async function handler(req,res){
  const deadline=Date.now()+REQUEST_MS;
@@ -357,6 +445,6 @@ export default async function handler(req,res){
   json(res,400,{message:'未知的 AI 助手操作'});return;
  }catch(error){
   if(error instanceof AssistantError){json(res,error.status,{code:error.code,message:error.message});return;}
-  json(res,502,{code:'ASSISTANT_ERROR',message:String(error?.message||'AI 服务发生未知错误').slice(0,220)});
+  json(res,502,{code:'ASSISTANT_ERROR',message:'AI 服务发生异常，请稍后重试。'});
  }
 }
