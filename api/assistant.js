@@ -1,6 +1,9 @@
+import {createHash} from 'node:crypto';
+import {getFieldReferenceMeasure} from '../src/constraints.js';
+import {makeField} from '../src/physics.js';
 import sharp from 'sharp';
 import {matchesContainer} from '../src/image-container.js';
-import {isRecord, validStructure, validProposal, normalizeModelOutput, conflictingActions} from '../src/ai-contract.js';
+import {isMeasureKey, isRecord, validStructure, validProposal, normalizeModelOutput, conflictingActions, consistentParticle, protectedAdjustment} from '../src/ai-contract.js';
 
 // vercel.json allows 60 s. Reserve 8 s for platform overhead and sending the response.
 const REQUEST_MS = 52000;
@@ -70,7 +73,7 @@ export function sanitizeProposal(raw){
   startAngle:numberOrNull(arcRaw.startAngle,-3600,3600),endAngle:numberOrNull(arcRaw.endAngle,-3600,3600),
   clockwise:arcRaw.clockwise===true,closure:arcRaw.closure==='segment'?'segment':'sector'
  }:null);
- const quadrant=['NE','NW','SW','SE'].includes(field.quadrant)?field.quadrant:'NE';
+ const quadrant=['NE','NW','SW','SE'].includes(field.quadrant)?field.quadrant:null;
  const rawPoints=Array.isArray(field.points)&&field.points.length<=90?field.points:null;
  const points=rawPoints&&rawPoints.length>=3&&rawPoints.every(p=>numberOrNull(p&&p.x,-100,100)!==null&&numberOrNull(p&&p.y,-100,100)!==null)?rawPoints.map(p=>({x:numberOrNull(p.x,-100,100),y:numberOrNull(p.y,-100,100)})):null;
  const invalidPolygon=(shape==='polygon'&&!points&&!arc)||(shape==='triangle'&&!points);
@@ -82,7 +85,7 @@ export function sanitizeProposal(raw){
  if((hasArcGeometry&&shapeText&&!requestedShape)||(arcRaw&&rawPoints?.length)||(hasArcGeometry&&requestedShape&&!['arcCorner','polygon','rect'].includes(requestedShape)))throw conflict();
  if(requestedShape && rawPoints?.length && !['triangle','polygon'].includes(shape))throw conflict();
  if(field.quadrant!=null&&field.quadrant!==quadrant)throw conflict();
- const fieldHasData=[cleanShape,field.B,direction,field.x,field.y,field.w,field.h,field.r,field.angle,field.width,cleanShape?points:null,arc].some(v=>v!==null&&v!==undefined);
+ const fieldHasData=field.clearMarkers===true||field.markers?.length||[cleanShape,quadrant,field.B,direction,field.x,field.y,field.w,field.h,field.r,field.angle,field.width,cleanShape?points:null,arc].some(v=>v!==null&&v!==undefined);
  const presetAliases=new Map([['质子','proton'],['电子','electron'],['α','alpha'],['α粒子','alpha'],['alpha particle','alpha'],['中子','neutron'],['自定义','custom'],['带正电粒子','custom'],['带负电粒子','custom'],['正电粒子','custom'],['负电粒子','custom']]);
  const presetText=String(particle.preset??'').trim().toLowerCase();
  const preset=PRESETS.has(presetText)?presetText:(presetAliases.get(presetText)||(particle.chargeSign?'custom':null));
@@ -91,10 +94,10 @@ export function sanitizeProposal(raw){
  const chargeSign=['positive','negative','neutral'].includes(chargeText)?chargeText:(chargeAliases.get(chargeText)||null);
  if(chargeText&&!chargeSign)throw conflict();
 
- const particleHasData=[preset,particle.label,chargeSign,particle.m,particle.q,particle.x,particle.y,particle.v,particle.angle,particle.demoValues,particle.anchor].some(v=>v!==null&&v!==undefined&&v!==false);
+ const particleHasData=particle.clearAnchor===true||[preset,particle.label,chargeSign,particle.m,particle.q,particle.x,particle.y,particle.v,particle.angle,particle.demoValues,particle.anchor].some(v=>v!==null&&v!==undefined&&v!==false);
  const fieldAction=invalidPolygon||field.action==='none'?'none':(action(field.action)==='none'&&fieldHasData?'update':action(field.action));
  const particleAction=particle.action==='none'?'none':action(particle.action)==='none'&&particleHasData?'update':action(particle.action);
- const rawMarkers=shape==='circle'&&Array.isArray(field.markers)?field.markers.slice(0,12):[];
+ const rawMarkers=(!shape||shape==='circle')&&Array.isArray(field.markers)?field.markers.slice(0,12):[];
  const markers=rawMarkers.map(marker=>({label:typeof marker?.label==='string'?marker.label.trim().slice(0,8):'',positionAngle:numberOrNull(marker?.positionAngle,-3600,3600)})).filter(marker=>marker.label&&marker.positionAngle!==null);
  const cleanField={action:fieldAction,shape:cleanShape,B:numberOrNull(field.B,0,100),direction,x:numberOrNull(field.x,-100,100),y:numberOrNull(field.y,-100,100),w:numberOrNull(field.w,.0001,100),h:numberOrNull(field.h,.0001,100),r:numberOrNull(field.r,.0001,100),angle:numberOrNull(field.angle,-3600,3600),width:numberOrNull(field.width,.0001,100),points:cleanShape==='polygon'||cleanShape==='triangle'?points:null,arc,markers,quadrant,name:typeof field.name==='string'?field.name.slice(0,60):null};
  const anchorRaw=particle.anchor&&typeof particle.anchor==='object'?particle.anchor:null;
@@ -105,6 +108,17 @@ export function sanitizeProposal(raw){
   if(positionAngle!==null)anchor={kind:'circleBoundaryPoint',positionAngle};
  }
  const cleanParticle={action:particleAction,preset,label:typeof particle.label==='string'?particle.label.slice(0,50):null,chargeSign,m:numberOrNull(particle.m,1e-40,1e-12),q:numberOrNull(particle.q,-1e-12,1e-12),x:numberOrNull(particle.x,-100,100),y:numberOrNull(particle.y,-100,100),v:numberOrNull(particle.v,0,1e9),angle:numberOrNull(particle.angle,-3600,3600),demoValues:particle.demoValues===true,anchor};
+ if(shape==='arcCorner' && hasArcGeometry){
+  for(const [key,center] of [['x','cx'],['y','cy']]){
+   if(arcRaw[center]==null)continue;
+   if(cleanField[key]!=null && cleanField[key]!==arcRaw[center])throw conflict();
+   cleanField[key]=arcRaw[center];
+  }
+ }
+ if(field.clearMarkers===true)cleanField.clearMarkers=true;
+ if(particle.clearAnchor===true)cleanParticle.clearAnchor=true;
+ if(field.targetId!=null)cleanField.targetId=field.targetId;
+ if(particle.targetId!=null)cleanParticle.targetId=particle.targetId;
  if(cleanField.action==='none')Object.keys(cleanField).forEach(k=>{if(k!=='action')cleanField[k]=null;});
  if(cleanParticle.action==='none')Object.keys(cleanParticle).forEach(k=>{if(k!=='action')cleanParticle[k]=null;});
  const warnings=textList(raw.warnings),questions=textList(raw.questions),assumptions=textList(raw.assumptions),facts=textList(raw.facts,16);
@@ -112,16 +126,18 @@ export function sanitizeProposal(raw){
  if(shapeText&&!requestedShape)warnings.push('识别到当前实验室暂不支持的磁场形状；为避免错误建模，本次不直接应用该形状。');
  if(invalidPolygon)warnings.push('未能完整识别多边形的全部顶点；为避免生成错误区域，本次暂不应用该磁场形状。');
  const relationRaw=raw.relation&&typeof raw.relation==='object'?raw.relation:null;
- const measureKeys=new Set(['radius','arcRadius','width','height','diagonal','stripWidth','sideAB','sideBC','sideCD','sideDE','sideEF','sideFG','sideGH','sideHI','sideIJ','sideJK','sideKL','sideLM','sideMN','sideNO','sideOP','sidePQ','sideQR','sideRS','sideST','sideTU','sideUV','sideVW','sideWX','sideXY','sideYZ','sideZA']);
  let relation=null;
  if(relationRaw&&relationRaw.enabled===true&&relationRaw.type==='orbit_radius_ratio'){
   const source=String(relationRaw.source??'').trim().toLowerCase();
   if(source!=='stem')warnings.push('识别到的轨迹半径比例没有明确证明来自题干已知条件（可能来自选择题选项），为避免把待验证选项误当成已知条件，本次不自动应用该比例。');
   else{
-   const measureKey=typeof relationRaw.measureKey==='string'&&measureKeys.has(relationRaw.measureKey)?relationRaw.measureKey:null;
+   const measureKey=isMeasureKey(relationRaw.measureKey)?relationRaw.measureKey:null;
    const ratio=numberOrNull(relationRaw.ratio,.0001,10000);
    if(measureKey&&ratio!==null){
     relation={enabled:true,type:'orbit_radius_ratio',measureKey,ratio,adjust:['speed','field','none'].includes(relationRaw.adjust)?relationRaw.adjust:'speed'};
+    for(const k of ['fieldIndex','particleIndex','fieldId','particleId']){
+     if(relationRaw[k]!=null)relation[k]=relationRaw[k];
+    }
    }else warnings.push('识别到轨迹半径与几何尺寸的比例关系，但参照量或比例未通过校验；请在比例关系控制面板中设置。');
   }
  }
@@ -130,7 +146,7 @@ export function sanitizeProposal(raw){
   const normalized=sanitizeProposal({field:item,particle:{action:'none'},relation:{enabled:false},facts:[],questions:[],warnings:[],assumptions:[],confidence:confidence??0.5});
   warnings.push(...normalized.warnings.map(message=>`第${index+1}个磁场区域：${message}`));
   // Only the first region can address the selected object. Later regions are distinct.
-  if(index>0 && normalized.field.action==='update')normalized.field.action='add';
+  if(index>0 && normalized.field.action==='update' && !normalized.field.targetId)normalized.field.action='add';
   return normalized.field;
  }).filter(item=>item&&item.action!=='none'&&item.shape):[];
  if(anchorRaw&&fields.length){
@@ -147,7 +163,28 @@ export function sanitizeProposal(raw){
  if(anchorRaw&&!fields.length && ((anchorRaw.fieldIndex??0)!==0||
      (anchorRaw.fieldId!=null&&anchorRaw.fieldId!==field.id)))throw conflict();
  if(anchorRaw&&!cleanParticle.anchor)throw conflict();
- return {summary:typeof raw.summary==='string'?raw.summary.slice(0,400):'已完成参数提取。',field:fields.length?{action:'none'}:cleanField,fields,particle:cleanParticle,relation,facts,questions,warnings,assumptions,confidence:confidence===null?0.5:confidence};
+ if(!consistentParticle(cleanParticle))throw new AssistantError('SCENE_INVALID','粒子种类、电性、电荷量或质量冲突，请核对。',422);
+ if(relation){
+  const regions=fields.length?fields:cleanField.action!=='none'?[cleanField]:[];
+  const rawRegions=fields.length?raw.fields:[field];
+  if(regions.length){
+   const candidates=regions.map((f,i)=>i).filter(i=>{
+    const f=regions[i];
+    return (relation.fieldIndex==null||relation.fieldIndex===i) &&
+      (relation.fieldId==null||relation.fieldId===rawRegions[i].id||relation.fieldId===f.targetId) &&
+      (!f.shape||getFieldReferenceMeasure(makeField(f.shape,f),relation.measureKey));
+   });
+   if(candidates.length!==1)throw new AssistantError('SCENE_INVALID','请核对比例对应的磁场区域及几何参照量。',422);
+   if(fields.length)relation.fieldIndex=candidates[0];
+   delete relation.fieldId;
+  }
+  if(relation.particleId!=null && cleanParticle.action!=='none'){
+   if(relation.particleId!==particle.id && relation.particleId!==cleanParticle.targetId)throw conflict();
+   delete relation.particleId;
+  }
+  relation.adjust=protectedAdjustment(relation.adjust,cleanParticle.v!=null,regions[relation.fieldIndex??0]?.B!=null);
+ }
+ return {clearRelation:raw.clearRelation===true,summary:typeof raw.summary==='string'?raw.summary.slice(0,400):'已完成参数提取。',field:fields.length?{action:'none'}:cleanField,fields,particle:cleanParticle,relation,facts,questions,warnings,assumptions,confidence:confidence===null?0.5:confidence};
 }
 // JSON.parse validates the grammar first. Walk only its validated tokens to
 // catch duplicate keys (including escaped keys) before using the parsed value.
@@ -229,7 +266,7 @@ export function extractCompletion(payload){
  const text=Array.isArray(content)?content.map(part=>part&&String(part.text||part.output_text||'')).join('\n'):(typeof content==='string'?content:'');
  return {text,finishReason:choice.finish_reason||null,refusal:typeof message.refusal==='string'?message.refusal:null};
 }
-function currentContext(current){const fields=Array.isArray(current.fields)?current.fields:[],particles=Array.isArray(current.particles)?current.particles:[],field=fields.find(x=>x.id===current.selectedField)||fields[0]||null,particle=particles.find(x=>x.id===current.selectedParticle)||particles[0]||null;const pick=(obj,keys)=>obj?Object.fromEntries(keys.filter(k=>obj[k]!==undefined).map(k=>[k,obj[k]])):null;return {selectedField:pick(field,['id','shape','B','direction','x','y','w','h','r','angle','width','points','arc','quadrant','enabled','name']),fields:fields.slice(0,8).map(item=>pick(item,['id','shape','B','direction','x','y','angle','enabled','name'])),selectedParticle:pick(particle,['id','preset','label','m','q','x','y','v','angle','anchor']),fieldCount:fields.length,particleCount:particles.length};}
+function currentContext(current){const fields=Array.isArray(current.fields)?current.fields:[],particles=Array.isArray(current.particles)?current.particles:[],field=fields.find(x=>x.id===current.selectedField)||fields[0]||null,particle=particles.find(x=>x.id===current.selectedParticle)||particles[0]||null;const pick=(obj,keys)=>obj?Object.fromEntries(keys.filter(k=>obj[k]!==undefined).map(k=>[k,obj[k]])):null;return {selectedField:pick(field,['id','shape','B','direction','x','y','w','h','r','angle','width','points','arc','quadrant','enabled','name']),fields:fields.slice(0,8).map(item=>pick(item,['id','shape','B','givenB','direction','x','y','r','angle','enabled','name'])),particles:particles.slice(0,8).map(item=>pick(item,['id','label','preset','v','givenV'])),selectedParticle:pick(particle,['id','preset','label','m','q','x','y','v','angle','anchor']),fieldCount:fields.length,particleCount:particles.length};}
 export function buildPrompt(text,current){
  return [
  '你是高中物理实验参数提取器，不负责求解题目。把题干和示意图中的实验条件转换成当前网站可运行的磁场与粒子配置。',
@@ -262,6 +299,8 @@ export function buildPrompt(text,current){
  '未明确提及的参数返回 null，表示沿用当前实验值；不得编造精确数值。当前实验参数如下：'+JSON.stringify(currentContext(current)),
  '若题目明确描述改变现有实验，field.action / particle.action 用 update；明确要求添加新的区域或粒子时用 add；没有涉及则用 none。默认修改当前选中对象，不要删除其他对象。',
  '当前网页支持多个独立磁场区域和多个粒子。若题目存在多个磁场区域，必须全部配置，不得只选择其中一个。多区域配置统一放入 fields 数组，每个元素都是一个完整磁场对象；单区域旧格式 field 仍兼容。',
+ '比例关系 relation.fieldIndex 单独指定对应的 fields 下标（从 0 开始），particleIndex=0 表示本次粒子。绝不以最后一个区域代替不明确的目标。直径用 diameter，闭合边按实际顶点顺序如 sideCA 或 sideDA。修改指定已有对象可填写 targetId；仅比例变更可提供已有 fieldId 和 particleId。',
+ '只有明确要求删除才设置 particle.clearAnchor=true、field.clearMarkers=true 或顶层 clearRelation=true。null 和空数组不表示删除。仅改象限无需重复 shape。',
  '多区域粒子锚点必须指定 anchor.fieldIndex（从 0 开始的 fields 下标）。不要同时填写有效 field 和 fields。',
  '分区磁场硬性规则：若题干说“直线 PQ 两侧存在方向相反的匀强磁场”，必须创建两个独立 halfplane 磁场，二者边界共用同一条直线、参考点和方向角，区域分别位于直线两侧，direction 一为 in、一为 out，B 大小相同。不能把它简化成一个半平面，也不能只输出一个磁场方向。第一个 fields 元素使用 action="update" 更新当前选中磁场；其余元素使用 action="add" 新增。',
  '直线方向角约定：field.angle 是沿边界线的切向方向，从 +x 轴逆时针计。直线 PQ 从左上向右下倾斜 45° 时，angle=-45°；该方向的左法线指向右上方。因此右上侧区域用 shape="halfplane",angle=-45°,direction="out"；左下侧区域用 shape="halfplane",angle=135°,direction="in"。两区域的 field.x、field.y 必须相同，表示同一条分界线经过该参考点。',
@@ -276,7 +315,7 @@ export function buildPrompt(text,current){
  'questions 只用于真正无法从题干或图示判断、且会改变实验含义的关键信息；不能用于要求用户补充题目没有给出的数值。普通不确定性、符号量和演示初值都写入 assumptions 或 warnings。',
   '置信度规则：只有区域形状、关键边界、粒子电性、初速度方向和主要几何关系都能从题目明确确认时，confidence 才可高于 0.85；关键点或方向看不清时降低置信度并写明具体不确定项。',
  '没有圆弧时 field.arc 必须为 null；识别到圆弧时才返回 arc 对象。只返回一个 JSON 对象，不要 Markdown，不要解释推理过程。严格结构：',
- '{"summary":"简短说明","field":{"action":"none","shape":null,"B":null,"direction":null,"x":null,"y":null,"w":null,"h":null,"r":null,"angle":null,"width":null,"points":null,"arc":null,"markers":null,"quadrant":null,"name":null},"fields":[{"action":"update|add|none","shape":"plane|halfplane|strip|rect|circle|triangle|polygon|arcCorner|null","B":null,"direction":"in|out|null","x":null,"y":null,"w":null,"h":null,"r":null,"angle":null,"width":null,"points":null,"arc":null,"markers":null,"quadrant":"NE|NW|SW|SE|null","name":null}],"particle":{"action":"update|add|none","preset":"proton|electron|alpha|neutron|custom|null","label":null,"chargeSign":"positive|negative|neutral|null","m":null,"q":null,"x":null,"y":null,"v":null,"angle":null,"demoValues":false,"anchor":{"kind":"arcCornerO|circleBoundaryPoint","offsetRadius":2,"positionAngle":-90}},"relation":{"enabled":false,"type":"orbit_radius_ratio","source":"stem|option|null","measureKey":"radius|arcRadius|width|height|diagonal|stripWidth|sideAB|sideBC|null","ratio":null,"adjust":"speed|field|none"},"facts":[],"assumptions":[],"questions":[],"warnings":[],"confidence":0.0}',
+ '{"summary":"简短说明","field":{"action":"none","shape":null,"B":null,"direction":null,"x":null,"y":null,"w":null,"h":null,"r":null,"angle":null,"width":null,"points":null,"arc":null,"markers":null,"quadrant":null,"name":null},"fields":[{"action":"update|add|none","shape":"plane|halfplane|strip|rect|circle|triangle|polygon|arcCorner|null","B":null,"direction":"in|out|null","x":null,"y":null,"w":null,"h":null,"r":null,"angle":null,"width":null,"points":null,"arc":null,"markers":null,"quadrant":"NE|NW|SW|SE|null","name":null}],"particle":{"action":"update|add|none","preset":"proton|electron|alpha|neutron|custom|null","label":null,"chargeSign":"positive|negative|neutral|null","m":null,"q":null,"x":null,"y":null,"v":null,"angle":null,"demoValues":false,"anchor":{"kind":"arcCornerO|circleBoundaryPoint","offsetRadius":2,"positionAngle":-90}},"relation":{"enabled":false,"type":"orbit_radius_ratio","fieldIndex":null,"particleIndex":null,"source":"stem|option|null","measureKey":"radius|arcRadius|width|height|diagonal|stripWidth|sideAB|sideBC|null","ratio":null,"adjust":"speed|field|none"},"facts":[],"assumptions":[],"questions":[],"warnings":[],"confidence":0.0}',
  '用户补充或口述内容：'+(text||'无，请从图片识别。')
  ].join('\n');
 }
@@ -304,6 +343,87 @@ async function deepseekFetch(url,options,deadline,attemptMs=ATTEMPT_MS){
   if(error instanceof AssistantError)throw error;
   throw new AssistantError('UPSTREAM_NETWORK','无法连接 AI 模型服务，请稍后重试。');
  }finally{clearTimeout(timer);}
+}
+
+// IDs come from the submitted snapshot. Never match objects by geometry or
+// let the model choose whether the user's previous scene should be replaced.
+function bindExperiment(proposal,current,intent,image,text){
+ const invalid=message=>{throw new AssistantError('SCENE_INVALID',message,422);};
+ const fields=current.fields||[],particles=current.particles||[],previous=current.aiScene;
+ const patches=proposal.fields.length?proposal.fields:proposal.field.action==='none'?[]:[proposal.field];
+ const particle=proposal.particle.action==='none'?null:proposal.particle;
+ const key=createHash('sha256').update(image).update('\0').update(text.trim()).digest('hex');
+ const automatic=!intent||intent==='auto';
+ // A standalone add must not replace the active question. Remember its
+ // destinations separately so a retry of that input does not append again.
+ const addition=automatic && !proposal.fields.length &&
+   (patches[0]?.action==='add'||particle?.action==='add');
+ const last=addition && current.aiAddition?.key===key?current.aiAddition:null;
+ if(automatic){
+  const targeted=patches.some(f=>f.targetId)||particle?.targetId;
+  const scene=!targeted && !addition && (proposal.fields.length || (image&&patches[0]?.shape));
+  intent=scene?(previous?.key===key?'retry':'new'):'edit';
+ }
+ if(!['new','retry','edit','add'].includes(intent))invalid('请选择实验应用方式。');
+ if(intent==='retry'&&!previous)invalid('没有可以重新识别的 AI 实验，请先建立新题。');
+ const scene=intent==='new'||intent==='retry';
+ if((intent==='new'||intent==='add') && patches.some(f=>!f.shape))
+  invalid('建立新区域需要形状，局部修改请选择修改当前实验。');
+ const lookup=(list,id)=>{
+  if(!list.some(item=>item.id===id))invalid('目标对象不存在，请重新选择。');
+  return id;
+ };
+ function target(patch,list,prior,selected,starter,added){
+  if(intent==='add')return null;
+  if(scene){
+   if(patch.targetId!=null && patch.targetId!==prior)invalid('指定对象与 AI 场景不一致，请选择修改当前实验。');
+   if(prior && list.some(x=>x.id===prior))return prior;
+   if(!previous && starter && patch.action==='update' && list.some(x=>x.id===starter))return starter;
+   return null;
+  }
+  if(patch.action==='add'){
+   if(patch.targetId)invalid('新增对象不能同时指定更新目标。');
+   return added && list.some(x=>x.id===added)?added:null;
+  }
+  const id=patch.targetId??selected;
+  if(id==null && !list.length)return null;
+  return lookup(list,id);
+ }
+ const fieldIds=patches.map((f,i)=>target(f,fields,previous?.fieldIds?.[i],current.selectedField,i===0?current.aiDefaults?.fieldId:null,last?.fieldId));
+ const particleId=particle?target(particle,particles,previous?.particleId,current.selectedParticle,current.aiDefaults?.particleId,last?.particleId):null;
+ const used=fieldIds.filter(Boolean);
+ if(patches.some((f,i)=>!f.shape&&!fieldIds[i]&&fields.length))
+  invalid('找不到需要修改的磁场，请核对目标区域。');
+ if(new Set(used).size!==used.length)invalid('多个区域指向同一个磁场，请核对。');
+ proposal.plan={intent,key,fieldIds,particleId,addition};
+ // Make review cards reflect the actual operation, including a reused slot.
+ patches.forEach((f,i)=>{if(fields.length)f.action=fieldIds[i]?'update':'add';});
+ if(particle && particles.length)particle.action=particleId?'update':'add';
+ const r=proposal.relation;
+ if(!r)return;
+ function reference(list,id,kind){
+  if(id!=null)return lookup(list,id);
+  if(list.length>1)invalid('存在多个'+kind+'，请核对比例的目标。');
+  return list[0]?.id;
+ }
+ if(!patches.length){
+  if(r.fieldIndex!=null)invalid('比例对应的磁场下标无效。');
+  const id=reference(fields,r.fieldId,'磁场');
+  if(id!=null)r.fieldId=id;
+ }
+ if(!particle){
+  if(r.particleIndex!=null)invalid('比例对应的粒子下标无效。');
+  const id=reference(particles,r.particleId,'粒子');
+  if(id!=null)r.particleId=id;
+ }
+ const index=r.fieldIndex??0;
+ const f=fields.find(x=>x.id===(r.fieldId??fieldIds[index]));
+ const p=particles.find(x=>x.id===(r.particleId??particleId));
+ if(!patches[index]?.shape && f && !getFieldReferenceMeasure(f,r.measureKey))
+  invalid('几何参照量不适用于当前磁场，请核对。');
+ const preserve=intent!=='new';
+ r.adjust=protectedAdjustment(r.adjust,particle?.v!=null||((preserve||!particle)&&p?.givenV),
+  patches[index]?.B!=null||((preserve||!patches.length)&&f?.givenB));
 }
 
 async function parseRequest(body,deadline){
@@ -364,13 +484,15 @@ async function parseRequest(body,deadline){
  if(lostRegion || lostShape || (parsed.particle?.preset && !proposal.particle.preset) || !validProposal(proposal)){
   throw new AssistantError('SCENE_INVALID','没有完整可用的物理配置，请核对磁场、粒子或几何关系。',422);
  }
- const context=currentContext(body.current||{}),currentField=context.selectedField,currentParticle=context.selectedParticle;
+ const current=body.current||{};
+ bindExperiment(proposal,current,body.intent,image,text);
+ const context=currentContext(current),currentField=context.selectedField,currentParticle=context.selectedParticle;
  const f=proposal.field,p=proposal.particle;
  const addWarning=message=>{if(!proposal.warnings.includes(message))proposal.warnings.push(message);};
  if(f.action!=='none'){
   if(f.B===null&&!(proposal.relation?.enabled&&proposal.relation.adjust==='field'))addWarning(currentField?'磁感应强度 B 未给出具体数值，应用时沿用当前磁场强度。':'磁感应强度 B 未给出具体数值，应用时使用 0.05 T 演示初值，可自行调整。');
-  if(f.shape==='arcCorner'&&f.r===null)addWarning('圆弧半径 R 未给出具体数值；应用时暂用 0.045 m 作为可修改的演示尺度，O 点仍按 PO=2R 自动定位，不代表题目给定数值。');
-  else if(f.arc&&f.r===null)addWarning('圆弧半径 R 未给出具体数值，应用时先使用 0.045 m 演示初值；可在磁场编辑器中修改 R。');
+  if(f.shape==='arcCorner'&&f.r===null)addWarning('圆弧半径 R 未给出具体数值；应用时保留已有半径或采用 0.045 m 演示尺度，O 点仍按 PO=2R 自动定位，不代表题目给定数值。');
+  else if(f.arc&&f.r===null)addWarning('圆弧半径 R 未给出具体数值，应用时保留原半径或使用 0.045 m 演示初值。');
   else if(f.shape==='circle'&&f.r===null)addWarning('圆形区域半径未给出具体数值，应用时沿用当前半径或使用演示初值。');
  }
  if(p.action!=='none'){

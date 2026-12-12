@@ -761,9 +761,9 @@ test('unknown exceptions never echo input in response',async t=>{
 test('production route, cache versions and CI decoder installation',()=>{
  assert.equal(assistantUrl('charged-particle-lab.vercel.app'),'/api/assistant');
  const source=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
- assert.match(source('index.html'),/src\/app\.js\?v=1\.10\.1/);
- assert.match(source('src/app.js'),/ai-assistant\.js\?v=1\.10\.1/);
- assert.match(source('src/ai-assistant.js'),/ai-contract\.js\?v=1\.10\.1/);
+ assert.match(source('index.html'),/src\/app\.js\?v=1\.10\.2/);
+ assert.match(source('src/app.js'),/ai-assistant\.js\?v=1\.10\.2/);
+ assert.match(source('src/ai-assistant.js'),/ai-contract\.js\?v=1\.10\.2/);
  for(const job of ['deploy','test'])assert.match(source('.github/workflows/'+job+'.yml'),/npm ci[\s\S]+npm test/);
 });
 
@@ -803,4 +803,88 @@ test('external cancellation clears timer before an uncooperative transport settl
  assert.equal(clear.mock.callCount(),1);
  release(Response.json({ok:true,proposal:sanitizeProposal({field:circle})}));
  await assert.rejects(promise,{code:'CANCELLED'});
+});
+
+// These use the production handler. Only the outbound completion is replaced.
+const ratioFor=(measureKey,extra={})=>({enabled:true,type:'orbit_radius_ratio',source:'stem',measureKey,ratio:2,...extra});
+const corners=[{x:0,y:0},{x:.03,y:0},{x:.03,y:.04},{x:0,y:.04},{x:-.01,y:.02}];
+for(const [field,keys] of [
+ [{shape:'triangle',points:corners.slice(0,3)},['sideAB','sideBC','sideCA']],
+ [{shape:'polygon',points:corners.slice(0,4)},['sideAB','sideBC','sideCD','sideDA']],
+ [{shape:'polygon',points:corners},['sideEA']],
+ [{shape:'circle',r:.03},['radius','diameter']],
+ [{shape:'rect',w:.03,h:.04},['width','height']]
+]){
+ for(const key of keys)test('handler keeps '+field.shape+' '+field.points?.length+' '+key,async t=>{
+  backend(t,[{content:JSON.stringify({field,relation:ratioFor(key)})}]);
+  const result=await invoke();
+  assert.equal(result.proposal.relation.measureKey,key);
+ });
+}
+for(const [name,item] of [
+ ['triangle absent side',{field:{shape:'triangle',points:corners.slice(0,3)},relation:ratioFor('sideCD')}],
+ ['rect radius',{field:{shape:'rect'},relation:ratioFor('radius')}],
+ ['two possible circles',{fields:[circle,circle],relation:ratioFor('radius')}],
+ ['bad explicit region',{fields:[circle,{shape:'plane'}],relation:ratioFor('radius',{fieldIndex:1})}],
+ ['positive electron',{particle:{preset:'electron',chargeSign:'positive'}}],
+ ['wrong electron mass',{particle:{preset:'electron',m:1.67e-27}}],
+ ['neutral alpha',{particle:{preset:'alpha',q:0}}],
+ ['negative proton',{particle:{preset:'proton',q:-1.6e-19}}],
+ ['missing entry angle',{field:circle,particle:{preset:'proton',anchor:{kind:'circleBoundaryPoint'}}}],
+ ['clear and set anchor',{field:circle,particle:{clearAnchor:true,anchor:{kind:'circleBoundaryPoint',positionAngle:40}}}],
+ ['clear and set ratio',{field:circle,relation:ratioFor('radius'),clearRelation:true}]
+]){
+ test('handler refuses '+name,async t=>{
+  backend(t,[{content:JSON.stringify(item)}]);
+  const result=await invoke();
+  assert.equal(result.code,'SCENE_INVALID');
+  assert.equal(result.status,422);
+ });
+}
+test('handler binds original indices past placeholders and resolves local IDs',async t=>{
+ const inputs=[{fieldIndex:1},{fieldId:'A'}].map(ref=>({
+  fields:[{action:'none'},{...circle,id:'A'},{...circle,id:'B'}],
+  particle:{preset:'proton',id:'p'},relation:ratioFor('radius',{...ref,particleId:'p'})
+ }));
+ backend(t,inputs.map(item=>({content:JSON.stringify(item)})));
+ for(const item of inputs)assert.equal((await invoke()).proposal.relation.fieldIndex,0);
+});
+test('handler rejects ambiguous existing particles and stale update targets',async t=>{
+ const current={fields:[{...circle,id:'one'}],particles:[{id:'a'},{id:'b'}]};
+ backend(t,[{relation:ratioFor('radius')},{particle:{targetId:'gone',v:300}}].map(value=>({content:JSON.stringify(value)})));
+ for(let i=0;i<2;i++)assert.equal((await invoke('POST',origin,{action:'parse',text:'test',current})).status,422);
+});
+test('incomplete optional marker warns without discarding its valid siblings',async t=>{
+ const good={label:'Q',positionAngle:75};
+ backend(t,[{content:JSON.stringify({field:{...circle,markers:[good,{label:'P',positionAngle:null}]}})}]);
+ const {proposal}=await invoke();
+ assert.deepEqual(proposal.field.markers,[good]);
+ assert.match(proposal.warnings.join(' '),/标注/);
+});
+test('explicit values override contradictory adjustment instructions',async t=>{
+ const cases=[[.05,12345,'speed','none'],[null,12345,'speed','field'],[.05,null,'field','speed']];
+ backend(t,cases.map(([B,v,adjust])=>({content:JSON.stringify({
+  field:{...circle,B},particle:{preset:'proton',v},relation:ratioFor('radius',{adjust})
+ })})));
+ for(const [,,,expected] of cases)assert.equal((await invoke()).proposal.relation.adjust,expected);
+});
+test('release resources and branch checks cover the updated application',()=>{
+ const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
+ assert.match(read('.github/workflows/test.yml'),/branches:.*"fix\/\*\*"/);
+ assert.match(read('src/app.js'),/constraints\.js\?v=1\.10\.2/);
+ assert.match(read('index.html'),/accept="image\/png,image\/jpeg,image\/webp"/);
+});
+test('corner center is retained and incompatible centers are refused',async t=>{
+ const field={shape:'arcCorner',arc:{cx:.02,cy:.03,startAngle:0,endAngle:90}};
+ backend(t,[field,{...field,x:.04}].map(f=>({content:JSON.stringify({field:f})})));
+ const {proposal}=await invoke();
+ assert.equal(proposal.field.x,.02);
+ assert.equal(proposal.field.y,.03);
+ assert.equal((await invoke()).status,422);
+});
+test('client refuses a plan missing a runtime target slot',async t=>{
+ const proposal=sanitizeProposal({field:circle});
+ proposal.plan={intent:'edit',key:'0'.repeat(64),fieldIds:[],particleId:null};
+ browser(t,async()=>Response.json({ok:true,proposal}));
+ await assert.rejects(apiRequest({action:'parse',text:'circle'}),{code:'SCENE_INVALID'});
 });

@@ -309,10 +309,10 @@ body.minimal-lab{background:#f5f5f3;color:#202c35;font:15px system-ui,-apple-sys
       <button type="button" data-ai-mode="voice" aria-pressed="false">语音描述</button>
     </div>
     <section id="aiPhotoPanel" class="ai-input-panel">
-      <input id="aiImageInput" type="file" accept="image/*" hidden>
+      <input id="aiImageInput" type="file" accept="image/png,image/jpeg,image/webp" hidden>
       <label class="ai-upload-zone" for="aiImageInput" id="aiUploadZone">
         <span class="ai-upload-icon">▧</span><b>拍摄或选择物理题目</b>
-        <small>可直接拍照，也可从相册或文件中选择已有图片；尽量包含完整题干、公式和示意图</small>
+        <small>支持 PNG、JPEG、WebP。HEIC / HEIF 请先转换格式。请保留完整题干和示意图。</small>
         <span class="ai-upload-action">拍照 / 从相册选择</span>
       </label>
       <div id="aiImagePreviewWrap" class="ai-image-preview" hidden>
@@ -327,6 +327,15 @@ body.minimal-lab{background:#f5f5f3;color:#202c35;font:15px system-ui,-apple-sys
       </div>
       <p class="ai-hint">例如：“设置一个 0.05 T、方向向里的矩形磁场，发射一个速度为 2×10⁵ m/s、方向为 30° 的质子。”</p>
     </section>
+    <label class="ai-text-label" for="aiIntent">应用方式
+      <select id="aiIntent">
+        <option value="auto">自动判断</option>
+        <option value="new">建立新题，替换上次 AI 场景</option>
+        <option value="retry">重新识别上次 AI 题目</option>
+        <option value="edit">修改当前实验</option>
+        <option value="add">主动新增，保留现有对象</option>
+      </select>
+    </label>
     <label class="ai-text-label" for="aiTextInput">补充说明 / 语音转写文本</label>
     <textarea id="aiTextInput" rows="3" placeholder="可以补充题目条件，也可以在这里修改语音转写结果……"></textarea>
     <div class="ai-assistant-actions">
@@ -351,6 +360,6 @@ body.minimal-lab{background:#f5f5f3;color:#202c35;font:15px system-ui,-apple-sys
   </div>
 </dialog>
 
-  <script type="module" src="./src/app.js?v=1.10.1"></script>
+  <script type="module" src="./src/app.js?v=1.10.2"></script>
 </body>
 </html>

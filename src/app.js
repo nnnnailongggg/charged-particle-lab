@@ -3,10 +3,11 @@ import {
   simulateParticle, stateAt, trajectoryCircle, orbitMetrics, helixMetrics,
   orbitStudySeries, circularMagneticFocus, circularMagneticDivergence, helixStateAt,
 } from './physics.js?v=1.7.3';
-import { getFieldReferenceMeasures, solveOrbitRadiusRatio } from './constraints.js?v=1.0.0';
+import {consistentParticle,protectedAdjustment} from './ai-contract.js?v=1.10.2';
+import { getFieldReferenceMeasure, getFieldReferenceMeasures, solveOrbitRadiusRatio } from './constraints.js?v=1.10.2';
 import { parseMathExpression } from './math-expression.js?v=1.0.0';
 import { bindV12 } from './v12.js?v=1.2.5';
-import { initAIAssistant } from './ai-assistant.js?v=1.10.1';
+import { initAIAssistant } from './ai-assistant.js?v=1.10.2';
 
 const $ = (id) => document.getElementById(id);
 const TAU = Math.PI * 2;
@@ -49,7 +50,7 @@ let helixState={B:.05,v:3e5,angle:55,preset:'proton',time:0,playing:false,yaw:-.
 function createParticle(preset='proton',values={}){
   const base=preset==='custom'?{label:'自定义粒子',m:CONSTANTS.mp,q:CONSTANTS.e,color:'#32866a'}:(PARTICLE_PRESETS[preset]||PARTICLE_PRESETS.proton);
   const m=values.m??base.m,q=values.q??base.q,v=values.v??2e5,angle=values.angle??0;
-  return {id:values.id??`p-${Date.now()}-${Math.random().toString(36).slice(2,5)}`,label:values.label??base.label,preset,m,q,x:values.x??-.075,y:values.y??0,v,angle,vx:v*Math.cos(angle*Math.PI/180),vy:v*Math.sin(angle*Math.PI/180),anchor:values.anchor&&typeof values.anchor==='object'?{...values.anchor}:null,demoValues:values.demoValues===true,color:values.color??base.color};
+  return {id:values.id??`p-${Date.now()}-${Math.random().toString(36).slice(2,5)}`,label:values.label??base.label,preset,m,q,x:values.x??-.075,y:values.y??0,v,angle,vx:v*Math.cos(angle*Math.PI/180),vy:v*Math.sin(angle*Math.PI/180),anchor:values.anchor&&typeof values.anchor==='object'?{...values.anchor}:null,givenV:values.givenV===true,demoValues:values.demoValues===true,color:values.color??base.color};
 }
 function syncGeometryAnchors(){
   for(const p of state.particles){
@@ -466,7 +467,7 @@ function renderFieldEditor(){
     else if(key==='arcStartAngle')f.arc={...f.arc,startAngle:Number(input.value)};
     else if(key==='arcEndAngle')f.arc={...f.arc,endAngle:Number(input.value)};
     else f[key]=Number(input.value);
-    if(key==='B')f.demoB=false;
+    if(key==='B'){f.demoB=false;f.givenB=true;}
     if(f.arc)f.points=makeArcSectorPoints({...f.arc,radius:f.r},f.r);
     syncGeometryAnchors();reapplyRelationAfterEdit();
     rebuildTrajectories(true);renderFieldList();renderParticleList();
@@ -488,6 +489,7 @@ function renderParticleEditor(){
       if(input.type!=='text'&&(input.value.trim()===''||!Number.isFinite(v)))return false;
       if(k==='xcm'){p.x=v/100;p.anchor=null;}else if(k==='ycm'){p.y=v/100;p.anchor=null;}else if(k==='angle'){p.angle=v;if(p.anchor?.kind==='arcCornerO')p.anchor=null;}else if(k==='energyEV')p.v=Math.sqrt(Math.max(0,2*v*CONSTANTS.e/p.m));else p[k]=v;
       if(['m','q','v','energyEV'].includes(k))p.demoValues=false;
+      if(k==='v'||k==='energyEV')p.givenV=true;
       if(k==='m')p.m=Math.max(1e-40,p.m);
       if(['v','angle','energyEV','m'].includes(k)){p.v=Math.max(0,p.v);p.vx=p.v*Math.cos(p.angle*Math.PI/180);p.vy=p.v*Math.sin(p.angle*Math.PI/180);}
       reapplyRelationAfterEdit();
@@ -506,6 +508,9 @@ function addField(shape){
 function addParticle(preset='proton',x=-.075,y=0){const p=createParticle(preset,{x,y,color:colorSet[state.particles.length%colorSet.length]});state.particles.push(p);state.selectedParticle=p.id;if(!state.relation.enabled)state.relation.particleId=p.id;renderParticleList();rebuildTrajectories(true);}
 function setParticlesFromPreset(items){state.particles=items.map((p,i)=>createParticle(p.preset||'proton',{...p,id:`p-${Date.now()}-${i}`,color:p.color||colorSet[i%colorSet.length]}));state.selectedParticle=state.particles[0]?.id||null;renderParticleList();}
 function loadMagnetPreset(name){
+  state.aiScene=null;
+  state.aiDefaults=null;
+  state.aiAddition=null;
   state.relation.enabled=false;
   state.history=[];state.overlay=false;$('overlayTrails').checked=false;
   const baseParticle={preset:'proton',x:-.075,y:0,v:2e5,angle:0};
@@ -826,7 +831,7 @@ function bindBeam(){
 }
 
 // Experiment persistence and exports.
-function configSnapshot(){return {version:2,createdAt:new Date().toISOString(),fields:state.fields,particles:state.particles.map(p=>({...p})),selectedField:state.selectedField,selectedParticle:state.selectedParticle,relation:{...state.relation},showGrid:state.showGrid,showVectors:state.showVectors,showCircle:state.showCircle,showCenters:state.showCenters,showEntry:state.showEntry,showForce:state.showForce,showLabels:state.showLabels};}
+function configSnapshot(){return {version:2,aiAddition:state.aiAddition??null,aiDefaults:state.aiDefaults??null,aiScene:state.aiScene??null,createdAt:new Date().toISOString(),fields:state.fields,particles:state.particles.map(p=>({...p})),selectedField:state.selectedField,selectedParticle:state.selectedParticle,relation:{...state.relation},showGrid:state.showGrid,showVectors:state.showVectors,showCircle:state.showCircle,showCenters:state.showCenters,showEntry:state.showEntry,showForce:state.showForce,showLabels:state.showLabels};}
 function applyConfig(data){
   if(!data||!Array.isArray(data.fields)||!Array.isArray(data.particles))throw new Error('配置文件结构不正确');
   if(data.fields.length>100||data.particles.length>100)throw new Error('单个实验最多支持 100 个磁场区域和 100 个粒子');
@@ -840,7 +845,7 @@ function applyConfig(data){
     if(fieldIds.has(id))id+='-'+index;
     fieldIds.add(id);
     const points=Array.isArray(raw.points)?raw.points.filter(pt=>pt&&Number.isFinite(Number(pt.x))&&Number.isFinite(Number(pt.y))).slice(0,100).map(pt=>({x:Number(pt.x),y:Number(pt.y)})):null;
-    return makeField(shape,{
+    const field=makeField(shape,{
       id,name:String(raw.name??'磁场区域').slice(0,60),B:Math.abs(number(raw.B,.05)),
       direction:raw.direction==='in'?'in':'out',x:number(raw.x,-.045),y:number(raw.y,-.035),
       w:Math.max(.0001,number(raw.w,.09)),h:Math.max(.0001,number(raw.h,.07)),
@@ -852,6 +857,8 @@ function applyConfig(data){
       demoB:raw.demoB===true,
       enabled:raw.enabled!==false
     });
+    if(raw.givenB===true)field.givenB=true;
+    return field;
   });
   const particles=data.particles.map((raw,index)=>{
     if(!raw||typeof raw!=='object')throw new Error('粒子数据无效');
@@ -864,10 +871,16 @@ function applyConfig(data){
     const v=Math.max(0,number(raw.v,2e5)),angle=number(raw.angle,0);
     const color=/^#[0-9a-f]{6}$/i.test(String(raw.color??''))?String(raw.color):base.color;
     return createParticle(preset,{
-      id,label:String(raw.label??base.label).slice(0,60),m,q,v,angle,
+      id,givenV:raw.givenV===true,label:String(raw.label??base.label).slice(0,60),m,q,v,angle,
       x:number(raw.x,-.075),y:number(raw.y,0),anchor:raw.anchor&&raw.anchor.kind==='arcCornerO'?{kind:'arcCornerO',fieldId:String(raw.anchor.fieldId||''),offsetRadius:number(raw.anchor.offsetRadius,2),fixedAngle:raw.anchor.fixedAngle===true}:raw.anchor&&raw.anchor.kind==='circleBoundaryPoint'?{kind:'circleBoundaryPoint',fieldId:String(raw.anchor.fieldId||data.selectedField||fields[0]?.id||''),positionAngle:number(raw.anchor.positionAngle,-90)}:null,demoValues:raw.demoValues===true,color
     });
   });
+  state.aiAddition=data.aiAddition??null;
+  state.aiDefaults=data.aiDefaults??null;
+  const owner=data.aiScene;
+  state.aiScene=owner && typeof owner.key==='string' && Array.isArray(owner.fieldIds)
+    ? {key:owner.key,fieldIds:owner.fieldIds.map(id=>fieldIds.has(id)?id:null),
+       particleId:particleIds.has(owner.particleId)?owner.particleId:null} : null;
   state.fields=fields;state.particles=particles;syncGeometryAnchors();
   state.selectedField=fields.some(f=>f.id===data.selectedField)?data.selectedField:(fields[0]?.id||null);
   state.selectedParticle=particles.some(p=>p.id===data.selectedParticle)?data.selectedParticle:(particles[0]?.id||null);
@@ -882,127 +895,143 @@ function applyConfig(data){
 function applyAssistantProposal(proposal,{start=false}={}){
   if(!proposal||typeof proposal!=='object')throw new Error('AI 参数结果无效');
   const config=JSON.parse(JSON.stringify(configSnapshot()));
-  const fieldPatches=Array.isArray(proposal.fields)&&proposal.fields.length
-    ?proposal.fields
-    :(proposal.field&&typeof proposal.field==='object'?[proposal.field]:[]);
-  const particlePatch=proposal.particle&&typeof proposal.particle==='object'?proposal.particle:null;
-  const fieldKeys=['shape','B','direction','x','y','w','h','r','angle','width','points','arc','markers','quadrant','name'];
-  const particleKeys=['preset','label','m','q','x','y','v','angle','chargeSign','anchor','demoValues'];
-  const clean=(source,keys)=>{
-    const out={};
-    for(const key of keys){const value=source[key];if(value!==undefined&&value!==null)out[key]=value;}
-    if(Object.prototype.hasOwnProperty.call(source,'anchor'))out.anchor=source.anchor;
-    return out;
+  // Work on the snapshot only. A failed reference or consistency check must
+  // leave the visible experiment untouched.
+  const plan=proposal.plan;
+  const replace=plan?.intent==='new',scene=replace||plan?.intent==='retry';
+  const fieldPatches=proposal.fields?.length ? proposal.fields :
+    proposal.field?.action && proposal.field.action!=='none' ? [proposal.field] : [];
+  const particlePatch=proposal.particle?.action && proposal.particle.action!=='none'?proposal.particle:null;
+  const supplied=(item,keys)=>Object.fromEntries(keys.filter(k=>item[k]!=null).map(k=>[k,item[k]]));
+  const target=(items,id)=>{
+    if(id==null)return null;
+    const found=items.find(item=>item.id===id);
+    if(!found)throw new Error('目标对象已变化，请重新识别。');
+    return found;
   };
-  let changed=false;
-  const selectedFieldBefore=config.fields.find(f=>f.id===config.selectedField);
-  const firstPatchB=fieldPatches[0]?.B;
-  const sharedDemoB=firstPatchB!==null&&firstPatchB!==undefined&&Number.isFinite(Number(firstPatchB))
-    ?Math.abs(Number(firstPatchB))
-    :Math.abs(Number(selectedFieldBefore?.B??.05));
-  // Resolve proposal indices to actual experiment IDs before binding the particle.
   const appliedIds=[];
-  for(const fieldPatch of fieldPatches){
-    if(!fieldPatch||!['update','add'].includes(fieldPatch.action))continue;
-    const patch=clean(fieldPatch,fieldKeys);
-    if(patch.shape!=='arcCorner')delete patch.quadrant;
-    if(!Object.keys(patch).length)continue;
-    const index=config.fields.findIndex(f=>f.id===config.selectedField);
-    if(!appliedIds.length&&fieldPatch.action==='update'&&index>=0){
-      const old=config.fields[index],shape=patch.shape||(patch.arc?'polygon':old.shape),merged={...old,...patch,id:old.id};
-      if(!Object.prototype.hasOwnProperty.call(patch,'B')){merged.B=sharedDemoB;merged.demoB=true;}else merged.demoB=false;
-      if(shape==='arcCorner'){merged.arc=null;merged.points=null;if(!Object.prototype.hasOwnProperty.call(patch,'r'))merged.r=.045;merged.name=patch.name||'四分之一圆弧外侧磁场';}
-      if(shape!==old.shape&&!Object.prototype.hasOwnProperty.call(patch,'points'))merged.points=null;
-      if(!patch.arc && (patch.points || shape!==old.shape))merged.arc=null;
-      if(merged.arc){
-        if(!Number.isFinite(Number(merged.r))||Number(merged.r)<=0)merged.r=.045;
-        merged.points=makeArcSectorPoints({...merged.arc,radius:merged.r},merged.r);
-      }
-      config.fields[index]=makeField(shape,merged);config.selectedField=old.id;
-    }else{
-      const id='ai-field-'+Date.now()+'-'+config.fields.length,shape=patch.shape||(patch.arc?'polygon':'rect');
-      const merged={...patch,id,name:patch.name||'AI 设置磁场',B:patch.B??sharedDemoB,demoB:patch.B===undefined};
-      if(shape==='arcCorner'){merged.arc=null;merged.points=null;merged.r=Number.isFinite(Number(patch.r))&&Number(patch.r)>0?patch.r:.045;merged.quadrant=patch.quadrant||'NE';merged.name=patch.name||'四分之一圆弧外侧磁场';}
-      if(merged.arc){
-        if(!Number.isFinite(Number(merged.r))||Number(merged.r)<=0)merged.r=.045;
-        merged.points=makeArcSectorPoints({...merged.arc,radius:merged.r},merged.r);
-      }
-      config.fields.push(makeField(shape,merged));config.selectedField=id;
+  const prior=config.aiScene;
+  const sharedB=fieldPatches[0]?.B??(replace ? .05 : config.fields.find(f=>f.id===config.selectedField)?.B??.05);
+  for(const [i,source] of fieldPatches.entries()){
+    const id=plan?plan.fieldIds[i]:(source.action==='update'?source.targetId??config.selectedField:null);
+    const existing=target(config.fields,id);
+    const old=replace?null:existing;
+    const patch=supplied(source,['shape','B','direction','x','y','w','h','r','angle','width','points','arc','quadrant','name']);
+    const shape=patch.shape??old?.shape;
+    if(!shape)throw new Error('新建区域需要明确磁场形状。');
+    if(patch.quadrant && shape!=='arcCorner')throw new Error('象限只能用于圆弧外侧磁场。');
+    if((source.markers?.length||source.clearMarkers)&&shape!=='circle')throw new Error('圆周标注需要圆形磁场。');
+    const merged={...old,...patch,id:id??'ai-field-'+crypto.randomUUID()};
+    if(!old){
+      merged.B=patch.B??sharedB;
+      merged.name=patch.name||'AI 设置磁场';
+      merged.demoB=patch.B==null;
     }
-    appliedIds.push(config.selectedField);
-    changed=true;
+    if(patch.B!=null)merged.demoB=false;
+    if(shape!==old?.shape){
+      if(!patch.points)merged.points=null;
+      if(!patch.arc)merged.arc=null;
+      merged.markers=[];
+      merged.quadrant=patch.quadrant??'NE';
+    }
+    if(source.clearMarkers)merged.markers=[];
+    else if(source.markers?.length)merged.markers=source.markers;
+    if(patch.points)merged.arc=null;
+    if(merged.arc){
+      if(patch.arc && old?.arc)merged.arc={...old.arc,...supplied(patch.arc,['cx','cy','startAngle','endAngle','clockwise','closure'])};
+      merged.points=makeArcSectorPoints({...merged.arc,radius:merged.r},merged.r);
+    }
+    const field=makeField(shape,merged);
+    field.givenB=patch.B!=null || old?.givenB===true;
+    if(existing)config.fields[config.fields.indexOf(existing)]=field;
+    else config.fields.push(field);
+    appliedIds.push(field.id);
+    config.selectedField=field.id;
   }
-  if(particlePatch&&['update','add'].includes(particlePatch.action)){
-    const patch=clean(particlePatch,particleKeys);
+  let appliedParticleId=null;
+  if(particlePatch){
+    const source=particlePatch;
+    const id=plan?plan.particleId:(source.action==='update'?source.targetId??config.selectedParticle:null);
+    const existing=target(config.particles,id);
+    const old=replace?null:existing;
+    const patch=supplied(source,['preset','label','m','q','x','y','v','angle','anchor']);
+    if(source.clearAnchor)patch.anchor=null;
     if(patch.anchor){
       const {fieldIndex=0,...anchor}=patch.anchor;
       if(!appliedIds[fieldIndex])throw new Error('粒子锚点没有对应磁场。');
       patch.anchor={...anchor,fieldId:appliedIds[fieldIndex]};
       if(anchor.kind==='arcCornerO')patch.anchor.fixedAngle=patch.angle!=null;
+    }else if(!source.clearAnchor && old?.anchor){
+      if(patch.x!=null||patch.y!=null)throw new Error('坐标与已有入射锚点冲突，请先明确清除锚点。');
+      if(patch.angle!=null && old.anchor.kind==='arcCornerO')patch.anchor={...old.anchor,fixedAngle:true};
     }
-    const chargeSign=patch.chargeSign;delete patch.chargeSign;
-    if(patch.preset==='custom'){
-      const currentIndex=particlePatch.action==='update'?config.particles.findIndex(p=>p.id===config.selectedParticle):-1;
-      const old=currentIndex>=0?config.particles[currentIndex]:null;
-      if(patch.demoValues===true){
-        patch.m=patch.m??1e-27;
-        const demoMagnitude=1e-19;
-        patch.q=patch.q??(chargeSign==='negative'?-demoMagnitude:chargeSign==='neutral'?0:demoMagnitude);
-        patch.v=patch.v??2e5;
-      }else{
-        patch.m=patch.m??old?.m??PARTICLE_PRESETS.proton.m;
-        if(patch.q===undefined||patch.q===null){
-          const magnitude=Math.abs(old?.q||PARTICLE_PRESETS.proton.q);
-          patch.q=chargeSign==='negative'?-magnitude:chargeSign==='neutral'?0:magnitude;
-        }else if(chargeSign==='positive')patch.q=Math.abs(patch.q);
-        else if(chargeSign==='negative')patch.q=-Math.abs(patch.q);
-        else if(chargeSign==='neutral')patch.q=0;
+    const preset=patch.preset??old?.preset??'proton';
+    const base=PARTICLE_PRESETS[preset];
+    const merged={...old,...patch,id:id??'ai-particle-'+crypto.randomUUID(),preset};
+    if(base && preset!==old?.preset){
+      merged.m=patch.m??base.m;
+      merged.q=patch.q??base.q;
+      merged.label=patch.label??base.label;
+      merged.color=base.color;
+    }
+    if(preset==='custom'){
+      if(!old && source.demoValues){
+        merged.m??=1e-27;
+        merged.q??=1e-19;
       }
-      patch.label=patch.label||'自定义粒子（演示参数）';
-      if(patch.demoValues===true&&!String(patch.label).includes('演示'))patch.label+='（演示参数）';
-    }
-    if(Object.keys(patch).length){
-      const index=config.particles.findIndex(p=>p.id===config.selectedParticle);
-      if(particlePatch.action==='update'&&index>=0){
-        const old=config.particles[index],preset=patch.preset||old.preset,base=PARTICLE_PRESETS[preset]||null;
-        const merged={...old,...patch,id:old.id,preset};
-        if(patch.preset&&base&&patch.m===undefined)merged.m=base.m;
-        if(patch.preset&&base&&patch.q===undefined)merged.q=base.q;
-        config.particles[index]=createParticle(preset,merged);config.selectedParticle=old.id;
-      }else{
-        const id='ai-particle-'+Date.now(),preset=patch.preset||'proton',base=PARTICLE_PRESETS[preset]||null;
-        const particleConfig={...(base||{}),...patch,id,label:patch.label||(base&&base.label)||'自定义粒子（演示参数）'};
-        config.particles.push(createParticle(preset,particleConfig));config.selectedParticle=id;
+      if(source.chargeSign && patch.q==null){
+        const magnitude=Math.abs(merged.q||CONSTANTS.e);
+        merged.q=source.chargeSign==='neutral'?0:source.chargeSign==='negative'?-magnitude:magnitude;
       }
-      changed=true;
+      if(old?.preset!=='custom')merged.label=patch.label??'自定义粒子';
     }
+    if(!consistentParticle({...merged,chargeSign:source.chargeSign}))throw new Error('粒子预设与质量或电荷冲突，请核对。');
+    merged.demoValues=source.demoValues===true || (old?.demoValues??(patch.v==null||(!base&&(patch.m==null||patch.q==null))));
+    merged.givenV=patch.v!=null||old?.givenV===true;
+    const particle=createParticle(preset,merged);
+    if(existing)config.particles[config.particles.indexOf(existing)]=particle;
+    else config.particles.push(particle);
+    config.selectedParticle=appliedParticleId=particle.id;
   }
-  for(const particle of config.particles)if((particle.anchor?.kind==='arcCornerO'||particle.anchor?.kind==='circleBoundaryPoint')&&!particle.anchor.fieldId)particle.anchor.fieldId=config.selectedField;
-  for(const particle of config.particles){
-    if(particle.anchor?.kind==='arcCornerO'){
-      const field=config.fields.find(item=>item.id===particle.anchor.fieldId);
-      if(field?.shape==='arcCorner'){const sx=field.quadrant==='NW'||field.quadrant==='SW'?-1:1,sy=field.quadrant==='SW'||field.quadrant==='SE'?-1:1,ratio=Number(particle.anchor.offsetRadius)||2;particle.x=field.x+sx*ratio*field.r;particle.y=field.y;if(!particle.anchor.fixedAngle)particle.angle=sy>0?90:-90;particle.vx=particle.v*Math.cos(particle.angle*Math.PI/180);particle.vy=particle.v*Math.sin(particle.angle*Math.PI/180);}
-    }else if(particle.anchor?.kind==='circleBoundaryPoint'){
-      const field=config.fields.find(item=>item.id===particle.anchor.fieldId);
-      if(field?.shape==='circle'){const a=Number(particle.anchor.positionAngle??-90)*Math.PI/180;particle.x=field.x+field.r*Math.cos(a);particle.y=field.y+field.r*Math.sin(a);}
-      else particle.anchor=null;
+  if(scene){
+    // Only retire slots owned by the previous AI scene, never adjacent or
+    // geometrically identical user objects.
+    if(appliedIds.length){
+      config.fields=config.fields.filter(f=>!prior?.fieldIds.includes(f.id)||appliedIds.includes(f.id));
     }
+    config.aiScene={key:plan.key,fieldIds:appliedIds.length?appliedIds:prior?.fieldIds??[],
+      particleId:appliedParticleId??prior?.particleId??null};
   }
+  if(plan?.addition){
+    config.aiAddition={key:plan.key,fieldId:appliedIds[0]??null,particleId:appliedParticleId};
+  }else if(scene)config.aiAddition=null;
   const oldLock=config.relation;
-  const overridesSpeed=particlePatch?.v!=null && oldLock?.particleId===config.selectedParticle;
-  const overridesField=fieldPatches.some((f,i)=>f.B!=null && oldLock?.fieldId===appliedIds[i]);
-  if(!proposal.relation?.enabled && (overridesSpeed || overridesField)){
+  const overridesSpeed=particlePatch?.v!=null && oldLock.particleId===appliedParticleId;
+  const overridesField=fieldPatches.some((f,i)=>f.B!=null && oldLock.fieldId===appliedIds[i]);
+  const lockedField=config.fields.find(f=>f.id===oldLock.fieldId);
+  if(proposal.clearRelation || overridesSpeed || overridesField ||
+    (oldLock.enabled && (!getFieldReferenceMeasure(lockedField,oldLock.measureKey) ||
+     (replace && (appliedIds.includes(oldLock.fieldId)||appliedParticleId===oldLock.particleId))))){
     config.relation={enabled:false};
   }
-  if(proposal.relation&&proposal.relation.enabled===true){
-    const relationField=config.fields.find(f=>f.id===config.selectedField),relationParticle=config.particles.find(p=>p.id===config.selectedParticle);
-    const solved=solveOrbitRadiusRatio({field:relationField,particle:relationParticle,measureKey:proposal.relation.measureKey,ratio:proposal.relation.ratio,adjust:proposal.relation.adjust||'speed'});
-    if(relationField)Object.assign(relationField,solved.field);
-    if(relationParticle)Object.assign(relationParticle,solved.particle);
-    config.relation={enabled:true,fieldId:config.selectedField,particleId:config.selectedParticle,measureKey:proposal.relation.measureKey,ratio:proposal.relation.ratio,adjust:proposal.relation.adjust||'speed'};
-    changed=true;
+  const r=proposal.relation;
+  if(r?.enabled){
+    const fieldId=appliedIds.length?appliedIds[r.fieldIndex??(appliedIds.length===1?0:-1)]:
+      r.fieldId??(config.fields.length===1?config.fields[0].id:null);
+    const particleId=appliedParticleId??r.particleId??(config.particles.length===1?config.particles[0].id:null);
+    const field=target(config.fields,fieldId),particle=target(config.particles,particleId);
+    if(!field||!particle)throw new Error('请核对比例对应的磁场及粒子。');
+    const adjust=protectedAdjustment(r.adjust,particle.givenV,field.givenB);
+    config.relation={enabled:true,fieldId,particleId,measureKey:r.measureKey,ratio:r.ratio,adjust};
   }
-  if(!changed)throw new Error('没有识别到可以应用的磁场、粒子或几何比例关系');
+  if(config.relation.enabled){
+    const lock=config.relation;
+    const field=target(config.fields,lock.fieldId),particle=target(config.particles,lock.particleId);
+    const solved=solveOrbitRadiusRatio({field,particle,...lock});
+    Object.assign(field,solved.field);
+    Object.assign(particle,solved.particle);
+  }
+  if(!appliedIds.length&&!particlePatch&&!r?.enabled&&!proposal.clearRelation)throw new Error('没有识别到可应用的参数。');
   config.showCircle=true;
   state.playing=false;planeLast=0;
   applyConfig(config);
@@ -1116,7 +1145,7 @@ function init(){
   runInitStep('实验保存与导出',bindPersistence);
   runInitStep('全局控制',bindGlobal);
   runInitStep('复杂磁场分析',()=>{refreshV12=bindV12({getState:()=>state,getSelectedParticle,getSelectedField,loadMagnetPreset});});
-  runInitStep('默认实验',()=>{loadMagnetPreset('rectangle');syncHelix();launchBeam();});
+  runInitStep('默认实验',()=>{loadMagnetPreset('rectangle');state.aiDefaults={fieldId:state.selectedField,particleId:state.selectedParticle};syncHelix();launchBeam();});
   runInitStep('恢复本地实验',()=>{try{const saved=localStorage.getItem('charged-particle-lab-config');if(saved)applyConfig(JSON.parse(saved));}catch(error){console.warn('本地实验配置未能恢复',error);}});
   runInitStep('AI 智能实验助手',()=>initAIAssistant({getCurrentConfig:configSnapshot,onApply:applyAssistantProposal}));
   if(new URLSearchParams(location.search).get('circle')==='1'){state.showCircle=true;$('circleToggle').classList.add('active');$('circleToggle').setAttribute('aria-pressed','true');drawPlane();}

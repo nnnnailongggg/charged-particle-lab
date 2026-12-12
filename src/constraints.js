@@ -17,7 +17,10 @@ export function getFieldReferenceMeasures(field) {
   }
   if (field.shape === 'circle') {
     const radius = Number(field.r);
-    return positive(radius) ? [{ key: 'radius', label: '磁场半径 R', value: radius }] : [];
+    return positive(radius) ? [
+      { key: 'radius', label: '磁场半径 R', value: radius },
+      { key: 'diameter', label: '磁场直径 2R', value: 2 * radius }
+    ] : [];
   }
   if (field.shape === 'rect') {
     const w = Number(field.w), h = Number(field.h);

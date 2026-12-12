@@ -1,5 +1,5 @@
 import {matchesContainer} from './image-container.js?v=1.10.1';
-import {validProposal} from './ai-contract.js?v=1.10.1';
+import {validProposal} from './ai-contract.js?v=1.10.2';
 
 export function assistantUrl(hostname,override){
   return override || (hostname.endsWith('.github.io')
@@ -10,7 +10,7 @@ const shapeNames={plane:'无限大匀强磁场',halfplane:'单边界磁场',stri
 const fmt=(v,d=4)=>Number.isFinite(Number(v))?String(Number(Number(v).toFixed(d))):'未提供';
 function setStatus(message,type=''){const el=$('aiStatus');el.textContent=message;el.className='ai-status'+(type?' '+type:'');}
 async function compressImage(file){
-  if(!['image/png','image/jpeg','image/webp'].includes(file.type))throw new Error('请选择 PNG、JPEG 或 WebP 图片。');
+  if(!['image/png','image/jpeg','image/webp'].includes(file.type))throw new Error('请选择 PNG、JPEG 或 WebP 图片。HEIC / HEIF 请先转换格式。');
   if(!file.size||file.size>20*1024*1024)throw new Error('照片为空或超过 20 MiB，请先裁剪。');
   if(!matchesContainer(new Uint8Array(await file.arrayBuffer()),file.type))throw new Error('图片损坏或文件格式不匹配。');
   const maxBytes=2.45*1024*1024,url=URL.createObjectURL(file);
@@ -148,11 +148,16 @@ function renderProposal(proposal){
   $('aiSummary').textContent=proposal.summary||'已完成参数提取，请核对下方结果。';
   const list=$('aiParameterList');list.replaceChildren();
   let count=0;
+  const intent=proposal.plan?.intent;
+  if(intent)addCard('应用方式',[{new:'建立新题，替换上次 AI 场景',retry:'按上次 AI 对象逐区更新',edit:'修改当前实验',add:'主动新增，保留现有对象'}[intent]]);
+  if(proposal.clearRelation){addCard('比例关系',['解除已有比例约束']);count++;}
   const f=proposal.field;
   if(f&&f.action!=='none'){
     const lines=[];
+    if(f.clearMarkers)lines.push('清除圆周标注');
+    if(f.quadrant)lines.push('象限：'+f.quadrant);
     if(f.shape)lines.push('区域：'+(shapeNames[f.shape]||f.shape));
-    if(f.shape==='circle'&&Array.isArray(f.markers)&&f.markers.length)lines.push('圆周标注点：'+f.markers.map(marker=>marker.label).join('、')+'（随半径 R 自动定位）');
+    if(Array.isArray(f.markers)&&f.markers.length)lines.push('圆周标注点：'+f.markers.map(marker=>marker.label).join('、')+'（随半径 R 自动定位）');
     if(f.shape==='arcCorner'){
       const quadrants={NE:'第一象限',NW:'第二象限',SW:'第三象限',SE:'第四象限'};
       lines.push('边界结构：两条互相垂直的直线边界 + 四分之一圆弧 bc');
@@ -163,7 +168,7 @@ function renderProposal(proposal){
     }
     if(f.arc){
       lines.push('边界：圆弧区域（扇形近似，可调整圆心、半径和角度）');
-      lines.push('圆弧半径 R：'+(f.r!==null&&f.r!==undefined?fmt(f.r)+' m':'题目未给数值，应用时使用演示初值 0.045 m'));
+      lines.push('圆弧半径 R：'+(f.r!==null&&f.r!==undefined?fmt(f.r)+' m':'题目未给数值，保留原半径或使用演示初值 0.045 m'));
       if(f.arc.startAngle!==null&&f.arc.startAngle!==undefined&&f.arc.endAngle!==null&&f.arc.endAngle!==undefined)lines.push('圆弧角度：'+fmt(f.arc.startAngle,1)+'° 至 '+fmt(f.arc.endAngle,1)+'°');
     }else if(f.r!==null&&f.r!==undefined)lines.push('半径：'+fmt(f.r)+' m');
     if(f.B!==null&&f.B!==undefined)lines.push('磁感应强度：'+fmt(f.B,5)+' T');
@@ -174,7 +179,7 @@ function renderProposal(proposal){
     if(f.w!==null&&f.w!==undefined)lines.push('宽度：'+fmt(f.w)+' m');
     if(f.h!==null&&f.h!==undefined)lines.push('高度：'+fmt(f.h)+' m');
     if(f.angle!==null&&f.angle!==undefined)lines.push('边界方向角：'+fmt(f.angle,2)+'°');
-    const canApply=['shape','B','direction','x','y','w','h','r','angle','width','points','arc','name'].some(key=>f[key]!==null&&f[key]!==undefined);
+    const canApply=['clearMarkers','markers','quadrant','shape','B','direction','x','y','w','h','r','angle','width','points','arc','name'].some(key=>f[key]!==null&&f[key]!==undefined);
     if(lines.length&&canApply){addCard((f.action==='add'?'新增':'更新')+'磁场区域',lines);count++;}
   }
   const multiFields=Array.isArray(proposal.fields)?proposal.fields:[];
@@ -182,6 +187,7 @@ function renderProposal(proposal){
     if(!field||field.action==='none')return;
     const lines=[];
     lines.push('区域：'+(shapeNames[field.shape]||field.shape));
+    if(field.r!=null)lines.push('半径：'+fmt(field.r)+' m');
     if(field.name)lines.push('名称：'+field.name);
     if(field.direction)lines.push('方向：'+(field.direction==='in'?'垂直纸面向里（⊗）':'垂直纸面向外（⊙）'));
     if(field.shape==='halfplane'&&field.angle!=null)lines.push('边界方向角：'+fmt(field.angle,2)+'°（与其他区域共用分界线时需保持同一参考点和直线）');
@@ -193,6 +199,7 @@ function renderProposal(proposal){
   const p=proposal.particle;
   if(p&&p.action!=='none'){
     const lines=[];
+    if(p.clearAnchor)lines.push('解除入射锚点');
     if(p.label)lines.push('粒子：'+p.label);
     if(p.chargeSign)lines.push('电性：'+({positive:'正电',negative:'负电',neutral:'不带电'}[p.chargeSign]));
     if(p.v!==null&&p.v!==undefined)lines.push('速度大小：'+fmt(p.v,5)+' m/s');
@@ -208,14 +215,16 @@ function renderProposal(proposal){
     if(p.q!==null&&p.q!==undefined)lines.push('电荷量：'+Number(p.q).toExponential(3)+' C');
     else lines.push('电荷量 q：题目未给数值，沿用当前参数或使用演示初值');
     if(p.demoValues===true)lines.push('数值说明：题目只给符号量；应用后填入明确标记的可编辑演示值，不代表题目已知条件。');
-    const canApply=['preset','label','chargeSign','m','q','x','y','v','angle','anchor'].some(key=>p[key]!==null&&p[key]!==undefined);
+    const canApply=['clearAnchor','preset','label','chargeSign','m','q','x','y','v','angle','anchor'].some(key=>p[key]!==null&&p[key]!==undefined);
     if(lines.length&&canApply){addCard((p.action==='add'?'新增':'更新')+'粒子',lines);count++;}
   }
   const relation=proposal.relation;
   if(relation&&relation.enabled){
-    const measureNames={radius:'圆形磁场半径 R',arcRadius:'圆弧半径 R',width:'矩形宽度',height:'矩形高度',diagonal:'矩形对角线',stripWidth:'条带宽度',sideAB:'边 AB',sideBC:'边 BC',sideCD:'边 CD',sideDE:'边 DE',sideEF:'边 EF',sideFG:'边 FG',sideGH:'边 GH',sideHI:'边 HI',sideIJ:'边 IJ',sideJK:'边 JK',sideKL:'边 KL',sideLM:'边 LM',sideMN:'边 MN',sideNO:'边 NO',sideOP:'边 OP',sidePQ:'边 PQ',sideQR:'边 QR',sideRS:'边 RS',sideST:'边 ST',sideTU:'边 TU',sideUV:'边 UV',sideVW:'边 VW',sideWX:'边 WX',sideXY:'边 XY',sideYZ:'边 YZ',sideZA:'边 ZA'};
+    const measureNames={radius:'圆形磁场半径 R',diameter:'圆形磁场直径 2R',arcRadius:'圆弧半径 R',width:'矩形宽度',height:'矩形高度',diagonal:'矩形对角线',stripWidth:'条带宽度'};
+    const reference=measureNames[relation.measureKey]||'边 '+relation.measureKey.slice(4);
+    const region=relation.fieldIndex==null?'':'区域 '+(relation.fieldIndex+1)+' 的';
     const adjustNames={speed:'自动调整粒子速度 v',field:'自动调整磁感应强度 B',none:'保持题目给定的 v、B，只检查比例'};
-    addCard('几何比例关系',[`轨迹半径 r = ${fmt(relation.ratio,4)} × ${measureNames[relation.measureKey]||'所选几何长度'}`,'来源：题干明确给定',adjustNames[relation.adjust]||adjustNames.speed,'应用后会自动锁定关系，后续修改几何尺寸时同步重新计算']);
+    addCard('几何比例关系',[`轨迹半径 r = ${fmt(relation.ratio,4)} × ${region+reference}`,'来源：题干明确给定',adjustNames[relation.adjust]||adjustNames.speed,'应用后会自动锁定关系，后续修改几何尺寸时同步重新计算']);
     count++;
   }
   if(Array.isArray(proposal.facts)&&proposal.facts.length){addCard('题目条件（保留）',proposal.facts);}
@@ -302,6 +311,7 @@ export function initAIAssistant({getCurrentConfig,onApply}={}){
   dialog.addEventListener('click',e=>{if(e.target===dialog)closeDialog();});
   document.querySelectorAll('[data-ai-mode]').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.aiMode)));
   input.addEventListener('input',invalidate);
+  $('aiIntent').addEventListener('change',invalidate);
 
   function clearImage(){
     imageId++;imageData='';processing=false;
@@ -389,7 +399,7 @@ export function initAIAssistant({getCurrentConfig,onApply}={}){
     if(!text&&!photo){setStatus(mode==='photo'?'请先拍摄或选择一道物理题目。':'请先录音，或输入实验条件。','error');return;}
     run.disabled=true;run.textContent='正在识别……';
     try{
-      const data=await apiRequest({action:'parse',text,imageData:photo,current:getCurrentConfig?.()||{}},job.signal);
+      const data=await apiRequest({action:'parse',intent:$('aiIntent').value,text,imageData:photo,current:getCurrentConfig?.()||{}},job.signal);
       if(!current(job))return;
       renderProposal(data.proposal);
       result={job,proposal:data.proposal};

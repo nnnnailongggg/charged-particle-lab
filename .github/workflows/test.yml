@@ -2,7 +2,7 @@ name: Physics regression tests
 
 on:
   push:
-    branches: [main, "v1.2-*"]
+    branches: [main, "v1.2-*", "fix/**"]
   pull_request:
     branches: [main]
 

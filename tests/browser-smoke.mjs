@@ -1,3 +1,4 @@
+import {runSceneTests} from './ai-scene-browser.mjs';
 import {runAssistantBrowserTests} from './ai-browser.mjs';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -297,6 +298,7 @@ try {
   assert.ok(narrow.keypad > 250, '320px mobile keypad is too narrow: ' + JSON.stringify(narrow));
 
   await runAssistantBrowserTests(browser);
+  await runSceneTests(browser);
   assert.deepEqual(errors, [], 'browser console/runtime errors: ' + errors.join(' | '));
   process.stdout.write('Browser smoke passed: 2D fields, geometric ratio locking, keypad expression entry, playback/reset, and responsive mobile layout.\n');
 } finally {
