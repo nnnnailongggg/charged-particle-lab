@@ -377,6 +377,7 @@ function backend(t,steps){
   t.mock.timers.tick(step.headersMs||0);
   return {ok:!step.status,status:step.status||200,async text(){
    if(step.stallBody)return stall(step.stallBody);
+   if(step.brokenBody)throw new TypeError('terminated');
    t.mock.timers.tick(step.bodyMs||0);
    return step.raw??completion(step.content,step.finish);
   }};
@@ -452,8 +453,8 @@ for(const [name,step,code,count=1,status=502] of [
  ['model HTML',{content:'<html>'+scene+'</html>'},'MODEL_INVALID_JSON',2],
  ['HTTP HTML',{raw:'<html>Bad gateway</html>'},'UPSTREAM_INVALID_JSON'],
  ['missing choices',{raw:'{}'},'MODEL_INVALID_RESPONSE'],
- ['length despite complete object',{finish:'length'},'MODEL_OUTPUT_TRUNCATED'],
- ['length with partial JSON',{content:'{"field":',finish:'length'},'MODEL_OUTPUT_TRUNCATED'],
+ ['length despite complete object',{finish:'length'},'OUTPUT_TRUNCATED',2],
+ ['length with partial JSON',{content:'{"field":',finish:'length'},'OUTPUT_TRUNCATED',2],
  ['content filter',{finish:'content_filter'},'MODEL_INVALID_RESPONSE'],
  ['upstream network error',{network:true},'UPSTREAM_NETWORK'],
  ['upstream HTTP 429',{status:429},'UPSTREAM_HTTP_ERROR']
@@ -469,8 +470,9 @@ for(const [name,step,code,count=1,status=502] of [
 }
 
 test('retry with length truncation is never applied',async t=>{
- backend(t,[{content:'bad'},{finish:'length'}]);
- assert.equal((await invoke()).code,'MODEL_OUTPUT_TRUNCATED');
+ const calls=backend(t,[{content:'bad'},{finish:'length'}]);
+ assert.equal((await invoke()).code,'OUTPUT_TRUNCATED');
+ assert.equal(calls.length,2);
 });
 
 test('health permits missing Origin only on GET and uses exact preview hosts',async t=>{
@@ -888,3 +890,116 @@ test('client refuses a plan missing a runtime target slot',async t=>{
  browser(t,async()=>Response.json({ok:true,proposal}));
  await assert.rejects(apiRequest({action:'parse',text:'circle'}),{code:'SCENE_INVALID'});
 });
+
+// PREVIEW-09: actual handler and image decoder, controlled upstream transport only.
+const staircase=readFileSync(new URL('./fixtures/preview-09/offline.json',import.meta.url),'utf8');
+function metered(finish_reason,content=scene,tokens=8192,reasoning=8100){
+ return {raw:JSON.stringify({
+  choices:[{finish_reason,message:{content,reasoning_content:'private reasoning'}}],
+  usage:{completion_tokens:tokens,completion_tokens_details:{reasoning_tokens:reasoning}}
+ })};
+}
+
+test('PREVIEW-09 complete stop at the token cap is validated and returned once',async t=>{
+ const calls=backend(t,[metered('stop',staircase,8192,7900)]);
+ const {status,proposal}=await invoke();
+ assert.equal(status,200);
+ assert.equal(proposal.fields.length,2);
+ assert.equal(proposal.particle.v,null);
+ assert.equal(calls.length,1);
+});
+
+test('PREVIEW-09 length at cap discards even valid JSON, logs counters only and retries compactly',async t=>{
+ const logs=[];
+ t.mock.method(console,'info',(...args)=>logs.push(args));
+ const calls=backend(t,[metered('length'),metered('stop',staircase,280,80)]);
+ const payload={...imageBody('png',await fixture('png',1315,322)),text:'test context',current:{fields:[{id:'target',shape:'circle'}]}};
+ const {status,proposal}=await invoke('POST',origin,payload);
+ assert.equal(status,200);
+ assert.equal(calls.length,2);
+ const [first,retry]=calls.map(c=>c.body);
+ assert.equal(first.reasoning_effort,'high');
+ assert.equal(retry.reasoning_effort,'low');
+ assert.equal(retry.model,first.model);
+ assert.deepEqual(retry.thinking,first.thinking);
+ assert.equal(retry.max_tokens,8192);
+ assert.equal(retry.response_format.type,'json_object');
+ const [a,b]=[first,retry].map(req=>req.messages[1].content);
+ assert.ok(b[0].text.length<a[0].text.length);
+ assert.ok(b[0].text.endsWith(payload.text));
+ assert.ok(b[0].text.includes('"id":"target"'));
+ assert.equal(b.length,2);
+ assert.ok(b[1].image_url.url===payload.imageData);
+ assert.equal(b[1].image_url.detail,'original');
+ assert.deepEqual(proposal.fields.map(f=>[f.shape,f.direction,f.B]),[['halfplane','out',null],['rect','out',null]]);
+ const rect=proposal.fields[1];
+ assert.deepEqual([rect.x,rect.y,rect.w,rect.h],[.04,-.02,.04,.02]);
+ assert.equal(proposal.particle.chargeSign,'positive');
+ assert.equal(proposal.particle.angle,90);
+ assert.equal(proposal.particle.v,null);
+ assert.equal(proposal.relation,null);
+ assert.deepEqual(logs[0],['assistant.completion',{attempt:1,max_tokens:8192,finish_reason:'length',completion_tokens:8192,reasoning_tokens:8100}]);
+ assert.equal(logs[1][1].attempt,2);
+ assert.equal(logs[1][1].completion_tokens,280);
+ assert.ok(!/private reasoning|test context|base64/.test(JSON.stringify(logs)));
+});
+
+test('PREVIEW-09 second length is terminal even with unusable usage and valid-looking content',async t=>{
+ const logs=[];
+ t.mock.method(console,'info',(_,data)=>logs.push(data));
+ const calls=backend(t,[{finish:'length',content:'{"fields":['},metered('length',scene,'private')]);
+ const result=await invoke();
+ assert.equal(result.status,502);
+ assert.equal(result.code,'OUTPUT_TRUNCATED');
+ assert.equal(result.proposal,undefined);
+ assert.equal(calls.length,2);
+ assert.equal(logs[1].completion_tokens,null);
+});
+
+test('PREVIEW-09 remaining 7999ms cannot start a compact retry',async t=>{
+ const calls=backend(t,[{...metered('length',scene,7200,7000),bodyMs:44001}]);
+ assert.equal((await invoke()).code,'OUTPUT_TRUNCATED');
+ assert.equal(calls.length,1);
+});
+
+test('PREVIEW-09 compact retry at exactly 8s remaining is aborted at the shared deadline',async t=>{
+ const calls=backend(t,[{finish:'length',bodyMs:44000},{stallBody:8000}]);
+ const result=await invoke();
+ assert.equal(result.code,'UPSTREAM_TIMEOUT');
+ assert.equal(result.status,504);
+ assert.equal(calls.length,2);
+ assert.equal(calls[1].signal.aborted,true);
+ assert.equal(Date.now(),52001);
+});
+
+for(const [name,steps,code,status=502] of [
+ ['interrupted response stream',[{brokenBody:true}],'UPSTREAM_BODY_INCOMPLETE'],
+ ['cut outer JSON after a length marker',[{raw:completion(scene,'length').slice(0,-3)}],'UPSTREAM_INVALID_JSON'],
+ ['non-array choices with a length marker',[{raw:'{"choices":{"0":{"finish_reason":"length"}}}'}],'MODEL_INVALID_RESPONSE'],
+ ['broken inner JSON at cap without length',[metered('stop','{"field":'),{content:'bad'}],'MODEL_INVALID_JSON'],
+ ['duplicate field on compact retry',[{finish:'length'},{content:'{"field":{},"field":{"shape":"plane"}}'}],'MODEL_DUPLICATE_KEY'],
+ ['invalid schema on compact retry',[{finish:'length'},{content:'{"field":{"shape":"circle","r":-1}}'}],'MODEL_SCHEMA_INVALID'],
+ ['conflicting physics on compact retry',[{finish:'length'},{content:'{"particle":{"preset":"electron","chargeSign":"positive"}}'}],'SCENE_INVALID',422]
+]){
+ test('PREVIEW-09 rejects '+name,async t=>{
+  const calls=backend(t,steps);
+  const result=await invoke();
+  assert.equal(result.status,status);
+  assert.equal(result.code,code);
+  assert.equal(result.proposal,undefined);
+  assert.equal(calls.length,steps.length);
+ });
+}
+
+if(process.env.PREVIEW09_IMAGE){
+ test('PREVIEW-09 original file decoding and forwarding only (offline model stub)',async t=>{
+  const bytes=readFileSync(process.env.PREVIEW09_IMAGE);
+  const {width,height,format}=await sharp(bytes).metadata();
+  assert.deepEqual([width,height],[1315,322]);
+  const payload=imageBody(format,bytes);
+  const calls=backend(t,[{finish:'length'},{content:staircase}]);
+  assert.equal((await invoke('POST',origin,payload)).status,200);
+  assert.equal(calls.length,2);
+  for(const {body} of calls)assert.ok(body.messages[1].content[1].image_url.url===payload.imageData);
+ });
+}

@@ -9,6 +9,8 @@ import {isMeasureKey, isRecord, validStructure, validProposal, normalizeModelOut
 const REQUEST_MS = 52000;
 const ATTEMPT_MS = 46000;
 const MIN_RETRY_MS = 8000;
+const MAX_OUTPUT_TOKENS = 8192;
+const COMPLETION_URL = 'https://api.deepseek.com/chat/completions';
 class AssistantError extends Error {
  constructor(code,message,status=502) {
   super(message);
@@ -267,60 +269,37 @@ export function extractCompletion(payload){
  return {text,finishReason:choice.finish_reason||null,refusal:typeof message.refusal==='string'?message.refusal:null};
 }
 function currentContext(current){const fields=Array.isArray(current.fields)?current.fields:[],particles=Array.isArray(current.particles)?current.particles:[],field=fields.find(x=>x.id===current.selectedField)||fields[0]||null,particle=particles.find(x=>x.id===current.selectedParticle)||particles[0]||null;const pick=(obj,keys)=>obj?Object.fromEntries(keys.filter(k=>obj[k]!==undefined).map(k=>[k,obj[k]])):null;return {selectedField:pick(field,['id','shape','B','direction','x','y','w','h','r','angle','width','points','arc','quadrant','enabled','name']),fields:fields.slice(0,8).map(item=>pick(item,['id','shape','B','givenB','direction','x','y','r','angle','enabled','name'])),particles:particles.slice(0,8).map(item=>pick(item,['id','label','preset','v','givenV'])),selectedParticle:pick(particle,['id','preset','label','m','q','x','y','v','angle','anchor']),fieldCount:fields.length,particleCount:particles.length};}
-export function buildPrompt(text,current){
- return [
- '你是高中物理实验参数提取器，不负责求解题目。把题干和示意图中的实验条件转换成当前网站可运行的磁场与粒子配置。',
- '坐标约定：x 向右、y 向上；初速度方向角从 +x 轴逆时针为正，单位 degree。只有图中明确画出坐标轴或明确说明 O 为坐标原点时，才把 O 固定为 (0,0)；否则可选择最有利于表达几何关系的交点/圆心作为原点。',
-  '补充核对：识别每个点名时，不要把 O 点、圆心 P、圆弧端点和粒子初始位置混为一谈；若图中标注不清，应降低置信度并指出具体点位。',
-  '符号量处理：R、v、B、m、q、k 等只有字母而无数值时仍然是有效条件；继续识别形状和几何关系，未给出的数值保持 null，不能伪造具体数值。若需要数值运行演示，使用 demoValues=true 标记由网页填入的演示值。',
-  '比例关系处理：只有题干已知条件明确给出轨迹半径与圆形半径、矩形边长、三角形边长等比例时，才可转成 relation；不要要求用户先补齐这些量的具体数值。',
- '选择题必须严格区分题干和选项：题干中“已知/如图/现有”等陈述才是实验已知条件；A、B、C、D 选项中“若/如果/当粒子速度为……则……”全部是待判断的假设，不是已知条件。绝不能从任何选项提取粒子速度、轨迹半径比例、磁场数值或初始方向来配置实验。即使选项出现 v=3BqR/m 或 r=3R，也不得据此设置 particle.v 或 relation；应令 relation.enabled=false，并把选项内容作为“选项待验证”写入 facts。不得擅自选择正确选项。若题干本身明确给出比例，relation.source 必须为 "stem"；若比例只出现在选项中，source 为 "option" 或 relation 关闭。',
- '选择题选项隔离是硬性规则，优先级高于任何通用比例关系识别规则。配置中的 field、particle、relation 只能来自题干和示意图明确表达的共同条件，不能来自选项。',
-
- '看图时先读题干文字和公式，再逐项核对示意图：磁场边界由哪些直线、线段、射线或圆弧组成，区域位于边界哪一侧，标注点/圆心/交点在哪里，速度箭头和磁场符号指向哪里。文字与图示冲突时，在 warnings 中指出，不要自行猜一个答案。',
- '几何识别时必须判断圆弧与直线的连接关系、圆心和端点关系、区域是否闭合；多边形顶点必须沿边界相邻排序并完整给出。示意图通常不按比例，只用来判断拓扑、相对位置和方向，不能按像素估算物理长度。',
- '物理方向校验：根据 F=q(v×B) 检查初始受力和轨迹弯曲方向；不得为了让轨迹看起来合理而擅自翻转电荷、速度方向或磁场方向。任何一个方向不清楚时保留未知并在 warnings 标出。',
- '用户上传题目并点击识别，默认目的就是生成当前实验配置。只要题目中能识别出磁场或粒子信息，就使用 action="update"；只有用户明确要求新增对象时才使用 add；只有题目确实没有可配置的磁场或粒子信息时才使用 none。',
- '单位必须换算为 SI：B 用 T，位置和长度用 m，质量用 kg，电荷量用 C，速度用 m/s，角度用 degree。',
- '磁场方向：⊙、垂直纸面向外 -> out；⊗、×、垂直纸面向里 -> in。B 只填写非负大小，方向单独填写。',
- '粒子预设：明确写出质子 proton、电子 electron、α 粒子 alpha、中子 neutron 时才使用对应预设。只说“带正电粒子/带负电粒子”而没有物种名称时，必须使用 custom，并填写 chargeSign 与通俗 label，不能擅自认定为质子或电子。',
- '当粒子是 generic custom 且 m、q、v 仅以符号给出时，particle.m、particle.q、particle.v 均返回 null，particle.demoValues=true；不得把当前选中的质子参数冒充成题目参数。网页会用标记为演示值的默认参数运行。',
- '已知粒子物种的标准参数：质子 m=1.67262192369e-27 kg,q=1.602176634e-19 C；电子 m=9.1093837015e-31 kg,q=-1.602176634e-19 C；α 粒子 m=6.6421562664e-27 kg,q=3.204353268e-19 C；中子 m=1.6605390666e-27 kg,q=0 C。',
- '非常重要：高中题目常用 B、m、q、R、v 等字母表示物理量，题目不一定给出具体数值。这不是识别失败，也不是必须追问的缺项。数值未给出时填 null，继续生成其余配置；不要把符号变量当成错误，不要仅因 m、q、R、B 或速度大小没有数值而添加 questions。',
- '未明确提及的数值参数优先沿用当前实验对象的值。若当前对象没有可沿用值，网站会在应用时提供明确标注的演示初值，用户可在编辑器中修改。绝不能把演示初值说成题目给定值。',
- '不要从不按比例的示意图猜测长度或数值。题目只给出 R、B、m、q、v 等符号而未给具体数值时，数值字段填 null，必须保留符号关系，不得从图形像素估算物理数值。',
- '必须区分“扇形磁场”和“圆弧只是复合边界的一部分”。只有题干明确说明磁场区域本身是扇形、且两条半径边界与圆弧围成扇形时，才用 arc.closure="sector"。若圆弧与两条直线边界共同围成一个直角拐角区域，且磁场位于四分之一圆弧外侧，应使用 shape="arcCorner"，不能用 sector/polygon 扇形近似。',
- 'arcCorner 的含义：两条互相垂直的直线边界在 P 点所在的延长线相交，四分之一圆弧以 P 为圆心、半径 R；磁场区域是指定象限内、圆弧外侧的区域。field.x,field.y 表示圆心/两条边界延长线交点 P，field.r 表示 R，field.quadrant 为 NE/NW/SW/SE。NE 表示 P 右上方区域且在圆弧外侧，边界由从 (P.x+R,P.y) 向右的水平射线、从 (P.x,P.y+R) 向上的竖直射线及 0° 到 90° 的圆弧组成。其余象限按同样方式镜像。',
- '对于“ab、cd 的延长线通过圆弧圆心，Ob=R”这一结构，圆弧圆心是两条边界延长线交点 P，不是粒子入射点 O。若图示 O 在 b 的外侧，且 Ob=R、Pb=R，则 PO=2R。应输出 field.shape="arcCorner",field.quadrant="NE",field.x=0,field.y=0，并把粒子初始位置设置为几何锚点 particle.anchor={kind:"arcCornerO",offsetRadius:2}；粒子初速度沿垂直 ab 的入射方向，图示向上则 angle=90。网站会用可编辑演示尺度显示 R，但 O 始终跟随 2R，不得把 O 误当成圆弧圆心。',
- '坐标原点可以按几何建模方便选择。没有明确坐标轴时，不要因为图中出现字母 O 就强行把 O 设为原点；若圆弧圆心 P 是关键参照点，优先设 P=(0,0)，再用几何锚点表示 O 相对 P 的位置。',
- '识别一般圆弧时，先判断它是磁场区域的边界、圆形磁场的边界，还是扇形区域的边界。若仅是边界的一部分，不得自动把圆心连到两个端点形成扇形。',
- '圆形磁场边界点入射：若题目说粒子从圆周上的 P 点射入，必须把粒子放在圆周 P 点，不能放在圆心。若图示 P 是圆形区域最下端，优先把圆心设为 (0,0)，field.shape="circle"，粒子使用 anchor={kind:"circleBoundaryPoint",positionAngle:-90}，使其位置始终为 (0,-R)；positionAngle 从 +x 轴逆时针计。粒子的速度方向 particle.angle 与边界位置角是两个不同量。若图中还标出圆周上的 Q、M、N 等参考点，必须保留为 field.markers，按圆心到该点的方位角记录；不得漏掉用于判断出射位置的标注点。对于 P/Q 为竖直直径端点、M/N 为水平直径端点的图，markers 应分别为 P:-90°、Q:90°、M:180°、N:0°。',
- '若题目说“从 P 点向圆面内的各个方向”或“沿不同方向射入”，说明这是方向变量/一族实验，不是一个固定入射方向。当前模拟器一次只能显示一个粒子，先用图示中清晰可辨的方向（若有竖直向上箭头则 particle.angle=90）作为代表轨迹，并在 facts 中完整保留“从 P 点以相同速率沿不同方向射入”；明确提醒可修改初速度方向逐个比较。不能把代表方向说成题目唯一给定方向。',
- '未明确提及的参数返回 null，表示沿用当前实验值；不得编造精确数值。当前实验参数如下：'+JSON.stringify(currentContext(current)),
- '若题目明确描述改变现有实验，field.action / particle.action 用 update；明确要求添加新的区域或粒子时用 add；没有涉及则用 none。默认修改当前选中对象，不要删除其他对象。',
- '当前网页支持多个独立磁场区域和多个粒子。若题目存在多个磁场区域，必须全部配置，不得只选择其中一个。多区域配置统一放入 fields 数组，每个元素都是一个完整磁场对象；单区域旧格式 field 仍兼容。',
- '比例关系 relation.fieldIndex 单独指定对应的 fields 下标（从 0 开始），particleIndex=0 表示本次粒子。绝不以最后一个区域代替不明确的目标。直径用 diameter，闭合边按实际顶点顺序如 sideCA 或 sideDA。修改指定已有对象可填写 targetId；仅比例变更可提供已有 fieldId 和 particleId。',
- '只有明确要求删除才设置 particle.clearAnchor=true、field.clearMarkers=true 或顶层 clearRelation=true。null 和空数组不表示删除。仅改象限无需重复 shape。',
- '多区域粒子锚点必须指定 anchor.fieldIndex（从 0 开始的 fields 下标）。不要同时填写有效 field 和 fields。',
- '分区磁场硬性规则：若题干说“直线 PQ 两侧存在方向相反的匀强磁场”，必须创建两个独立 halfplane 磁场，二者边界共用同一条直线、参考点和方向角，区域分别位于直线两侧，direction 一为 in、一为 out，B 大小相同。不能把它简化成一个半平面，也不能只输出一个磁场方向。第一个 fields 元素使用 action="update" 更新当前选中磁场；其余元素使用 action="add" 新增。',
- '直线方向角约定：field.angle 是沿边界线的切向方向，从 +x 轴逆时针计。直线 PQ 从左上向右下倾斜 45° 时，angle=-45°；该方向的左法线指向右上方。因此右上侧区域用 shape="halfplane",angle=-45°,direction="out"；左下侧区域用 shape="halfplane",angle=135°,direction="in"。两区域的 field.x、field.y 必须相同，表示同一条分界线经过该参考点。',
- '粒子在分界线上起射：若题目说粒子从 PQ 上的 a 点射出，优先把 a 设为坐标原点 (0,0)，两个 halfplane 的分界线都经过 a；粒子位置 x=0,y=0。水平向右表示 particle.angle=0°，不是沿 PQ 方向。若题目说经过 PQ 上的 b 点且 ab=d，保留 facts：“a、b 均在 PQ 上，ab=d”；d 是符号长度，不能从示意图像素猜测数值。',
- '比荷符号量：若题目只给“比荷为 k=q/m”且没有给具体粒子种类，不得识别为质子、电子或 α 粒子。必须 preset="custom"、chargeSign="positive"，m、q、v 等未给数值的字段保持 null，并设置 demoValues=true，让网页使用明确标记的可编辑演示值；facts/assumptions 中说明 k、v、B 仍是题目符号量，演示值不属于题目已知条件。',
- '几何比例关系非常重要：如果题干已知条件明确给出粒子在磁场中的轨迹半径 r 与磁场某个几何长度 L 的倍数或比例（例如题干写明 r=3R、r 是矩形宽度的 2 倍、r:AB=3:2），必须输出 relation.enabled=true,type="orbit_radius_ratio",source="stem",measureKey 和 ratio。ratio 表示 r/L，例如 3:2 输出 1.5。若比例只出现在选择题选项、例句、反例或待验证假设中，relation 必须关闭。',
- '识别三角形或多边形时，field.points 必须沿边界顺时针或逆时针连续排列；如果图中标有 A、B、C 等顶点名称，应按这些名称的顺序输出坐标，使 sideAB 确实对应图中的 AB 边、sideBC 对应 BC 边。不要在输出顶点坐标时随意重排。',
- '几何参照量 key：圆形磁场半径用 radius；圆弧半径用 arcRadius；矩形宽度/高度/对角线分别用 width/height/diagonal；条带宽度用 stripWidth；三角形或多边形的边用 sideAB、sideBC、sideCD 等。矩形笼统说“边长”时优先暂按 width，并在 warnings 说明可改选；三角形笼统说“边长”时优先 sideAB，若不能确认是等边三角形则在 warnings 说明这一默认选择。',
- '如果题目明确给出速度 v、但没有给出磁感应强度 B，relation.adjust="field"；如果明确给出 B、但没有给出 v，relation.adjust="speed"；如果 v 和 B 都未给出具体数值，默认 relation.adjust="speed"；如果 v 和 B 都明确给定，relation.adjust="none"，只检查物理参数是否满足比例，不能擅自修改题目给定量。',
- '如果题目没有明确给出轨迹半径与某个几何长度的比例关系，relation 必须为 null。不要从示意图的视觉大小推测比例，不要把“运动轨迹是圆形”误解为“轨迹半径等于磁场半径”。',
- 'facts 用于保留题干中重要、但不能直接映射为单个实验参数的条件，例如“多个粒子速率不同”“所有粒子从某段圆弧边界射出”“M、N 是圆弧上的指定点”“忽略重力”等。不要因当前模拟器暂不支持多粒子族或指定出口条件就丢弃这些信息；每条简洁记录，最多 16 条。',
- 'questions 只用于真正无法从题干或图示判断、且会改变实验含义的关键信息；不能用于要求用户补充题目没有给出的数值。普通不确定性、符号量和演示初值都写入 assumptions 或 warnings。',
-  '置信度规则：只有区域形状、关键边界、粒子电性、初速度方向和主要几何关系都能从题目明确确认时，confidence 才可高于 0.85；关键点或方向看不清时降低置信度并写明具体不确定项。',
- '没有圆弧时 field.arc 必须为 null；识别到圆弧时才返回 arc 对象。只返回一个 JSON 对象，不要 Markdown，不要解释推理过程。严格结构：',
- '{"summary":"简短说明","field":{"action":"none","shape":null,"B":null,"direction":null,"x":null,"y":null,"w":null,"h":null,"r":null,"angle":null,"width":null,"points":null,"arc":null,"markers":null,"quadrant":null,"name":null},"fields":[{"action":"update|add|none","shape":"plane|halfplane|strip|rect|circle|triangle|polygon|arcCorner|null","B":null,"direction":"in|out|null","x":null,"y":null,"w":null,"h":null,"r":null,"angle":null,"width":null,"points":null,"arc":null,"markers":null,"quadrant":"NE|NW|SW|SE|null","name":null}],"particle":{"action":"update|add|none","preset":"proton|electron|alpha|neutron|custom|null","label":null,"chargeSign":"positive|negative|neutral|null","m":null,"q":null,"x":null,"y":null,"v":null,"angle":null,"demoValues":false,"anchor":{"kind":"arcCornerO|circleBoundaryPoint","offsetRadius":2,"positionAngle":-90}},"relation":{"enabled":false,"type":"orbit_radius_ratio","fieldIndex":null,"particleIndex":null,"source":"stem|option|null","measureKey":"radius|arcRadius|width|height|diagonal|stripWidth|sideAB|sideBC|null","ratio":null,"adjust":"speed|field|none"},"facts":[],"assumptions":[],"questions":[],"warnings":[],"confidence":0.0}',
- '用户补充或口述内容：'+(text||'无，请从图片识别。')
- ].join('\n');
+export function buildPrompt(text,current,{compact=false}={}){
+ const rules=[
+  '只提取可应用的参数，不解题、不比较选项、不求极值。只返回一个紧凑 JSON 对象，无 Markdown、题干复述、计算过程或解释。字段名使用下列英文名，值只选一种，禁止输出模板或重复对象。',
+  compact
+   ?'重新从原图和输入生成完整 JSON，禁止续写残片。省略 summary、装饰性名称、空值和空数组；只用必要的参数、来源和简短的不确定性说明。'
+   :'允许一句简短 summary。省略无关字段、空数组、无动作对象。只列必要标注，不展开轨迹采样点。',
+  '选择题必须严格区分题干和选项。绝不能从任何选项提取粒子速度、场强、比例、方向等作为已知条件。待求量保持未知，保留变量、范围及指定出口条件。',
+  '用户默认目的就是生成当前实验配置。单区域只写 field，多区域只写 fields 数组（最多8区）；粒子写 particle。对象 action 默认 update，明确新增用 add，多区域首区 update、后续 add。禁止同时填 field 和 fields 或在 none 中填参数。',
+  '局部更新可指定已有 targetId。未明确提及的参数返回 null 或省略。只有明确要求清除才设 field.clearMarkers、particle.clearAnchor 或顶层 clearRelation 为 true。当前实验只作修改参照，不能当作题目已知量。',
+  '数值用 SI，角度用度，x 向右、y 向上，从 +x 逆时针。磁场 direction：⊙或垂直纸面向外 -> out，⊗、×或垂直纸面向里 -> in。B 非负。根据 F=q(v×B) 检查初始受力，不擅改方向。',
+  '判断磁场边界由哪些直线、线段、射线或圆弧组成，逐区保留场强、方向、相邻关系和边界。保留关键点名和相对坐标，粒子 x,y 为入射点，angle 为速度方向。shape 可用 plane、halfplane、strip、rect、circle、triangle、polygon、arcCorner。用 x,y 定位（圆心、矩形左下角或直线上的点），w,h 为矩形宽高，r 为半径，width 为条带宽。禁用像素猜数值。',
+  '阶梯等折线按相邻顶点和题给比例建模，保持开口、内外侧及入射点。开放区域可分解为内部不重叠的半平面与矩形，禁止虚构封口。只给符号长度时用统一的 SI 演示尺度并注明对应关系。无法准确表示的关键边界要标明待核对，禁止漏区。',
+  '闭合 triangle、polygon 用 points 数组，每点为 {x,y}，按边界依次给出，不重复首点，确保 sideAB 确实对应图中的 AB 边。扇形或弓形只用 polygon 加 r 和 arc{cx,cy,startAngle,endAngle,clockwise,closure}，不用 points；closure 按实际闭合方式选 sector 或 segment。',
+  '直角边界四分之一圆弧外侧用 shape="arcCorner"、quadrant=NE/NW/SW/SE，不能用 sector/polygon 扇形近似。圆弧圆心是两条边界延长线交点 P，不是粒子入射点 O。只有图中明确画出坐标轴或明确说明 O 为坐标原点时才固定原点；否则可选 P 为原点。',
+  '不要把 O 点、圆心 P、圆弧端点和粒子初始位置混为一谈。若 Ob=R 且 O 在 b 外侧、Pb=R，PO=2R，用 particle.anchor={kind:"arcCornerO",offsetRadius:2}。圆周入射不能放在圆心，用 anchor={kind:"circleBoundaryPoint",positionAngle:方位角}。多区 anchor.fieldIndex 指向从0开始的区域下标。',
+  '圆周关键标注必须保留为 field.markers 数组，每项 {label,positionAngle}。粒子位置角和初速度角独立。直线场 angle 为切线角，左法线侧有场。分界线两侧反向磁场必须创建两个独立 halfplane 磁场，共用参考点，角度相差180°。',
+  '粒子用 preset、chargeSign、m、q、x、y、v、angle。明示物种用 proton/electron/alpha/neutron，无需重复标准常数；其他用 custom，电性 positive/negative/neutral。只给电性或比荷时不能擅自认定为质子或电子。',
+  'B、R、m、q、v 等只有字母而无数值时仍然是有效条件，不是识别失败，也不是必须追问的缺项。数值留空，不编造，custom 的 m、q、v 仅为符号时设 particle.demoValues=true。保留符号和参数来源。',
+  '只有题干已知条件明确给出轨迹半径与几何长度的比例时才建 relation，此时必须输出 relation.enabled=true，type="orbit_radius_ratio"，relation.source 必须为 "stem"，ratio=轨道半径/参照长度。多区用从 0 开始的 relation.fieldIndex，本次粒子用 particleIndex=0；引用已有对象用 fieldId、particleId。目标不明则省略约束并提示核对。',
+  'measureKey 选 radius、diameter、arcRadius、width、height、diagonal、stripWidth 或实际边名如 sideCA。已知 v 缺 B 用 adjust="field"；缺 v 用 relation.adjust="speed"；两者均给用 adjust="none"，不能擅自修改。',
+  'facts 仅保留无法编码的必要条件（如多个粒子速率不同）；assumptions 记录演示尺度，warnings 标明不确定项，questions 仅列关键歧义。均为短字符串数组。confidence 取 0 到 1。关键几何、电性和方向均明确时 confidence 才可高于 0.85。'
+ ];
+ if(!compact)rules.push(
+  '例：图中 P/Q/M/N 分别在下上左右时，方位为 P:-90°、Q:90°、M:180°、N:0°。右下斜45°的分界线两侧分别用 angle=-45° 和 angle=135°；水平向右入射用 particle.angle=0°。示例值不可套入其他题目。'
+ );
+ rules.push('当前实验：'+JSON.stringify(currentContext(current)),'用户补充或口述内容：'+(text||'无，请从图片识别。'));
+ return rules.join('\n');
 }
-export function buildCompletionRequest({model,content,jsonMode=true}){
- const requestBody={model,thinking:{type:'enabled'},reasoning_effort:'high',max_tokens:8192,messages:[SYSTEM_MESSAGE,{role:'user',content}]};
+
+export function buildCompletionRequest({model,content,jsonMode=true,compact=false}){
+ const requestBody={model,thinking:{type:'enabled'},reasoning_effort:compact?'low':'high',max_tokens:MAX_OUTPUT_TOKENS,messages:[SYSTEM_MESSAGE,{role:'user',content}]};
  if(jsonMode)requestBody.response_format={type:'json_object'};
  return requestBody;
 }
@@ -330,17 +309,20 @@ async function deepseekFetch(url,options,deadline,attemptMs=ATTEMPT_MS){
  if(remaining<=0)throw timeoutError();
  const controller=new AbortController();
  const timer=setTimeout(()=>controller.abort(),remaining);
+ let readingBody=false;
  try{
   const response=await fetch(url,{
    ...options,headers:{...options.headers,Authorization:'Bearer '+process.env.DEEPSEEK_API_KEY},
    signal:controller.signal
   });
+  readingBody=true;
   const raw=await response.text();
   if(controller.signal.aborted || Date.now()>=attemptDeadline)throw timeoutError();
   return {response,raw};
  }catch(error){
   if(controller.signal.aborted || error.name==='AbortError')throw timeoutError();
   if(error instanceof AssistantError)throw error;
+  if(readingBody && url===COMPLETION_URL)throw new AssistantError('UPSTREAM_BODY_INCOMPLETE','AI 服务响应正文读取中断，请稍后重试。');
   throw new AssistantError('UPSTREAM_NETWORK','无法连接 AI 模型服务，请稍后重试。');
  }finally{clearTimeout(timer);}
 }
@@ -431,13 +413,15 @@ async function parseRequest(body,deadline){
  if(body.imageData!=null && typeof body.imageData!=='string')throw new AssistantError('INVALID_IMAGE','图片格式无效。',400);
  if(!image&&!text.trim())throw new AssistantError('INVALID_REQUEST','请上传题目照片或输入实验条件。',400);
  if(image)await validateImage(image);
- const prompt=buildPrompt(text,body.current||{}),content=[{type:'text',text:prompt}];
- if(image)content.push({type:'image_url',image_url:{url:image,detail:'original'}});
  const model=process.env.DEEPSEEK_MODEL||'deepseek-flash';
- async function requestCompletion(jsonMode){
-  const requestBody=buildCompletionRequest({model,content,jsonMode});
-  const {response,raw}=await deepseekFetch('https://api.deepseek.com/chat/completions',{
-   method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(requestBody)
+ async function requestCompletion(previousError){
+  const compact=previousError?.code==='OUTPUT_TRUNCATED';
+  const content=[{type:'text',text:buildPrompt(text,body.current||{},{compact})}];
+  if(image)content.push({type:'image_url',image_url:{url:image,detail:'original'}});
+  const requestBody=JSON.stringify(buildCompletionRequest({model,content,compact,jsonMode:!previousError||compact}));
+  if(previousError && deadline-Date.now()<MIN_RETRY_MS)throw previousError;
+  const {response,raw}=await deepseekFetch(COMPLETION_URL,{
+   method:'POST',headers:{'Content-Type':'application/json'},body:requestBody
   },deadline);
   if(!response.ok){
    if(response.status===504 || response.status===408)throw timeoutError();
@@ -451,11 +435,21 @@ async function parseRequest(body,deadline){
   let payload;
   try{payload=JSON.parse(raw);}
   catch{throw new AssistantError('UPSTREAM_INVALID_JSON','AI 模型服务返回的响应不是有效 JSON。');}
-  const choice=payload?.choices?.[0];
-  if(choice?.finish_reason==='length'){
-   throw new AssistantError('MODEL_OUTPUT_TRUNCATED','AI 输出达到长度上限，结果不完整。请裁剪题图或缩短说明。');
+  const choice=Array.isArray(payload?.choices)?payload.choices[0]:null;
+  // A token count alone cannot establish truncation. Log counters only, never model text.
+  if(choice?.finish_reason==='length' || compact){
+   const count=n=>Number.isSafeInteger(n)&&n>=0?n:null;
+   console.info('assistant.completion',{
+    attempt:previousError?2:1,max_tokens:MAX_OUTPUT_TOKENS,
+    finish_reason:['stop','length'].includes(choice?.finish_reason)?choice.finish_reason:'other',
+    completion_tokens:count(payload?.usage?.completion_tokens),
+    reasoning_tokens:count(payload?.usage?.completion_tokens_details?.reasoning_tokens)
+   });
   }
-  if(!Array.isArray(payload?.choices)||!isRecord(choice?.message)||choice.finish_reason!=='stop'||choice.message.refusal){
+  if(choice?.finish_reason==='length'){
+   throw new AssistantError('OUTPUT_TRUNCATED','模型输出达到 Token 上限，结果不完整，未应用参数。请分步描述实验条件后重试。');
+  }
+  if(!isRecord(choice?.message)||choice.finish_reason!=='stop'||choice.message.refusal){
    throw new AssistantError('MODEL_INVALID_RESPONSE','AI 未正常完成识别，请重新提交题目。');
   }
   const output=choice.message.content;
@@ -466,12 +460,11 @@ async function parseRequest(body,deadline){
   return extractCompletion(payload).text;
  }
  let parsed;
- const first=await requestCompletion(true);
- try{parsed=parseJson(first);}
+ try{parsed=parseJson(await requestCompletion());}
  catch(error){
-  // Only a format failure may retry. Keep its cause if there is no useful time left.
-  if(!['MODEL_EMPTY_OUTPUT','MODEL_INVALID_JSON'].includes(error.code) || deadline-Date.now()<MIN_RETRY_MS)throw error;
-  parsed=parseJson(await requestCompletion(false));
+  // One shared retry. Never parse or continue a length-limited completion.
+  if(!['MODEL_EMPTY_OUTPUT','MODEL_INVALID_JSON','OUTPUT_TRUNCATED'].includes(error.code) || deadline-Date.now()<MIN_RETRY_MS)throw error;
+  parsed=parseJson(await requestCompletion(error));
  }
  parsed=normalizeModelOutput(parsed);
  if(!validStructure(parsed))throw new AssistantError('MODEL_SCHEMA_INVALID','AI 返回的参数结构无效，请重新识别。');

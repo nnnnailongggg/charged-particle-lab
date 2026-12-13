@@ -1,0 +1,9 @@
+{
+  "fields": [
+    {"shape":"halfplane","x":0,"y":0,"angle":0,"direction":"out"},
+    {"shape":"rect","x":0.04,"y":-0.02,"w":0.04,"h":0.02,"direction":"out"}
+  ],
+  "particle": {"preset":"custom","chargeSign":"positive","x":0,"y":0,"angle":90,"demoValues":true},
+  "facts": ["B、m、q 为符号量，速率可变"],
+  "assumptions": ["演示尺度 L=0.02 m"]
+}

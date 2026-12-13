@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import sharp from 'sharp';
 import handler from '../api/assistant.js';
 import {fieldAt,CONSTANTS} from '../src/physics.js';
@@ -29,6 +30,7 @@ export async function runSceneTests(browser){
   page.on('pageerror',err=>errors.push(err.message));
   page.setDefaultTimeout(5000);
   let completion,reply,ip=0;
+  const faults=[];
   const click=id=>page.click('#'+id);
   const save=()=>page.evaluate(()=>{
     document.querySelector('#saveExperiment').click();
@@ -62,7 +64,12 @@ export async function runSceneTests(browser){
   }
   try{
     process.env={...env,AI_ASSISTANT_ENABLED:'true',DEEPSEEK_API_KEY:'offline-fixture'};
-    globalThis.fetch=async()=>Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(completion)}}]});
+    globalThis.fetch=async()=>{
+      const fault=faults.shift();
+      if(fault==='timeout')return new Response('',{status:504});
+      const content=fault==='invalid'?'{':JSON.stringify(fault==='length'?{field:circle}:completion);
+      return Response.json({choices:[{finish_reason:fault==='length'?'length':'stop',message:{content}}]});
+    };
     await page.route('**/api/assistant',async route=>{
       const res={setHeader(){},end(data){reply=JSON.parse(data);}};
       await handler({method:'POST',headers:{origin},socket:{remoteAddress:String(++ip)},body:route.request().postDataJSON()},res);
@@ -184,6 +191,34 @@ export async function runSceneTests(browser){
       checkOrbit(config,0,2*length);
     }
     console.log('P1-04: charge and v/B conflicts blocked atomically, saved CA, DA, EA, diameter, width and height');
+    await reset();
+    const staircase=JSON.parse(readFileSync(new URL('./fixtures/preview-09/offline.json',import.meta.url)));
+    await page.setInputFiles('#aiImageInput',{name:'offline.png',mimeType:'image/png',buffer});
+    await page.waitForFunction(()=>document.querySelector('#aiImagePreview').src.startsWith('data:'));
+    faults.push('length');
+    const saved=await apply(staircase,'');
+    const [upper,lower]=saved.fields;
+    assert.deepEqual(saved.fields.map(f=>[f.shape,f.direction]),[['halfplane','out'],['rect','out']]);
+    assert.deepEqual([upper.x,upper.y,upper.angle,lower.x,lower.y,lower.w,lower.h],[0,0,0,.04,-.02,.04,.02]);
+    close(fieldAt({x:.06,y:.01},saved.fields),.05);
+    close(fieldAt({x:.06,y:-.01},saved.fields),.05);
+    for(const x of [.03,.09])assert.equal(fieldAt({x,y:-.01},saved.fields),0);
+    const p=saved.particles[0];
+    assert.deepEqual([p.x,p.y,p.angle,p.givenV,p.demoValues],[0,0,90,false,true]);
+    assert.ok(p.q>0 && p.vy>0 && !saved.relation.enabled);
+    for(const [steps,code,hint] of [
+      [['length','length'],'OUTPUT_TRUNCATED',/Token 上限/],
+      [['length','invalid'],'MODEL_INVALID_JSON',/有效 JSON/],
+      [['length','timeout'],'UPSTREAM_TIMEOUT',/处理超时/],
+      [['length'],'SCENE_INVALID',/冲突/]
+    ]){
+      faults.push(...steps);
+      await apply({particle:{preset:'electron',chargeSign:'positive'}},'','auto',hint);
+      assert.equal(reply.code,code);
+      assert.equal(faults.length,0);
+      for(const id of ['aiApplyButton','aiApplyRunButton'])assert.ok(await page.isDisabled('#'+id));
+    }
+    console.log('PREVIEW-09 offline: saved compact staircase and isolated four distinct failure paths');
     assert.deepEqual(errors,[]);
   }finally{
     globalThis.fetch=fetch;
