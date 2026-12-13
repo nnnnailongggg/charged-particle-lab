@@ -164,7 +164,7 @@ test('AI prompt explicitly retains conditions not directly representable by a si
 test('uses DeepSeek visual reasoning mode with enough output budget for structured recognition',()=>{
  const request=buildCompletionRequest({model:'deepseek-flash',content:[{type:'text',text:'识别物理题'}]});
  assert.deepEqual(request.thinking,{type:'enabled'});
- assert.equal(request.reasoning_effort,'high');
+ assert.equal(request.reasoning_effort,'low');
  assert.equal(request.max_tokens,8192);
  assert.deepEqual(request.response_format,{type:'json_object'});
  assert.equal(request.temperature,undefined);
@@ -352,26 +352,40 @@ function replace(t,object,key,value){
  object[key]=value;
 }
 let nextIP=0;
-async function invoke(method='POST',requestOrigin=origin,body={action:'parse',text:'圆形磁场'}){
+async function invoke(method='POST',requestOrigin=origin,body={action:'parse',text:'圆形磁场'},options={}){
  const headers={};
+ let {onRead}=options;
  const res={setHeader(k,v){headers[k]=v;},end(data){this.data=data?JSON.parse(data):null;}};
- await handler({method,headers:{origin:requestOrigin},socket:{remoteAddress:String(++nextIP)},body},res);
+ await handler({method,headers:{origin:requestOrigin},socket:{remoteAddress:String(++nextIP)},aborted:options.aborted,
+  get body(){
+   onRead?.();
+   onRead=null;
+   return body;
+  }},res);
  return {status:res.statusCode,headers,...res.data};
+}
+
+// Simulate work charged to the handler before the first upstream request.
+function afterPreparation(t,ms){
+ return invoke('POST',origin,undefined,{onRead:()=>t.mock.timers.tick(ms)});
 }
 
 // Exercise the real handler, including JSON mode, retry, sanitization and error mapping.
 // Replace the transport only. A pending fetch/body is released solely by the abort event.
-function backend(t,steps){
+function backend(t,steps,logs=[],clientRoute){
+ t.mock.method(console,'info',(event,data)=>logs.push({event,...data}));
  replace(t,process,'env',{...process.env,AI_ASSISTANT_ENABLED:'true',DEEPSEEK_API_KEY:'test-only'});
  t.mock.timers.enable({apis:['Date','setTimeout'],now:1});
  const calls=[];
  t.mock.method(globalThis,'fetch',async (url,{body,signal})=>{
+  if(clientRoute && url==='/api/assistant')return clientRoute(JSON.parse(body),signal);
   const step=steps[calls.length];
   calls.push({url,body:typeof body==='string'?JSON.parse(body):body,signal});
   const stall=ms=>new Promise((resolve,reject)=>{
    signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
    t.mock.timers.tick(ms);
   });
+  await Promise.resolve();
   if(step.stallHeaders)return stall(step.stallHeaders);
   if(step.network)throw new TypeError('connection lost');
   t.mock.timers.tick(step.headersMs||0);
@@ -385,41 +399,42 @@ function backend(t,steps){
  return calls;
 }
 
-test('Vercel function allows 60s and a stalled fetch is aborted at 46s',async t=>{
+test('Vercel function allows 60s and a stalled fetch is aborted at 29s before retry',async t=>{
  const config=JSON.parse(readFileSync(new URL('../vercel.json',import.meta.url)));
  assert.equal(config.functions['api/assistant.js'].maxDuration,60);
- const calls=backend(t,[{stallHeaders:46000}]);
+ const calls=backend(t,[{stallHeaders:29000},{stallHeaders:22000}]);
  const result=await invoke();
  assert.equal(result.status,504);
  assert.equal(result.code,'UPSTREAM_TIMEOUT');
- assert.equal(calls.length,1);
+ assert.equal(calls.length,2);
  assert.equal(calls[0].signal.aborted,true);
+ assert.equal(calls[1].signal.aborted,true);
 });
 
 test('server abort remains armed while reading the body after successful headers',async t=>{
- const calls=backend(t,[{headersMs:1000,stallBody:45000}]);
+ const calls=backend(t,[{headersMs:1000,stallBody:28000},{status:504}]);
  assert.equal((await invoke()).code,'UPSTREAM_TIMEOUT');
  assert.equal(calls[0].signal.aborted,true);
 });
 
 test('retry shares the original 52s deadline including both bodies',async t=>{
- const calls=backend(t,[{headersMs:10000,bodyMs:30000,content:''},{headersMs:3000,stallBody:9000}]);
+ const calls=backend(t,[{headersMs:10000,bodyMs:16000,content:''},{headersMs:3000,stallBody:22000}]);
  const result=await invoke();
  assert.equal(result.code,'UPSTREAM_TIMEOUT');
  assert.equal(calls.length,2);
  assert.equal(calls[0].signal.aborted,false);
  assert.equal(calls[1].signal.aborted,true);
- assert.equal(Date.now(),52001);
+ assert.equal(Date.now(),51001);
 });
 
-test('less than 8s remaining skips retry and preserves the original error',async t=>{
- const calls=backend(t,[{bodyMs:44001,content:'bad'}]);
- assert.equal((await invoke()).code,'MODEL_INVALID_JSON');
+test('less than 15s model time remaining skips retry and preserves the original error',async t=>{
+ const calls=backend(t,[{bodyMs:28000,content:'bad'}]);
+ assert.equal((await afterPreparation(t,8001)).code,'MODEL_INVALID_JSON');
  assert.equal(calls.length,1);
 });
 
 test('retry succeeds within budget with same model, image and no JSON mode',async t=>{
- const calls=backend(t,[{bodyMs:44000,content:' '},{bodyMs:7999}]);
+ const calls=backend(t,[{bodyMs:28000,content:' '},{bodyMs:22999}]);
  const imageData='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWP4//8/AAX+Av5Y8msOAAAAAElFTkSuQmCC';
  const result=await invoke('POST',origin,{action:'parse',imageData});
  assert.equal(result.status,200);
@@ -911,14 +926,13 @@ test('PREVIEW-09 complete stop at the token cap is validated and returned once',
 
 test('PREVIEW-09 length at cap discards even valid JSON, logs counters only and retries compactly',async t=>{
  const logs=[];
- t.mock.method(console,'info',(...args)=>logs.push(args));
- const calls=backend(t,[metered('length'),metered('stop',staircase,280,80)]);
+ const calls=backend(t,[metered('length'),metered('stop',staircase,280,80)],logs);
  const payload={...imageBody('png',await fixture('png',1315,322)),text:'test context',current:{fields:[{id:'target',shape:'circle'}]}};
  const {status,proposal}=await invoke('POST',origin,payload);
  assert.equal(status,200);
  assert.equal(calls.length,2);
  const [first,retry]=calls.map(c=>c.body);
- assert.equal(first.reasoning_effort,'high');
+ assert.equal(first.reasoning_effort,'low');
  assert.equal(retry.reasoning_effort,'low');
  assert.equal(retry.model,first.model);
  assert.deepEqual(retry.thinking,first.thinking);
@@ -938,38 +952,38 @@ test('PREVIEW-09 length at cap discards even valid JSON, logs counters only and 
  assert.equal(proposal.particle.angle,90);
  assert.equal(proposal.particle.v,null);
  assert.equal(proposal.relation,null);
- assert.deepEqual(logs[0],['assistant.completion',{attempt:1,max_tokens:8192,finish_reason:'length',completion_tokens:8192,reasoning_tokens:8100}]);
- assert.equal(logs[1][1].attempt,2);
- assert.equal(logs[1][1].completion_tokens,280);
+ const completions=logs.filter(x=>x.event==='assistant.completion');
+ assert.deepEqual(completions.map(x=>[x.attempt,x.max_tokens,x.finish_reason,x.completion_tokens,x.reasoning_tokens]),
+  [[1,8192,'length',8192,8100],[2,8192,'stop',280,80]]);
  assert.ok(!/private reasoning|test context|base64/.test(JSON.stringify(logs)));
 });
 
 test('PREVIEW-09 second length is terminal even with unusable usage and valid-looking content',async t=>{
  const logs=[];
- t.mock.method(console,'info',(_,data)=>logs.push(data));
- const calls=backend(t,[{finish:'length',content:'{"fields":['},metered('length',scene,'private')]);
+ const calls=backend(t,[{finish:'length',content:'{"fields":['},metered('length',scene,'private')],logs);
  const result=await invoke();
  assert.equal(result.status,502);
  assert.equal(result.code,'OUTPUT_TRUNCATED');
  assert.equal(result.proposal,undefined);
  assert.equal(calls.length,2);
- assert.equal(logs[1].completion_tokens,null);
+ assert.equal(logs.find(l=>l.attempt===2 && l.finish_reason==='length').completion_tokens,null);
+ assert.equal(logs.at(-1).retry_decision,'retry_truncated');
 });
 
-test('PREVIEW-09 remaining 7999ms cannot start a compact retry',async t=>{
- const calls=backend(t,[{...metered('length',scene,7200,7000),bodyMs:44001}]);
- assert.equal((await invoke()).code,'OUTPUT_TRUNCATED');
+test('PREVIEW-09 remaining 14999ms of model time cannot start a compact retry',async t=>{
+ const calls=backend(t,[{...metered('length',scene,7200,7000),bodyMs:28000}]);
+ assert.equal((await afterPreparation(t,8001)).code,'OUTPUT_TRUNCATED');
  assert.equal(calls.length,1);
 });
 
-test('PREVIEW-09 compact retry at exactly 8s remaining is aborted at the shared deadline',async t=>{
- const calls=backend(t,[{finish:'length',bodyMs:44000},{stallBody:8000}]);
- const result=await invoke();
+test('PREVIEW-09 compact retry at exactly 15s of model time remaining is aborted at the shared deadline',async t=>{
+ const calls=backend(t,[{finish:'length',bodyMs:28000},{stallBody:15000}]);
+ const result=await afterPreparation(t,8000);
  assert.equal(result.code,'UPSTREAM_TIMEOUT');
  assert.equal(result.status,504);
  assert.equal(calls.length,2);
  assert.equal(calls[1].signal.aborted,true);
- assert.equal(Date.now(),52001);
+ assert.equal(Date.now(),51001);
 });
 
 for(const [name,steps,code,status=502] of [
@@ -1001,5 +1015,182 @@ if(process.env.PREVIEW09_IMAGE){
   assert.equal((await invoke('POST',origin,payload)).status,200);
   assert.equal(calls.length,2);
   for(const {body} of calls)assert.ok(body.messages[1].content[1].image_url.url===payload.imageData);
+ });
+}
+
+// Reproduce the counters from the two high-effort Preview incidents. Elapsed
+// times below are controlled inputs, not measurements of the historical calls.
+const reasoningOnly=metered('length','',8192,8192);
+const decisions=logs=>logs.filter(x=>x.event==='assistant.retry_decision').map(x=>x.retry_decision);
+
+test('PREVIEW-09B high-effort incident replay: all 8192 tokens spent on reasoning, low compact retry succeeds',async t=>{
+ const logs=[];
+ const calls=backend(t,[
+  {...reasoningOnly,headersMs:25000,bodyMs:3000},
+  {...metered('stop',staircase,364,96),headersMs:12000,bodyMs:500}
+ ],logs);
+ const result=await afterPreparation(t,4000);
+ assert.equal(result.status,200);
+ assert.equal(result.proposal.fields.length,2);
+ assert.equal(result.proposal.particle.v,null);
+ assert.deepEqual(calls.map(c=>[c.body.reasoning_effort,c.body.max_tokens]),[['low',8192],['low',8192]]);
+ const [first,retry]=logs.filter(x=>x.event==='assistant.completion');
+ assert.equal(first.finish_reason,'length');
+ assert.equal(first.completion_tokens,8192);
+ assert.equal(first.reasoning_tokens,8192);
+ assert.equal(first.attempt_started_at,4001);
+ assert.equal(first.attempt_elapsed_ms,28000);
+ assert.equal(first.request_elapsed_ms,32000);
+ assert.equal(first.response_body_elapsed_ms,3000);
+ assert.equal(first.remaining_ms,20000);
+ assert.equal(first.model_remaining_ms,19000);
+ assert.equal(retry.retry_trigger,'OUTPUT_TRUNCATED');
+ assert.equal(retry.attempt,2);
+ assert.equal(retry.retry_elapsed_ms,12500);
+ assert.equal(retry.response_body_elapsed_ms,500);
+ assert.equal(retry.request_elapsed_ms,44500);
+ assert.equal(retry.completion_tokens,364);
+ assert.equal(retry.reasoning_tokens,96);
+ assert.equal(retry.finish_reason,'stop');
+ assert.deepEqual(decisions(logs),['retry_started','retry_completed']);
+ assert.match(first.request_id,/^[0-9a-f-]{36}$/);
+ assert.ok(logs.every(x=>x.request_id===first.request_id && x.request_started_at===1 && x.reasoning_effort==='low'));
+});
+
+test('PREVIEW-09B length with 14999ms left logs insufficient_budget without a second fetch',async t=>{
+ const logs=[];
+ const calls=backend(t,[{...reasoningOnly,bodyMs:28000}],logs);
+ const result=await afterPreparation(t,8001);
+ assert.equal(result.code,'OUTPUT_TRUNCATED');
+ assert.equal(result.proposal,undefined);
+ assert.equal(calls.length,1);
+ assert.deepEqual(decisions(logs),['insufficient_budget']);
+ assert.equal(logs.at(-1).model_remaining_ms,14999);
+ assert.equal(logs.at(-1).retry_skip_reason,'insufficient_budget');
+ assert.equal(logs.at(-1).error_code,'OUTPUT_TRUNCATED');
+});
+
+for(const [name,step,bodyMs] of [
+ ['headers',{stallHeaders:29000},null],
+ ['body',{headersMs:2000,stallBody:27000},27000]
+]){
+ test('PREVIEW-09B timeout waiting for '+name+' frees the first attempt and leaves 18s to recover',async t=>{
+  const logs=[];
+  const calls=backend(t,[step,{bodyMs:17999}],logs);
+  const result=await afterPreparation(t,4000);
+  assert.equal(result.status,200);
+  assert.equal(result.proposal.field.r,.02);
+  assert.equal(calls.length,2);
+  assert.ok(calls[0].signal.aborted && !calls[1].signal.aborted);
+  assert.equal(calls[1].body.response_format.type,'json_object');
+  assert.ok(calls[1].body.messages[1].content[0].text.length<calls[0].body.messages[1].content[0].text.length);
+  assert.deepEqual(decisions(logs),['retry_started','retry_completed']);
+  const failed=logs.find(x=>x.event==='assistant.attempt_failed');
+  assert.equal(failed.error_code,'UPSTREAM_TIMEOUT');
+  assert.equal(failed.response_body_elapsed_ms,bodyMs);
+  assert.equal(failed.attempt_elapsed_ms,29000);
+  assert.equal(failed.model_remaining_ms,18000);
+  assert.equal(logs.at(-1).retry_trigger,'UPSTREAM_TIMEOUT');
+  assert.equal(logs.at(-1).request_elapsed_ms,50999);
+ });
+}
+
+test('PREVIEW-09B stalled retry body logs retry_timed_out without a second completion',async t=>{
+ const logs=[];
+ const calls=backend(t,[{...reasoningOnly,bodyMs:27000},{headersMs:3000,stallBody:17000}],logs);
+ const result=await afterPreparation(t,4000);
+ assert.equal(result.status,504);
+ assert.equal(result.code,'UPSTREAM_TIMEOUT');
+ assert.equal(result.proposal,undefined);
+ assert.equal(calls.length,2);
+ assert.ok(calls[1].signal.aborted);
+ assert.equal(logs.filter(x=>x.event==='assistant.completion').length,1);
+ assert.deepEqual(decisions(logs),['retry_started','retry_timed_out']);
+ const end=logs.at(-1);
+ assert.equal(end.request_elapsed_ms,51000);
+ assert.equal(end.response_body_elapsed_ms,17000);
+ assert.equal(end.retry_elapsed_ms,20000);
+ assert.equal(end.remaining_ms,1000);
+ assert.equal(end.model_remaining_ms,0);
+ assert.equal(end.finish_reason,null);
+ assert.equal(end.completion_tokens,null);
+});
+
+test('PREVIEW-09B second reasoning-only length logs retry_truncated and never supplies a proposal',async t=>{
+ const logs=[];
+ const calls=backend(t,[reasoningOnly,{...reasoningOnly,bodyMs:3000}],logs);
+ const result=await invoke();
+ assert.equal(result.code,'OUTPUT_TRUNCATED');
+ assert.equal(result.proposal,undefined);
+ assert.equal(calls.length,2);
+ assert.deepEqual(decisions(logs),['retry_started','retry_truncated']);
+ assert.equal(logs.at(-1).reasoning_tokens,8192);
+ assert.equal(logs.at(-1).retry_elapsed_ms,3000);
+});
+
+test('PREVIEW-09B timeout after delayed preparation cannot spend the validation reserve',async t=>{
+ const logs=[];
+ const calls=backend(t,[{stallHeaders:29000}],logs);
+ const result=await afterPreparation(t,7001);
+ assert.equal(result.code,'UPSTREAM_TIMEOUT');
+ assert.equal(result.status,504);
+ assert.equal(calls.length,1);
+ assert.deepEqual(decisions(logs),['insufficient_budget']);
+ assert.equal(logs.at(-1).retry_skip_reason,'insufficient_budget');
+});
+
+test('PREVIEW-09B disconnected caller never incurs a retry',async t=>{
+ const logs=[];
+ const calls=backend(t,[reasoningOnly],logs);
+ const result=await invoke('POST',origin,undefined,{aborted:true});
+ assert.equal(result.code,'OUTPUT_TRUNCATED');
+ assert.equal(calls.length,1);
+ assert.deepEqual(decisions(logs),['client_disconnected']);
+});
+
+test('PREVIEW-09B compact retry is not completed until physical validation succeeds',async t=>{
+ const logs=[];
+ const calls=backend(t,[{status:408},{content:'{"particle":{"preset":"electron","chargeSign":"positive"}}'}],logs);
+ const result=await invoke();
+ assert.equal(result.status,422);
+ assert.equal(result.code,'SCENE_INVALID');
+ assert.equal(result.proposal,undefined);
+ assert.equal(calls.length,2);
+ assert.deepEqual(decisions(logs),['retry_started','retry_failed']);
+ assert.equal(logs.at(-1).error_code,'SCENE_INVALID');
+});
+
+test('PREVIEW-09B diagnostics isolate requests and discard untrusted strings and credentials',async t=>{
+ const logs=[];
+ const invalid=metered('private-reason','private-output','private-count','private-count');
+ backend(t,[invalid,invalid],logs);
+ const payload={...imageBody('png',await fixture('png')),text:'private-question',request_id:'private-id'};
+ for(let i=0;i<2;i++)assert.equal((await invoke('POST',origin,payload)).code,'MODEL_INVALID_RESPONSE');
+ assert.equal(new Set(logs.map(x=>x.request_id)).size,2);
+ assert.ok(!/private|base64|test-only|Bearer/i.test(JSON.stringify(logs)));
+ assert.ok(logs.filter(x=>x.event==='assistant.completion').every(x=>x.finish_reason==='other'&&x.completion_tokens===null&&x.reasoning_tokens===null));
+});
+
+for(const [name,steps,expected] of [
+ ['two timeouts',[{stallHeaders:29000},{stallBody:22000}],'UPSTREAM_TIMEOUT'],
+ ['two truncations',[{...reasoningOnly,bodyMs:28000},{...reasoningOnly,bodyMs:22999}],'OUTPUT_TRUNCATED']
+]){
+ test('PREVIEW-09B real client preserves the handler code after '+name+' with upload and return latency',async t=>{
+  replace(t,globalThis,'window',{location:{hostname:'charged-particle-preview.vercel.app'}});
+  const logs=[];
+  const calls=backend(t,steps,logs,async(payload,signal)=>{
+   t.mock.timers.tick(1000);
+   const {status,code,message,proposal}=await invoke('POST',origin,payload);
+   assert.equal(code,expected);
+   assert.equal(proposal,undefined);
+   t.mock.timers.tick(7500);
+   signal.throwIfAborted();
+   return Response.json({code,message},{status});
+  });
+  const payload=imageBody('png',await fixture('png'));
+  await assert.rejects(apiRequest(payload),{code:expected});
+  assert.equal(calls.length,2);
+  assert.ok(Date.now()-1<clientBudget(payload));
+  assert.equal(logs.at(-1).error_code,expected);
  });
 }

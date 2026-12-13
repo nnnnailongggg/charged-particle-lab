@@ -1,4 +1,4 @@
-import {createHash} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {getFieldReferenceMeasure} from '../src/constraints.js';
 import {makeField} from '../src/physics.js';
 import sharp from 'sharp';
@@ -7,8 +7,13 @@ import {isMeasureKey, isRecord, validStructure, validProposal, normalizeModelOut
 
 // vercel.json allows 60 s. Reserve 8 s for platform overhead and sending the response.
 const REQUEST_MS = 52000;
-const ATTEMPT_MS = 46000;
-const MIN_RETRY_MS = 8000;
+// Within 52 s: allow 4 s for preparation, 29 s for attempt 1, ~18 s for
+// a retry, and 1 s for validation/serialization. Charge actual preparation time.
+const FINALIZE_MS = 1000;
+const ATTEMPT_MS = 29000;
+const MIN_RETRY_MS = 15000;
+const REASONING_EFFORT = 'low';
+const RETRYABLE = new Set(['MODEL_EMPTY_OUTPUT','MODEL_INVALID_JSON','OUTPUT_TRUNCATED','UPSTREAM_TIMEOUT']);
 const MAX_OUTPUT_TOKENS = 8192;
 const COMPLETION_URL = 'https://api.deepseek.com/chat/completions';
 class AssistantError extends Error {
@@ -298,33 +303,38 @@ export function buildPrompt(text,current,{compact=false}={}){
  return rules.join('\n');
 }
 
-export function buildCompletionRequest({model,content,jsonMode=true,compact=false}){
- const requestBody={model,thinking:{type:'enabled'},reasoning_effort:compact?'low':'high',max_tokens:MAX_OUTPUT_TOKENS,messages:[SYSTEM_MESSAGE,{role:'user',content}]};
+export function buildCompletionRequest({model,content,jsonMode=true}){
+ const requestBody={model,thinking:{type:'enabled'},reasoning_effort:REASONING_EFFORT,max_tokens:MAX_OUTPUT_TOKENS,messages:[SYSTEM_MESSAGE,{role:'user',content}]};
  if(jsonMode)requestBody.response_format={type:'json_object'};
  return requestBody;
 }
-async function deepseekFetch(url,options,deadline,attemptMs=ATTEMPT_MS){
+async function deepseekFetch(url,options,deadline,attemptMs,trace){
  const attemptDeadline=Math.min(Date.now()+attemptMs,deadline);
  const remaining=attemptDeadline-Date.now();
  if(remaining<=0)throw timeoutError();
  const controller=new AbortController();
  const timer=setTimeout(()=>controller.abort(),remaining);
- let readingBody=false;
+ let bodyStarted=null;
  try{
-  const response=await fetch(url,{
+  const pending=fetch(url,{
    ...options,headers:{...options.headers,Authorization:'Bearer '+process.env.DEEPSEEK_API_KEY},
    signal:controller.signal
   });
-  readingBody=true;
+  trace?.started();
+  const response=await pending;
+  bodyStarted=Date.now();
   const raw=await response.text();
   if(controller.signal.aborted || Date.now()>=attemptDeadline)throw timeoutError();
   return {response,raw};
  }catch(error){
   if(controller.signal.aborted || error.name==='AbortError')throw timeoutError();
   if(error instanceof AssistantError)throw error;
-  if(readingBody && url===COMPLETION_URL)throw new AssistantError('UPSTREAM_BODY_INCOMPLETE','AI 服务响应正文读取中断，请稍后重试。');
+  if(bodyStarted!==null && url===COMPLETION_URL)throw new AssistantError('UPSTREAM_BODY_INCOMPLETE','AI 服务响应正文读取中断，请稍后重试。');
   throw new AssistantError('UPSTREAM_NETWORK','无法连接 AI 模型服务，请稍后重试。');
- }finally{clearTimeout(timer);}
+ }finally{
+  clearTimeout(timer);
+  if(trace)trace.bodyMs=bodyStarted===null?null:Date.now()-bodyStarted;
+ }
 }
 
 // IDs come from the submitted snapshot. Never match objects by geometry or
@@ -408,64 +418,126 @@ function bindExperiment(proposal,current,intent,image,text){
   patches[index]?.B!=null||((preserve||!patches.length)&&f?.givenB));
 }
 
-async function parseRequest(body,deadline){
+// Use server-generated IDs and allowlisted counters only. Never log input,
+// upstream text, credentials, user-supplied IDs or exception messages.
+function attemptTrace(request,attempt,trigger,deadline){
+ const start=Date.now();
+ const count=n=>Number.isSafeInteger(n)&&n>=0?n:null;
+ let finish=null,completion=null,reasoning=null;
+ function log(event,decision=null,code=null,skip=null){
+  const now=Date.now();
+  console.info(event,{
+   ...request,attempt,reasoning_effort:REASONING_EFFORT,max_tokens:MAX_OUTPUT_TOKENS,
+   attempt_started_at:start,attempt_elapsed_ms:now-start,
+   request_elapsed_ms:now-request.request_started_at,response_body_elapsed_ms:trace.bodyMs,
+   finish_reason:finish,completion_tokens:completion,reasoning_tokens:reasoning,
+   remaining_ms:Math.max(0,deadline-now),model_remaining_ms:Math.max(0,deadline-FINALIZE_MS-now),
+   retry_trigger:trigger,retry_decision:decision,retry_skip_reason:skip,
+   retry_elapsed_ms:attempt===2?now-start:null,error_code:code
+  });
+ }
+ const trace={
+  bodyMs:null,
+  started(){
+   if(attempt===2)log('assistant.retry_decision','retry_started');
+   else log('assistant.attempt_started');
+  },
+  completion(reason,usage){
+   finish=['stop','length','content_filter'].includes(reason)?reason:'other';
+   completion=count(usage?.completion_tokens);
+   reasoning=count(usage?.completion_tokens_details?.reasoning_tokens);
+   log('assistant.completion');
+  },
+  decision(state,code=null,skip=null){log('assistant.retry_decision',state,code,skip);},
+  failed(code){log('assistant.attempt_failed',null,code);}
+ };
+ return trace;
+}
+
+async function requestCompletion(requestBody,modelDeadline,trace){
+ const {response,raw}=await deepseekFetch(COMPLETION_URL,{
+  method:'POST',headers:{'Content-Type':'application/json'},body:requestBody
+ },modelDeadline,ATTEMPT_MS,trace);
+ if(!response.ok){
+  if(response.status===504 || response.status===408)throw timeoutError();
+  const messages={
+   401:'DeepSeek API Key 无效或未授权，请检查 Vercel 中的 DEEPSEEK_API_KEY。',
+   402:'DeepSeek API 余额不足，请前往 DeepSeek 开放平台充值。',
+   429:'AI 服务请求较多，请稍后重试。'
+  };
+  throw new AssistantError('UPSTREAM_HTTP_ERROR',messages[response.status]||'题目识别服务暂时不可用（'+response.status+'）');
+ }
+ let payload;
+ try{payload=JSON.parse(raw);}
+ catch{throw new AssistantError('UPSTREAM_INVALID_JSON','AI 模型服务返回的响应不是有效 JSON。');}
+ const choice=Array.isArray(payload?.choices)?payload.choices[0]:null;
+ trace.completion(choice?.finish_reason,payload?.usage);
+ if(choice?.finish_reason==='length'){
+  throw new AssistantError('OUTPUT_TRUNCATED','模型输出达到 Token 上限，结果不完整，未应用参数。请分步描述实验条件后重试。');
+ }
+ if(!isRecord(choice?.message)||choice.finish_reason!=='stop'||choice.message.refusal){
+  throw new AssistantError('MODEL_INVALID_RESPONSE','AI 未正常完成识别，请重新提交题目。');
+ }
+ const output=choice.message.content;
+ if(typeof output!=='string' && !(Array.isArray(output) && output.every(part=>
+  typeof part?.text==='string'||typeof part?.output_text==='string'))){
+  throw new AssistantError('MODEL_INVALID_RESPONSE','AI 返回的消息格式异常。');
+ }
+ return parseJson(extractCompletion(payload).text);
+}
+
+async function parseRequest(body,deadline,cancelled){
  const image=typeof body.imageData==='string'?body.imageData:'',text=typeof body.text==='string'?body.text.slice(0,5000):'';
  if(body.imageData!=null && typeof body.imageData!=='string')throw new AssistantError('INVALID_IMAGE','图片格式无效。',400);
  if(!image&&!text.trim())throw new AssistantError('INVALID_REQUEST','请上传题目照片或输入实验条件。',400);
+ const imageStart=Date.now();
  if(image)await validateImage(image);
+ const imageMs=Date.now()-imageStart;
  const model=process.env.DEEPSEEK_MODEL||'deepseek-flash';
- async function requestCompletion(previousError){
-  const compact=previousError?.code==='OUTPUT_TRUNCATED';
+ const request={request_id:randomUUID(),request_started_at:deadline-REQUEST_MS,image_validation_ms:imageMs};
+ const modelDeadline=deadline-FINALIZE_MS;
+ let previousError,trace;
+ function ensureRetryBudget(){
+  const skip=cancelled()?'client_disconnected':modelDeadline-Date.now()<MIN_RETRY_MS?'insufficient_budget':null;
+  if(skip){
+   trace.decision(skip,previousError.code,skip);
+   throw previousError;
+  }
+ }
+ // The two attempts share one deadline. No continuation of a truncated response.
+ for(let attempt=1;attempt<=2;attempt++){
+  if(attempt===2)ensureRetryBudget();
+  const compact=['OUTPUT_TRUNCATED','UPSTREAM_TIMEOUT'].includes(previousError?.code);
   const content=[{type:'text',text:buildPrompt(text,body.current||{},{compact})}];
   if(image)content.push({type:'image_url',image_url:{url:image,detail:'original'}});
-  const requestBody=JSON.stringify(buildCompletionRequest({model,content,compact,jsonMode:!previousError||compact}));
-  if(previousError && deadline-Date.now()<MIN_RETRY_MS)throw previousError;
-  const {response,raw}=await deepseekFetch(COMPLETION_URL,{
-   method:'POST',headers:{'Content-Type':'application/json'},body:requestBody
-  },deadline);
-  if(!response.ok){
-   if(response.status===504 || response.status===408)throw timeoutError();
-   const messages={
-    401:'DeepSeek API Key 无效或未授权，请检查 Vercel 中的 DEEPSEEK_API_KEY。',
-    402:'DeepSeek API 余额不足，请前往 DeepSeek 开放平台充值。',
-    429:'AI 服务请求较多，请稍后重试。'
-   };
-   throw new AssistantError('UPSTREAM_HTTP_ERROR',messages[response.status]||'题目识别服务暂时不可用（'+response.status+'）');
+  const requestBody=JSON.stringify(buildCompletionRequest({model,content,jsonMode:attempt===1||compact}));
+  // Check after serialization too: copying a large image consumes budget.
+  if(attempt===2)ensureRetryBudget();
+  trace=attemptTrace(request,attempt,previousError?.code??null,deadline);
+  try{
+   const parsed=await requestCompletion(requestBody,modelDeadline,trace);
+   const proposal=finalizeProposal(parsed,body,image,text);
+   if(Date.now()>=deadline)throw timeoutError();
+   if(attempt===2)trace.decision('retry_completed');
+   return proposal;
+  }catch(error){
+   const code=error instanceof AssistantError?error.code:'ASSISTANT_ERROR';
+   if(attempt===2){
+    trace.decision(code==='UPSTREAM_TIMEOUT'?'retry_timed_out':
+     code==='OUTPUT_TRUNCATED'?'retry_truncated':'retry_failed',code);
+    throw error;
+   }
+   if(!RETRYABLE.has(code)){
+    trace.decision('not_retryable',code,'not_retryable');
+    throw error;
+   }
+   trace.failed(code);
+   previousError=error;
   }
-  let payload;
-  try{payload=JSON.parse(raw);}
-  catch{throw new AssistantError('UPSTREAM_INVALID_JSON','AI 模型服务返回的响应不是有效 JSON。');}
-  const choice=Array.isArray(payload?.choices)?payload.choices[0]:null;
-  // A token count alone cannot establish truncation. Log counters only, never model text.
-  if(choice?.finish_reason==='length' || compact){
-   const count=n=>Number.isSafeInteger(n)&&n>=0?n:null;
-   console.info('assistant.completion',{
-    attempt:previousError?2:1,max_tokens:MAX_OUTPUT_TOKENS,
-    finish_reason:['stop','length'].includes(choice?.finish_reason)?choice.finish_reason:'other',
-    completion_tokens:count(payload?.usage?.completion_tokens),
-    reasoning_tokens:count(payload?.usage?.completion_tokens_details?.reasoning_tokens)
-   });
-  }
-  if(choice?.finish_reason==='length'){
-   throw new AssistantError('OUTPUT_TRUNCATED','模型输出达到 Token 上限，结果不完整，未应用参数。请分步描述实验条件后重试。');
-  }
-  if(!isRecord(choice?.message)||choice.finish_reason!=='stop'||choice.message.refusal){
-   throw new AssistantError('MODEL_INVALID_RESPONSE','AI 未正常完成识别，请重新提交题目。');
-  }
-  const output=choice.message.content;
-  if(typeof output!=='string' && !(Array.isArray(output) && output.every(part=>
-   typeof part?.text==='string'||typeof part?.output_text==='string'))){
-   throw new AssistantError('MODEL_INVALID_RESPONSE','AI 返回的消息格式异常。');
-  }
-  return extractCompletion(payload).text;
  }
- let parsed;
- try{parsed=parseJson(await requestCompletion());}
- catch(error){
-  // One shared retry. Never parse or continue a length-limited completion.
-  if(!['MODEL_EMPTY_OUTPUT','MODEL_INVALID_JSON','OUTPUT_TRUNCATED'].includes(error.code) || deadline-Date.now()<MIN_RETRY_MS)throw error;
-  parsed=parseJson(await requestCompletion(error));
- }
+}
+
+function finalizeProposal(parsed,body,image,text){
  parsed=normalizeModelOutput(parsed);
  if(!validStructure(parsed))throw new AssistantError('MODEL_SCHEMA_INVALID','AI 返回的参数结构无效，请重新识别。');
  if(conflictingActions(parsed))throw new AssistantError('SCENE_INVALID','同时出现互相冲突的更新动作或区域配置。',422);
@@ -551,7 +623,7 @@ export default async function handler(req,res){
  if(JSON.stringify(body).length>4.2*1024*1024){json(res,413,{message:'上传内容过大，请缩小照片或缩短录音。'});return;}
  try{
   if(body.action==='parse'){
-   const proposal=await parseRequest(body,deadline);
+   const proposal=await parseRequest(body,deadline,()=>req.aborted||res.destroyed);
    if(Date.now()>=deadline)throw timeoutError();
    json(res,200,{ok:true,proposal});
    return;

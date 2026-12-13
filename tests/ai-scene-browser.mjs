@@ -219,6 +219,28 @@ export async function runSceneTests(browser){
       for(const id of ['aiApplyButton','aiApplyRunButton'])assert.ok(await page.isDisabled('#'+id));
     }
     console.log('PREVIEW-09 offline: saved compact staircase and isolated four distinct failure paths');
+    await reset();
+    await page.setInputFiles('#aiImageInput',{name:'offline-circle.png',mimeType:'image/png',buffer});
+    await page.waitForFunction(()=>document.querySelector('#aiImagePreview').src.startsWith('data:'));
+    faults.push('timeout');
+    const single=await apply({field:circle,particle:{preset:'proton',angle:90,anchor},relation:ratio},'');
+    assert.equal(single.fields.length,1);
+    assert.equal(single.particles.length,1);
+    checkOrbit(single,0,.04);
+    assert.equal(single.particles[0].anchor.fieldId,single.fields[0].id);
+    assert.equal(single.particles[0].y,-.02);
+    assert.equal(single.particles[0].angle,90);
+    faults.push('timeout','timeout');
+    await apply(staircase,'','auto',/处理超时/);
+    assert.equal(reply.code,'UPSTREAM_TIMEOUT');
+    assert.equal(faults.length,0);
+    for(const id of ['aiApplyButton','aiApplyRunButton'])assert.ok(await page.isDisabled('#'+id));
+    await page.reload();
+    const reloaded=await save();
+    checkOrbit(reloaded,0,.04);
+    assert.deepEqual(reloaded.fields,single.fields);
+    assert.deepEqual(reloaded.particles,single.particles);
+    console.log('PREVIEW-09B offline: timeout recovery saved one circle, double timeout preserved it across reload');
     assert.deepEqual(errors,[]);
   }finally{
     globalThis.fetch=fetch;
